@@ -1,0 +1,73 @@
+[project]
+name = "mqt"
+version = "0.1.0"
+description = "QuantTrade — 专业方向的本地 A 股量化投资工作台（独立包，复用 StockResearch 数据层）"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "stockresearch>=0.1.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "sqlalchemy>=2.0.36",
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "akshare>=1.16.0",
+    "numpy>=1.26.0",
+    "pandas>=2.0.0",
+    "vectorbt>=0.26.0",
+    "pandas-ta>=0.3.14b0",
+    "asteval>=0.9.31",
+    "quantstats>=0.0.62",
+    "empyrical-reloaded>=0.5.10",
+    "PyPortfolioOpt>=1.5.6",
+    "scikit-learn>=1.4.0",
+    "baostock>=0.9.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+mqt = "mqt.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mqt"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.uv.sources]
+stockresearch = { path = "/Users/sihai/Documents/My Projects/StockResearch" }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "live: requires access to real third-party internet services",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["mqt"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["akshare", "tushare", "vectorbt", "pandas_ta", "empyrical", "quantstats"]
+ignore_missing_imports = true

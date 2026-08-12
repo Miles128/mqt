@@ -1,0 +1,263 @@
+"""本地日线 OHLCV 仓库：下载、落库、补齐、查询。
+
+数据源策略继承 StockResearch：
+- 全量历史下载直接走 akshare 东方财富（可回溯 1990 年，供回测使用）；
+- 实时/近况行情复用 stockresearch.data.providers（sina 主 / akshare 备 / efinance 三级降级）。
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, date, datetime
+
+import akshare as ak
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from mqt.db.models import Bar
+
+logger = logging.getLogger(__name__)
+
+_RENAME_COLS = {
+    "日期": "date",
+    "开盘": "open",
+    "收盘": "close",
+    "最高": "high",
+    "最低": "low",
+    "成交量": "volume",
+    "成交额": "amount",
+    "涨跌幅": "change_pct",
+}
+
+_SH_INDEX_SYMBOLS = frozenset({"000001", "000300"})
+
+
+def _sina_symbol(symbol: str) -> str:
+    """新浪代码：指数 000001/000300 挂 sh 前缀，其余按数字规则。
+
+    北交所规则（关键）：
+    - 920xxx（2024 起新代码段）、4xxxxx、8xxxxx → bj 前缀；
+    - 否则 5/6/9 开头（基金/沪主板/B 股 900xxx）→ sh；
+    - 其余（深主板/创业板 0/3 开头）→ sz。
+    """
+    if symbol in _SH_INDEX_SYMBOLS:
+        return f"sh{symbol}"
+    if symbol.startswith(("4", "8", "92")):
+        return f"bj{symbol}"
+    if symbol.startswith(("5", "6", "9")):
+        return f"sh{symbol}"
+    return f"sz{symbol}"
+
+
+def _to_float(value: object) -> float | None:
+    try:
+        if value is None:
+            return None
+        result = float(value)
+        return result if result == result else None  # NaN → None
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalize_rows(df, fallback_rename: bool = False) -> list[dict[str, object]]:
+    """DataFrame 归一化为 bars 列表（新浪/东财两种列名）。"""
+    if df is None or df.empty:
+        return []
+    if fallback_rename:
+        df = df.rename(columns=_RENAME_COLS)
+    bars: list[dict[str, object]] = []
+    for _, row in df.iterrows():
+        try:
+            volume = _to_float(row["volume"])
+            if volume is None:
+                continue
+            bars.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "open": _to_float(row["open"]) or 0.0,
+                    "high": _to_float(row["high"]) or 0.0,
+                    "low": _to_float(row["low"]) or 0.0,
+                    "close": _to_float(row["close"]) or 0.0,
+                    "volume": volume,
+                    "amount": _to_float(row["amount"]) if "amount" in row else None,
+                    "change_pct": _to_float(row["change_pct"]) if "change_pct" in row else None,
+                }
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            logger.warning("跳过异常行情行: %s", exc)
+            continue
+    return bars
+
+
+def download_full_history(
+    symbol: str,
+    start: str = "19900101",
+    end: str | None = None,
+    adjust: str = "qfq",
+    fallback: bool = True,
+) -> list[dict[str, object]]:
+    """全量日线下载，与 StockResearch 同哲学：新浪主 / 东方财富备。
+
+    - 主：ak.stock_zh_a_daily（新浪，可回溯上市日，qfq）；
+    - 备：ak.stock_zh_a_hist（东方财富，start 起；内部用 mini_racer JS 引擎，
+      多线程并发调用会崩溃，并发场景（全市场下载）请置 fallback=False）。
+    """
+    end_date = end or datetime.now(UTC).strftime("%Y%m%d")
+    errors: list[str] = []
+    try:
+        if symbol in _SH_INDEX_SYMBOLS:
+            df = ak.stock_zh_index_daily(symbol=_sina_symbol(symbol))
+        else:
+            df = ak.stock_zh_a_daily(symbol=_sina_symbol(symbol), adjust=adjust)
+        bars = _normalize_rows(df)
+        if bars:
+            bars = [b for b in bars if b["date"] >= start[:10] and b["date"] <= end_date[:10]]
+            logger.info("Sina 全量历史 %s: %d 根", symbol, len(bars))
+            return bars
+        errors.append("sina 返回空")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"sina 失败: {exc}")
+    if not fallback:
+        raise RuntimeError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
+    try:
+        df = ak.stock_zh_a_hist(
+            symbol=symbol, period="daily", start_date=start, end_date=end_date, adjust=adjust
+        )
+        bars = _normalize_rows(df, fallback_rename=True)
+        if bars:
+            logger.info("Eastmoney 全量历史 %s: %d 根（降级）", symbol, len(bars))
+            return bars
+        errors.append("eastmoney 返回空")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"eastmoney 失败: {exc}")
+    raise RuntimeError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}")
+
+
+def upsert_bars(
+    db: Session,
+    symbol: str,
+    bars: list[dict[str, object]],
+    *,
+    adjust: str = "qfq",
+    source: str = "akshare",
+) -> int:
+    """增量落库：只插入缺失日期，返回插入条数。"""
+    if not bars:
+        return 0
+    existing = set(
+        db.scalars(select(Bar.date).where(Bar.symbol == symbol, Bar.adjust == adjust)).all()
+    )
+    inserted = 0
+    for raw in bars:
+        day = _parse_date(raw["date"])
+        if day is None or day in existing:
+            continue
+        db.add(
+            Bar(
+                symbol=symbol,
+                date=day,
+                open=float(raw["open"]),
+                high=float(raw["high"]),
+                low=float(raw["low"]),
+                close=float(raw["close"]),
+                volume=float(raw["volume"]),
+                amount=float(raw["amount"]) if raw.get("amount") is not None else None,
+                change_pct=float(raw["change_pct"]) if raw.get("change_pct") is not None else None,
+                adjust=adjust,
+                source=source,
+            )
+        )
+        existing.add(day)
+        inserted += 1
+    if inserted:
+        db.commit()
+    return inserted
+
+
+def refill_symbol(
+    db: Session,
+    symbol: str,
+    *,
+    start: str = "19900101",
+    adjust: str = "qfq",
+) -> dict[str, object]:
+    """下载全量历史并补齐缺口，返回本次增量。"""
+    bars = download_full_history(symbol, start=start, adjust=adjust)
+    inserted = upsert_bars(db, symbol, bars, adjust=adjust)
+    status = symbol_status(db, symbol)
+    return {
+        "symbol": symbol,
+        "downloaded": len(bars),
+        "inserted": inserted,
+        "status": status,
+    }
+
+
+def get_bars(
+    db: Session,
+    symbol: str,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    limit: int | None = None,
+    adjust: str = "qfq",
+) -> list[dict[str, object]]:
+    stmt = select(Bar).where(Bar.symbol == symbol, Bar.adjust == adjust)
+    if start is not None:
+        stmt = stmt.where(Bar.date >= start)
+    if end is not None:
+        stmt = stmt.where(Bar.date <= end)
+    stmt = stmt.order_by(Bar.date.asc())
+    rows = list(db.scalars(stmt).all())
+    if limit is not None and len(rows) > limit:
+        rows = rows[-limit:]
+    return [b.to_dict() for b in rows]
+
+
+def symbol_status(db: Session, symbol: str) -> dict[str, object] | None:
+    row = db.execute(
+        select(func.min(Bar.date), func.max(Bar.date), func.count(Bar.date)).where(
+            Bar.symbol == symbol
+        )
+    ).one()
+    if row[2] == 0:
+        return None
+    return {
+        "symbol": symbol,
+        "first_date": row[0].isoformat(),
+        "last_date": row[1].isoformat(),
+        "bar_count": row[2],
+    }
+
+
+def warehouse_status(db: Session) -> list[dict[str, object]]:
+    """全仓库状态：单条 GROUP BY（避免 每 symbol 3 次聚合的 N+1）。"""
+    rows = db.execute(
+        select(
+            Bar.symbol,
+            func.min(Bar.date),
+            func.max(Bar.date),
+            func.count(Bar.date),
+        )
+        .group_by(Bar.symbol)
+        .order_by(Bar.symbol)
+    ).all()
+    return [
+        {
+            "symbol": r[0],
+            "first_date": r[1].isoformat(),
+            "last_date": r[2].isoformat(),
+            "bar_count": r[3],
+        }
+        for r in rows
+    ]
+
+
+def _parse_date(value: object) -> date | None:
+    text = str(value or "")[:10]
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None

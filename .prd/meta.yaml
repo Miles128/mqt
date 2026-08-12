@@ -1,0 +1,100 @@
+type: web-app
+created_at: '2026-08-07T00:00:00'
+updated_at: '2026-08-11T00:00:00'
+answers:
+  problem: '个人投资者做 A 股量化研究缺一个本地工作台：数据、指标、策略、回测、绩效、组合、模拟盘分散在多套工具里，来回搬运。StockResearch
+    已经解决了数据源（sina 主 + akshare 备 + efinance 三级降级）和三栏 UI 壳，但没有策略/回测/组合/模拟能力。QuantTrade
+    在它旁边建一个独立量化工作台：研究→策略→回测→绩效→模拟盘一站式闭环，专业方向靠（绩效指标、参数扫描、组合优化、模拟盘），不靠堆功能。
+
+
+    研究引擎是工作台的核心生产力模块：手工因子有限且带主观性，需要系统化的因子挖掘（公式化/遗传编程）+ 机器学习组合来发现可持续的 alpha，同时对抗过拟合（线性基准、假因子校准、相关性去重、正交化）。计算约束：本地单机（Apple
+    Silicon，无 CUDA 级算力），深度学习只能用轻量模型（MLP/LSTM 小规模），不能跑大模型/大规模 Transformer。'
+  users: 用户本人（有编程能力的个人投资者/研究员），中文界面，本地单机运行，工作日使用为主。
+  goal: 能完成「取数据 → 写/选策略 → 回测 → 看绩效报告 → 挂模拟盘跟踪」完整闭环。可验证标准：单标的 5 年回测 < 5 秒；10×10 参数网格扫描
+    < 60 秒；内置 5 个策略模板全部跑通并出绩效报告；模拟盘连续运行 1 周每日自动更新无异常。
+  scope:
+  - 日线数据仓库：akshare 全量历史（前复权）+ 复用 stockresearch 行情源（sina 主/akshare 备/efinance 三级）+
+    缺口补齐
+  - 技术指标层：pandas-ta / TA-Lib（MA/EMA/RSI/MACD/BOLL/ATR 等现成）
+  - 策略定义层：信号函数 + 调仓/风控规则 + 内置模板（双均线、MACD、RSI 反转、布林突破、动量轮动）
+  - 回测引擎封装：vectorbt（手续费/滑点模型、基准对比沪深300）
+  - 绩效报告：quantstats + empyrical（年化/最大回撤/夏普/索提诺/卡玛/胜率/盈亏比/换手/月度热力图/HTML 报告）
+  - 参数扫描：网格扫描 + 热力图（vectorbt 广播机制）
+  - 全市场选股扫描器：akshare 快照 + 因子/指标条件过滤
+  - 组合优化：PyPortfolioOpt（等权/风险平价/最大夏普/有效前沿）
+  - 模拟盘：Broker 接口（下单/成交/持仓/资金）+ 自研实现（信号→成交→盯盘→绩效，含风控：单票仓位上限、止损线）
+  - Web UI：复刻 stockresearch 三栏壳（列表 | 焦点 | 右侧面板），标签页：策略 | 回测 | 扫描器 | 组合 | 模拟盘
+  - 研究引擎（研究 | 全量挖掘标签页）：全市场日线仓库（5539 只沪深 A 股，近 3 年 qfq，多进程并发下载 + 增量续传）；公式化因子库（内置量价因子模板展开
+    + 迁移 Qlib Alpha158 的 158 个表达式扩到 200+ 因子）；截面因子挖掘（月末截面 IC/ICIR/正占比排名，多进程并行）；假因子校准（随机因子
+    IC 95 分位阈值）；相关性聚类去重（>0.7 取代表，独立因子 10-20 个）；正交化（市值/波动残差 IC）；截面 ML（GBM 主 + Lasso
+    线性基准对照，walk-forward，分层组合，特征重要性）；因子组合（IC 加权/ICIR 加权评分 → 组合回测）；开源复用选型：gplearn/GPminer
+    遗传编程（CPU 可跑）、轻量 DL（MLP/LSTM 增强对照，可选）、只移植 Alpha158 表达式不引 Qlib 框架
+  - Web UI：复刻 stockresearch 三栏壳（列表 | 焦点 | 右侧面板），标签页：策略 | 回测 | 扫描器 | 组合 | 模拟盘 | 研究（全量挖掘）
+  non_goals:
+  - 不做实盘下单（只留 Broker 接口抽象，P4 接 QMT/Ptrade 另议，与回测引擎正交）
+  - 不做分钟级/高频
+  - 不做多用户/登录/权限
+  - 不做融资融券/期权/期货
+  - 不跑大算力深度学习（无 CUDA：不做大模型/大规模 Transformer/Alpha360 全量训练；DL 仅限轻量 MLP/LSTM 小模型）
+  - 不重写量化引擎（指标/回测/绩效/组合全部用成熟库，只自研编排层）
+  - 不改动 StockResearch 现有代码，只以依赖方式复用其数据层
+  - 不引入 Qlib 整体框架（依赖重、侵入性强），只复用其 Alpha158 因子表达式定义
+  core_scenarios:
+  - 选标的+选策略 → 跑回测 → 看绩效报告与净值/回撤图 → 参数热力图调参 → 满意后保存
+  - 扫描器按因子/指标条件筛全市场 → 候选入池 → 组合优化配权重
+  - 策略挂模拟盘 → 每日盯盘更新持仓/资金/绩效 → 与沪深300 对比
+  - 研究页跑全市场因子挖掘 → 看 IC 排名与有效因子 → 截面 ML 看预测 IC 与分层组合 → 因子进组合/扫描器
+  - 后续：遗传编程（gplearn/GPminer）自动进化新因子表达式 → IC 体检 → 相关性去重后进因子库
+  user_flows: 同核心场景，三条路径按此优先级实现。
+  pages:
+  - / 仪表盘 - 市场概览、今日信号、模拟盘快照
+  - /data 数据管理 - 仓库状态、缺口清单、手动补数据
+  - /strategies 策略列表 - 内置模板与自建策略、参数编辑
+  - /backtest 回测 - 运行与结果：净值/回撤/绩效/参数热力图
+  - /screener 扫描器 - 全市场条件筛选
+  - /portfolio 组合 - 权重优化与有效前沿
+  - /paper 模拟盘 - 持仓/交易流水/资金曲线/基准对比
+  - /research 研究 - 单因子分析（IC/ICIR/分层）、简易 ML、全市场因子挖掘（截面 IC 排名）、截面 ML（Top/Bottom 分层 +
+    特征重要性）
+  auth: 不做认证，本地单用户。
+  data_model: bars（日线 OHLCV 前复权，symbol+date 唯一）、strategies（类型+参数 JSON）、backtest_runs（参数+绩效
+    JSON+信号）、positions、trades、paper_accounts（资金/基准）。独立 SQLite（quanttrade.db），不碰 stockresearch
+    的 main.db。
+  api: FastAPI 8001：/api/v1/bars（查询/补数据）、/api/v1/strategies、/api/v1/backtests（运行/结果/参数扫描）、/api/v1/screener、/api/v1/portfolio、/api/v1/paper/*。
+  state_mgmt: React hooks + 少量全局 store，同 stockresearch web 模式（无重型状态库）。
+  tech_stack: 前端：React18 + Vite + lightweight-charts（K线/净值图）+ 自研 CSS 复刻 stockresearch
+    三栏壳。后端：FastAPI + SQLAlchemy + SQLite。量化栈：vectorbt + pandas-ta/TA-Lib + quantstats
+    + empyrical + PyPortfolioOpt + numpy/pandas。数据源：依赖 stockresearch 包（sina/akshare/efinance
+    复用），全量历史下载直接走 akshare。研究栈：sklearn（HistGradientBoosting/Lasso/RandomForest）+ gplearn/GPminer（遗传编程，可选）+
+    Qlib Alpha158 因子表达式（仅移植定义，不引框架）+ 轻量 DL（PyTorch MLP/LSTM 小模型，可选）。工程：独立包 hatchling
+    + uv，路径依赖 stockresearch。
+  deploy: 本地运行（uv sync + uv run uvicorn + npm run dev），运行方式写入 quanttrade/README.md。
+  acceptance:
+  - 内置 5 个策略模板均可跑通回测并输出完整绩效报告（quantstats HTML + 指标）
+  - 回测含手续费/滑点模型与沪深300 基准对比，净值/回撤曲线正确
+  - 参数扫描 10×10 网格输出热力图，< 60 秒
+  - 扫描器能按条件筛出全市场候选
+  - 组合优化能输出等权/风险平价/最大夏普权重与有效前沿
+  - 模拟盘连续运行 1 周每日自动更新无异常，绩效与基准对比正确
+  - 全市场日线下载覆盖 ≥90% 股票池（增量续传、多进程、任务进度）
+  - 因子库 ≥200 个（含 Alpha158 表达式迁移，60s 内跑完全市场截面 IC 排名）
+  - 有效因子筛选有假因子校准阈值（随机因子 IC 95 分位），非拍脑袋 0.02
+  - 截面 ML 同时输出 GBM 与 Lasso 对照（beats_baseline 标志），walk-forward 无前视
+  - 因子相关性去重 + 正交化落地，独立因子 10-20 个
+  - prd check 必填 100%
+statuses:
+  problem: answered
+  users: answered
+  goal: answered
+  scope: answered
+  non_goals: answered
+  core_scenarios: answered
+  pages: answered
+  user_flows: answered
+  auth: answered
+  data_model: answered
+  api: answered
+  state_mgmt: answered
+  tech_stack: answered
+  deploy: answered
+  acceptance: answered

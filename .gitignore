@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# 数据与运行时
+*.db
+*.db-wal
+*.db-shm
+scheduler.lock
+
+# 前端
+web/node_modules/
+web/dist/
+
+# 系统
+.DS_Store

@@ -1,0 +1,64 @@
+# MQT (QuantTrade)
+
+专业方向的本地 A 股量化投资工作台。独立包，数据源复用 StockResearch（sina 主 / akshare 备 / efinance 三级降级），量化栈全部使用成熟工具：vectorbt / quantstats / empyrical / PyPortfolioOpt。
+
+PRD 见 `.prd/PRD.md`。
+
+## 快速开始
+
+```bash
+uv sync
+```
+
+启动 API（端口 8001）：
+
+```bash
+uv run uvicorn mqt.api.app:app --reload --host 127.0.0.1 --port 8001 --app-dir src
+```
+
+启动 Web（端口 5175）：
+
+```bash
+cd web && npm install && npm run dev
+```
+
+## 数据仓库
+
+```bash
+uv run mqt refresh 600519 000001 300750   # 下载/补齐全量日线（前复权）
+uv run mqt status                          # 仓库状态
+```
+
+SQLite 落在 `mqt.db`（相对启动进程工作目录，可设 `QUANTTRADE_DATABASE_URL`）。
+
+## 路线图
+
+- ✅ P0 骨架 + 数据仓库 + K线页
+- ✅ P1 指标/策略/回测（pandas-ta + vectorbt + empyrical，5 内置策略 + 沪深300 基准 + 月度热力图 + 交易明细）
+- ✅ P2a 策略/因子自定义（表达式引擎 asteval + 因子库 CRUD + 规则策略 entry/exit 表达式 + 因子预览）
+- ✅ R1-R5 研究：因子 IC/分层分析 · 模板扫描因子发现 · 简易 ML（GBM+Lasso 双模型 walk-forward 无前视预测 → 信号回测）
+- ✅ 因子深挖：30 参数化模板（动量/反转/波动/量价/形态/分布 6 类 70+ 条目）+ 40 个向量化算子（Parkinson/GK 波动、Amihud、zscore、rank_ts、量价相关、自相关、OBV 斜率…）+ 多语句表达式
+- ✅ 基本面管道：估值（日频 PE/PB/市值）+ 财务（季频 ROE/毛利率/增速，公告日规则对齐防前视）+ 大类别因子分类（技术面/基本面/行业板块/资金筹码）
+- ✅ Barra 框架因子补齐（72 个）：BP/CF-P/ROA/盈利稳定性/应计利润/EPS与资产增速/动量加速度/Beta/特质波动/布林宽度/均线偏离/非线性市值
+- ✅ 行业板块：东财主/同花顺备降级，90 板块并发刷新（~1 分钟），行业动量/相对强度轮动排名
+- ✅ 全市场数据：股票池 5539 只 + 全量日线（近 3 年，5205 只已入库 94%，多进程并发约 10 分钟，后台任务进度）
+- ✅ 全量因子挖掘：月末截面 IC（全市场 600 只×75 因子 52s），42 个有效因子；结果符合 A 股实证（低波动/低流动性异象、短期反转、动量负 IC）
+- ✅ 截面 ML：跨股票 GBM（Top 因子特征，walk-forward），测试段 IC 0.044，Top/Bottom 分层组合
+- ⬜ P2 参数扫描热力图 + 全市场扫描器
+- ⬜ P3 模拟盘（Broker 接口 + 自研实现，含风控）
+- ⬜ P4 组合优化细化 / 实盘接入（QMT / Ptrade，Broker 接口第二实现，另议）
+
+## 因子体系（Barra 框架对照）
+
+大类别：**技术面**（动量/反转/波动/量价/形态/分布 46 个）· **基本面**（估值/质量/成长 23 个）· **行业板块**（3 个）。
+
+Barra 十大风格全部可计算：Beta / Momentum / Size / Earnings Yield / Residual Volatility / Growth / Book-to-Price / Leverage / Liquidity / Non-linear Size。
+
+**数据缺口（免费源暂无，未接入）**：换手率（缺流通股本历史）、股息率与 PS（百度估值接口失效）、EV/EBITDA、分析师一致预期（预期 EPS/盈利修正）、买卖价差盘口、宏观利率/信用利差、北向资金个股历史（下一步 P2c）。
+
+## 测试
+
+```bash
+uv run pytest tests/        # 合成数据，不联网
+cd web && npm run build
+```

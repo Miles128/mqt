@@ -1,0 +1,499 @@
+export interface Bar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number | null;
+  change_pct: number | null;
+}
+
+export interface SymbolStatus {
+  symbol: string;
+  first_date: string;
+  last_date: string;
+  bar_count: number;
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(url, init);
+  if (!resp.ok) {
+    const detail = await resp.json().catch(() => ({}));
+    throw new Error((detail as { detail?: string }).detail ?? `HTTP ${resp.status}`);
+  }
+  return resp.json() as Promise<T>;
+}
+
+export function getWarehouseStatus(): Promise<{ symbols: number; warehouse: SymbolStatus[] }> {
+  return request("/api/v1/bars/status");
+}
+
+export function getBars(symbol: string, limit = 2000): Promise<{ symbol: string; count: number; bars: Bar[] }> {
+  return request(`/api/v1/bars?symbol=${encodeURIComponent(symbol)}&limit=${limit}`);
+}
+
+export function refreshSymbol(
+  symbol: string,
+): Promise<{ symbol: string; downloaded: number; inserted: number; status: SymbolStatus | null }> {
+  return request("/api/v1/bars/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol }),
+  });
+}
+
+/* ── 策略与回测 ── */
+
+export interface StrategyParam {
+  key: string;
+  label: string;
+  type: "number" | "bool" | "choice";
+  default: number | boolean | string;
+  min: number | null;
+  max: number | null;
+  step: number;
+  choices: string[];
+  hint: string;
+}
+
+export interface StrategyInfo {
+  kind: string;
+  name: string;
+  description: string;
+  params: StrategyParam[];
+}
+
+export interface Trade {
+  entry_date: string | null;
+  exit_date: string | null;
+  direction: string;
+  entry_price: number;
+  exit_price: number;
+  size: number;
+  pnl: number;
+  return: number;
+  duration: number;
+}
+
+export interface MonthlyRow {
+  year: number;
+  months: (number | null)[];
+}
+
+export interface TimePoint {
+  time: string;
+  value: number;
+}
+
+export interface BacktestResult {
+  symbol: string;
+  kind: string;
+  strategy_name: string;
+  params: Record<string, number | boolean | string>;
+  start: string | null;
+  end: string | null;
+  fee: number;
+  slippage: number;
+  init_cash: number;
+  benchmark: string | null;
+  metrics: Record<string, number | null>;
+  equity: TimePoint[];
+  benchmark_equity: TimePoint[];
+  drawdown: TimePoint[];
+  monthly: MonthlyRow[];
+  trades: Trade[];
+  run_id: number | null;
+}
+
+export interface RunInfo {
+  id: number;
+  symbol: string;
+  kind: string;
+  strategy_name: string;
+  params: Record<string, number | boolean | string>;
+  start: string | null;
+  end: string | null;
+  fee: number;
+  slippage: number;
+  metrics: Record<string, number | null>;
+  created_at: string | null;
+}
+
+export function runBacktest(req: {
+  symbol: string;
+  kind: string;
+  params: Record<string, number | boolean | string>;
+  fee: number;
+  slippage: number;
+  benchmark: string | null;
+}): Promise<BacktestResult> {
+  return request("/api/v1/backtests/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+}
+
+export function getBacktestHistory(limit = 20): Promise<{ count: number; runs: RunInfo[] }> {
+  return request(`/api/v1/backtests?limit=${limit}`);
+}
+
+/* ── 因子库与自定义策略 ── */
+
+export interface FactorParamInfo {
+  key: string;
+  label: string;
+  default: number;
+  min: number | null;
+  max: number | null;
+  step: number;
+}
+
+export interface FactorInfo {
+  id?: number;
+  key: string;
+  name: string;
+  expression: string;
+  description: string;
+  builtin?: boolean;
+  group?: string;
+  category?: string;
+  params?: FactorParamInfo[];
+  example?: string;
+}
+
+export interface BoardInfo {
+  board: string;
+  first_date: string;
+  last_date: string;
+  bars: number;
+}
+
+export interface RotationRow {
+  board: string;
+  momentum: number;
+  reversal: number;
+  rel_strength: number;
+  close: number;
+  last_date: string;
+}
+
+export interface FactorPreview {
+  valid: boolean;
+  current: number | null;
+  series: TimePoint[];
+}
+
+export interface SavedStrategyInfo {
+  id: number;
+  name: string;
+  entry_expr: string;
+  exit_expr: string;
+  description: string;
+  created_at: string | null;
+}
+
+export interface StrategiesResponse {
+  builtin_count: number;
+  user_count: number;
+  builtin: StrategyInfo[];
+  user: SavedStrategyInfo[];
+}
+
+export function getStrategies(): Promise<StrategiesResponse> {
+  return request("/api/v1/strategies");
+}
+
+export function getFactors(): Promise<{ count: number; factors: FactorInfo[] }> {
+  return request("/api/v1/factors");
+}
+
+export function createFactor(body: {
+  key: string;
+  name: string;
+  expression: string;
+  description: string;
+  params_decl?: string;
+}): Promise<FactorInfo> {
+  return request("/api/v1/factors", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteFactor(id: number): Promise<void> {
+  return request(`/api/v1/factors/${id}`, { method: "DELETE" });
+}
+
+export function previewFactor(symbol: string, expression: string): Promise<FactorPreview> {
+  return request("/api/v1/factors/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, expression }),
+  });
+}
+
+export function createStrategy(body: {
+  name: string;
+  entry_expr: string;
+  exit_expr: string;
+  description: string;
+}): Promise<SavedStrategyInfo> {
+  return request("/api/v1/strategies", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteStrategy(id: number): Promise<void> {
+  return request(`/api/v1/strategies/${id}`, { method: "DELETE" });
+}
+
+/* ── 研究：因子 IC / 发现 / ML ── */
+
+export interface IcReport {
+  factor_name: string;
+  horizon: number;
+  ic_mean: number;
+  ic_ir: number;
+  ic_positive_ratio: number;
+  ic_series: TimePoint[];
+  quantile_returns: { quantile: number; return: number | null; count: number }[];
+  spread_return: number;
+  monotonic: boolean;
+  expression: string;
+  symbol: string;
+}
+
+export interface DiscoveryCandidate {
+  template: string;
+  label: string;
+  expression: string;
+  ic_mean: number;
+  ic_ir: number;
+  ic_positive_ratio: number;
+  spread_return: number;
+  monotonic: boolean;
+}
+
+export interface MlModelInfo {
+  id: number;
+  name: string;
+  symbol: string;
+  horizon: number;
+  features: string[];
+  metrics: Record<string, number | boolean>;
+  created_at: string | null;
+}
+
+export interface MlReport {
+  model_name: string;
+  horizon: number;
+  features: string[];
+  test_ic: number;
+  lasso_test_ic: number;
+  test_ic_ir: number;
+  beats_baseline: boolean;
+  test_rmse: number;
+  quantile_spread: number;
+  top_quantile_return: number;
+  bottom_quantile_return: number;
+  importance: { feature: string; importance: number }[];
+  predictions: TimePoint[];
+  actuals: TimePoint[];
+  dates: string[];
+  model_id?: number;
+}
+
+export function runFactorIc(symbol: string, expression: string, horizon: number): Promise<IcReport> {
+  return request("/api/v1/research/factor-ic", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, expression, horizon }),
+  });
+}
+
+export function discoverFactors(symbol: string, horizon: number, topN = 20): Promise<{ candidates: DiscoveryCandidate[] }> {
+  return request("/api/v1/research/discover", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, horizon, top_n: topN }),
+  });
+}
+
+export function trainMl(symbol: string, name: string, horizon: number): Promise<MlReport> {
+  return request("/api/v1/research/ml-train", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, name, horizon }),
+  });
+}
+
+export function getMlModels(): Promise<{ count: number; models: MlModelInfo[] }> {
+  return request("/api/v1/research/ml-models");
+}
+
+export function deleteMlModel(id: number): Promise<void> {
+  return request(`/api/v1/research/ml-models/${id}`, { method: "DELETE" });
+}
+
+/* ── 基本面 / 行业板块 ── */
+
+export function refreshFundamentals(symbol: string): Promise<{
+  symbol: string;
+  valuation: { downloaded: number; inserted: number };
+  financial: { downloaded: number; inserted: number } | null;
+}> {
+  return request("/api/v1/fundamentals/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol }),
+  });
+}
+
+export function getBoards(): Promise<{ count: number; boards: BoardInfo[] }> {
+  return request("/api/v1/boards");
+}
+
+export function refreshAllBoards(): Promise<{ boards: number; refreshed: number }> {
+  return request("/api/v1/boards/refresh", { method: "POST" });
+}
+
+export function sectorRotation(horizon = 20): Promise<{
+  horizon: number;
+  count: number;
+  as_of: string | null;
+  ranking: RotationRow[];
+}> {
+  return request("/api/v1/research/sector-rotation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ horizon }),
+  });
+}
+
+/* ── 全市场挖掘 ── */
+
+export interface MarketStatus {
+  total: number;
+  with_bars: number;
+  task: {
+    id: number;
+    status: string;
+    done: number;
+    total: number;
+    message: string;
+  } | null;
+}
+
+export interface CrossIcRow {
+  factor: string;
+  name: string;
+  group: string;
+  category: string;
+  ic_mean: number;
+  ic_ir: number;
+  ic_positive_ratio: number;
+  samples: number;
+}
+
+export interface CrossCacheInfo {
+  hit: number;
+  computed: number;
+  params_fp: string;
+  cached_at: string | null;
+}
+
+export interface CrossIcResult {
+  symbols: number;
+  horizon: number;
+  start: string;
+  rows: number;
+  screened: number;
+  ranking: CrossIcRow[];
+  cache: CrossCacheInfo;
+}
+
+export interface CrossMlResult {
+  features: string[];
+  test_ic: number;
+  rmse: number;
+  top_k: number;
+  top_avg_forward: number;
+  bottom_avg_forward: number;
+  spread: number;
+  samples: number;
+  importance: { feature: string; importance: number }[];
+  symbols: number;
+  horizon: number;
+  cache: CrossCacheInfo;
+}
+
+export interface MiningTaskInfo {
+  id: number;
+  kind: string;
+  status: "pending" | "running" | "done" | "failed";
+  result: CrossIcResult | CrossMlResult | null;
+  message: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export function getMiningTask(taskId: number): Promise<MiningTaskInfo> {
+  return request(`/api/v1/research/task/${taskId}`);
+}
+
+export function crossIc(req: {
+  max_stocks?: number;
+  horizon?: number;
+  min_abs_ic?: number;
+  start?: string;
+  refresh?: boolean;
+  fundamental_cols?: string[];
+  async_run?: boolean;
+}): Promise<{ task_id: number }> {
+  return request("/api/v1/research/cross-ic", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...req, async_run: req.async_run ?? true }),
+  });
+}
+
+export function crossMl(req: {
+  features: string[];
+  max_stocks?: number;
+  horizon?: number;
+  top_k?: number;
+  start?: string;
+  refresh?: boolean;
+  fundamental_cols?: string[];
+  async_run?: boolean;
+}): Promise<{ task_id: number }> {
+  return request("/api/v1/research/cross-ml", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...req, async_run: req.async_run ?? true }),
+  });
+}
+
+export function getMarketStatus(): Promise<MarketStatus> {
+  return request("/api/v1/market/status");
+}
+
+export function refreshUniverse(): Promise<{ added: number; total: number; renamed: number; delisted: string[] }> {
+  return request("/api/v1/market/universe/refresh", { method: "POST" });
+}
+
+export function startMarketDownload(
+  workers = 6,
+  mode: "missing" | "update" = "missing",
+): Promise<{ task: MarketStatus["task"] }> {
+  return request("/api/v1/market/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workers, mode }),
+  });
+}

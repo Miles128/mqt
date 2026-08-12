@@ -1,0 +1,101 @@
+"""回测端点：运行回测（自动补基准 K线）、保存记录、历史列表。"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from mqt.backtest.runner import list_runs, run_backtest, save_run
+from mqt.db.session import get_session
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+class BacktestRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    kind: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    start: date | None = None
+    end: date | None = None
+    fee: float = 0.0003
+    slippage: float = 0.0
+    init_cash: float = 100_000.0
+    benchmark: str | None = "000300"
+    save: bool = True
+
+
+def _serialize(out: Any) -> dict[str, object]:
+    payload = {
+        "symbol": out.symbol,
+        "kind": out.kind,
+        "strategy_name": out.strategy_name,
+        "params": out.params,
+        "start": out.start.isoformat() if out.start else None,
+        "end": out.end.isoformat() if out.end else None,
+        "fee": out.fee,
+        "slippage": out.slippage,
+        "init_cash": out.init_cash,
+        "benchmark": out.benchmark,
+        "metrics": out.metrics,
+        "equity": out.equity,
+        "benchmark_equity": out.benchmark_equity,
+        "drawdown": out.drawdown,
+        "monthly": out.monthly,
+        "trades": out.trades,
+    }
+    return payload
+
+
+@router.post("/backtests/run")
+def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    try:
+        out = run_backtest(
+            db,
+            req.symbol,
+            req.kind,
+            req.params,
+            start=req.start,
+            end=req.end,
+            fee=req.fee,
+            slippage=req.slippage,
+            init_cash=req.init_cash,
+            benchmark=req.benchmark,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("回测失败")
+        raise HTTPException(status_code=500, detail=f"回测失败: {exc}") from exc
+
+    run_id: int | None = None
+    if req.save:
+        run_id = save_run(
+            db,
+            symbol=out.symbol,
+            kind=out.kind,
+            name=out.strategy_name,
+            params=out.params,
+            start=out.start,
+            end=out.end,
+            fee=out.fee,
+            slippage=out.slippage,
+            metrics=out.metrics,
+        ).id
+
+    payload = _serialize(out)
+    payload["run_id"] = run_id
+    return payload
+
+
+@router.get("/backtests")
+def history(limit: int = 20, db: Session = Depends(get_session)) -> dict[str, object]:
+    runs = list_runs(db, limit=limit)
+    return {"count": len(runs), "runs": [r.to_dict() for r in runs]}

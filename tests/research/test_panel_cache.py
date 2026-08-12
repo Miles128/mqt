@@ -1,0 +1,136 @@
+"""因子面板持久化缓存测试（临时 SQLite，隔离真实库）。"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from mqt.db.models import Bar, Base, UniverseStock
+from mqt.expressions.engine import FactorDef
+from mqt.research import cross_section as cs
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path}/cache_test.db")
+    Base.metadata.create_all(engine)
+    test_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    import mqt.db.session as db_session
+
+    monkeypatch.setattr(db_session, "SessionLocal", test_session)
+
+    session = test_session()
+    rng = np.random.default_rng(42)
+    for sym in ("S1", "S2"):
+        session.add(UniverseStock(symbol=sym, name=sym, last_bar_date=date(2024, 12, 31)))
+        dates = pd.bdate_range("2022-01-03", "2024-12-31")
+        close = 10 + np.cumsum(rng.normal(0, 0.2, len(dates)))
+        for i, d in enumerate(dates):
+            session.add(
+                Bar(
+                    symbol=sym,
+                    date=d.date(),
+                    open=float(close[i] - 0.1),
+                    high=float(close[i] + 0.3),
+                    low=float(close[i] - 0.3),
+                    close=float(close[i]),
+                    volume=1e6,
+                    amount=1e7,
+                    adjust="qfq",
+                )
+            )
+    session.commit()
+    session.close()
+    return test_session
+
+
+FACTORS = [
+    FactorDef("mom", "动量", "close / close.shift(20) - 1"),
+    FactorDef("vol", "波动率", "close.pct_change().rolling(20).std()"),
+]
+
+
+def test_cache_roundtrip_equality(db) -> None:
+    """二次调用应命中缓存，结果与首次完全一致。"""
+    p1 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    p2 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    assert p1 is not None and p2 is not None
+    assert len(p1) == len(p2)
+    pd.testing.assert_frame_equal(p1, p2)
+    assert p1["mom"].notna().sum() > 0, "因子列应有计算值"
+
+
+def test_cache_miss_on_new_params(db) -> None:
+    """参数变化（horizon/start/因子集）→ 指纹不同 → 重新计算。"""
+    p1 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    p2 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=40)
+    assert p1 is not None and p2 is not None
+    assert len(p1) == len(p2)
+
+
+def test_stale_incremental_recompute(db) -> None:
+    """universe.last_bar_date 推进 → 该 symbol 增量重算（其余命中）。"""
+    p1 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    session = db()
+    s1 = session.get(UniverseStock, "S1")
+    s1.last_bar_date = date(2025, 1, 31)
+    session.commit()
+    session.close()
+
+    p2 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    assert p1 is not None and p2 is not None
+    assert len(p2) >= len(p1), "S1 数据推进后应有更多月末截面"
+
+
+def test_refresh_force_recompute(db) -> None:
+    """refresh=True → 全部重算并回写缓存。"""
+    p1 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20)
+    p2 = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101", horizon=20, refresh=True)
+    assert p1 is not None and p2 is not None
+    pd.testing.assert_frame_equal(p1, p2)
+
+
+def test_pack_unpack_roundtrip() -> None:
+    """PanelRow → BLOB → PanelRow 无损（含 None 缺失值）。"""
+    row = cs.PanelRow(
+        symbol="S1",
+        dates=["2023-01-31", "2023-02-28"],
+        factor_values={"mom": [0.5, None], "vol": [None, 0.3]},
+        forward_returns=[0.01, None],
+    )
+    dates_json, values_blob, forward_blob = cs._panel_row_pack(row, ["mom", "vol"])
+    restored = cs._panel_row_unpack("S1", dates_json, values_blob, forward_blob, ["mom", "vol"])
+    assert restored.dates == row.dates
+    # float32 BLOB 有 ~1e-7 精度损失，用近似断言
+    for key in row.factor_values:
+        for a, b in zip(restored.factor_values[key], row.factor_values[key]):
+            if b is None:
+                assert a is None
+            else:
+                assert a == pytest.approx(b, rel=1e-6)
+    for a, b in zip(restored.forward_returns, row.forward_returns):
+        if b is None:
+            assert a is None
+        else:
+            assert a == pytest.approx(b, rel=1e-6)
+
+
+def test_params_fp_deterministic() -> None:
+    fp1 = cs._params_fp("20230101", 20, ["a", "b"])
+    fp2 = cs._params_fp("20230101", 20, ["b", "a"])
+    fp3 = cs._params_fp("20230101", 40, ["a", "b"])
+    assert fp1 == fp2, "因子键顺序不应影响指纹"
+    assert fp1 != fp3, "参数变化应改变指纹"
+    assert len(fp1) == 16
+
+
+def test_params_fp_sensitive_to_expression() -> None:
+    """用户编辑自定义因子表达式（key 不变）应改变指纹，避免命中旧缓存。"""
+    fp1 = cs._params_fp("20230101", 20, ["mom=rsi(close,14)"])
+    fp2 = cs._params_fp("20230101", 20, ["mom=rsi(close,7)"])
+    assert fp1 != fp2

@@ -1,0 +1,57 @@
+"""全市场端点：股票池刷新、全量日线下载任务、任务进度。"""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from mqt.data.universe import (
+    current_task,
+    refresh_universe,
+    start_market_download,
+    universe_status,
+)
+from mqt.db.session import get_session
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+class DownloadRequest(BaseModel):
+    symbols: list[str] | None = None
+    workers: int = Field(default=6, ge=1, le=12)
+    mode: str = Field(default="missing", pattern=r"^(missing|update)$")
+
+
+@router.post("/market/universe/refresh")
+def refresh(db: Session = Depends(get_session)) -> dict[str, object]:
+    try:
+        return refresh_universe(db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/market/status")
+def status(db: Session = Depends(get_session)) -> dict[str, object]:
+    payload = universe_status(db)
+    payload["task"] = current_task(db)
+    return payload
+
+
+@router.post("/market/download")
+def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    try:
+        task = start_market_download(db, symbols=req.symbols, workers=req.workers, mode=req.mode)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task": task.to_dict()}
+
+
+@router.get("/market/task")
+def task_status(db: Session = Depends(get_session)) -> dict[str, object]:
+    return {"task": current_task(db)}
