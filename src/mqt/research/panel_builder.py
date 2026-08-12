@@ -82,6 +82,12 @@ def _compute_panel(
     close = df["close"].astype(float)
 
     month_end = df.groupby(df.index.to_period("M")).tail(1)
+    # 只保留完整月截面：该月最后交易日须在自然月末 5 天内
+    # （数据残缺股票的"月末"= 月中最后交易日，会制造稀疏截面期）
+    month_end = month_end[
+        month_end.index
+        >= month_end.index.to_period("M").to_timestamp(how="end") - pd.Timedelta(days=5)
+    ]
     if len(month_end) < 6:
         return None
     if start is not None:
