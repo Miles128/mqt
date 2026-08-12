@@ -247,6 +247,76 @@ def cross_ml(req: CrossMlRequest, db: Session = Depends(get_session)) -> dict[st
     return {"task_id": _spawn_task(db, "cross_ml", lambda s: _compute_cross_ml(s, req))}
 
 
+class ComboRequest(BaseModel):
+    factor_keys: list[str] | None = Field(default=None, max_length=30)
+    top_n_factors: int = Field(default=10, ge=3, le=30)
+    symbols: list[str] | None = None
+    max_stocks: int = Field(default=600, ge=50, le=5000)
+    horizon: int = Field(default=20, ge=5, le=120)
+    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    top_k: int = Field(default=20, ge=5, le=100)
+    fee: float = Field(default=0.0003, ge=0.0, le=0.01)
+    slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
+    refresh: bool = Field(default=False)
+    async_run: bool = Field(default=True)
+
+
+def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
+    from mqt.research.factor_combo import run_combo
+
+    symbols = universe_symbols(db, req.max_stocks, req.symbols)
+    all_factors, _ = resolve_factors(db)
+    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    cache: dict[str, object] = {}
+    panel = get_cross_panel(
+        db,
+        symbols,
+        factors,
+        start=req.start,
+        horizon=req.horizon,
+        refresh=req.refresh,
+        stats=cache,
+    )
+    if panel is None or panel.empty:
+        raise ValueError("面板为空：请先下载全市场日线数据")
+    report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
+    if req.factor_keys:
+        known = {r["factor"] for r in report}
+        missing = [k for k in req.factor_keys if k not in known]
+        if missing:
+            raise ValueError(f"因子未通过 IC 筛选: {missing}")
+        factor_keys = req.factor_keys
+    else:
+        factor_keys = [r["factor"] for r in report[: req.top_n_factors]]
+    if len(factor_keys) < 3:
+        raise ValueError("有效因子不足 3 个，先运行全量挖掘或降低 min_abs_ic")
+    result = run_combo(
+        panel,
+        factor_keys,
+        report,
+        top_k=req.top_k,
+        fee=req.fee,
+        slippage=req.slippage,
+    )
+    result["factor_keys"] = factor_keys
+    result["cache"] = cache
+    result["start"] = req.start
+    result["horizon"] = req.horizon
+    result["top_k"] = req.top_k
+    return result
+
+
+@router.post("/research/combo-backtest")
+def combo_backtest(req: ComboRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_combo(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "combo", lambda s: _compute_combo(s, req))}
+
+
 @router.get("/research/task/{task_id}")
 def mining_task(task_id: int, db: Session = Depends(get_session)) -> dict[str, object]:
     task = db.get(MiningTask, task_id)

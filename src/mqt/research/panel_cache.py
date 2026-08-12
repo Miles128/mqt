@@ -21,6 +21,9 @@ from mqt.research.panel_builder import (
     _rows_to_frame,
 )
 
+# 面板构建语义版本：结构变化（如月截面完整性过滤）时递增，使旧缓存自动失效
+_PANEL_VERSION = "v2"
+
 
 def _params_fp(start: str, horizon: int, specs: list[str], extra: str = "") -> str:
     """参数指纹：specs 为 "因子key=渲染后表达式" 列表。
@@ -187,7 +190,8 @@ def build_panel_cached(
     factor_keys = [f.key for f in factors]
     factor_specs = [f"{f.key}={f.render()}" for f in factors]
     params_fp = _params_fp(
-        start, horizon, factor_specs, extra=",".join(fundamental_cols) if fundamental_cols else ""
+        start, horizon, factor_specs,
+        extra=_PANEL_VERSION + ("," + ",".join(fundamental_cols) if fundamental_cols else ""),
     )
 
     session = SessionLocal()

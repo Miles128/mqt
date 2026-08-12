@@ -1,0 +1,183 @@
+"""因子组合：ICIR 加权打分 + 月度调仓组合回测。
+
+链路：面板（月末截面）→ 因子 rank 标准化 → ICIR 加权打分 →
+每月选 Top K → 等权持有至下月 → 组合净值 vs 全市场等权基准。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
+    """IC 报告 → 因子权重（ic_ir 含符号：负 ICIR 自动反向做空侧信息）。"""
+    total = float(sum(abs(r["ic_ir"]) for r in report))
+    if total <= 0:
+        return {str(r["factor"]): 1.0 / len(report) for r in report}
+    return {str(r["factor"]): r["ic_ir"] / total for r in report}
+
+
+def _monthly_score(
+    panel: pd.DataFrame, factor_keys: list[str], weights: dict[str, float]
+) -> pd.Series:
+    """截面 rank(pct) 标准化 → 加权打分（与 panel 同索引）。"""
+    ranked = panel.groupby("date", sort=False)[factor_keys].rank(pct=True)
+    score = pd.Series(np.nan, index=panel.index)
+    for key, weight in weights.items():
+        if key not in ranked.columns:
+            continue
+        score = score.fillna(0.0) + ranked[key].fillna(0.0) * weight
+    return score
+
+
+def monthly_rebalance(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    weights: dict[str, float],
+    *,
+    top_k: int = 20,
+    fee: float = 0.0003,
+    slippage: float = 0.0,
+) -> dict[str, object]:
+    """月度调仓组合回测（无机器学习，纯打分排序）。
+
+    每月末按加权打分选 Top K 等权持有；月度收益 = 所选股票 fwd_ret 均值；
+    换手成本 = 未重叠比例 × 2 × (fee+slippage)（双边）。
+    返回净值、基准（全市场等权）、月度明细、指标。
+    """
+    wide = panel.copy()
+    if "fwd_ret" not in wide.columns or "date" not in wide.columns or "symbol" not in wide.columns:
+        raise ValueError("面板缺少 date/symbol/fwd_ret 列")
+    missing = [k for k in factor_keys if k not in wide.columns]
+    if missing:
+        raise ValueError(f"面板缺少因子列: {missing}")
+
+    score = _monthly_score(wide, factor_keys, weights)
+    wide = wide.assign(score=score)
+    wide = wide.dropna(subset=["score"])
+    max_per_cross = int(wide.groupby("date")["score"].count().max())
+    if max_per_cross < top_k:
+        raise ValueError(
+            f"面板截面不足：最大一期 {max_per_cross} 只（top_k={top_k}）"
+        )
+
+    dates = sorted(wide["date"].unique())
+    prev_held: set[str] = set()
+    monthly_rows: list[dict[str, object]] = []
+    combo_rets: list[float] = []
+    bench_rets: list[float] = []
+    turnover_total = 0.0
+    skipped = 0
+
+    for day in dates:
+        group = wide[wide["date"] == day]
+        if len(group) < top_k:
+            # 稀疏截面（数据未更新到月末的股票），跳过该期
+            skipped += 1
+            continue
+        bench = float(group["fwd_ret"].mean()) if group["fwd_ret"].notna().any() else np.nan
+        picked = (
+            group.sort_values("score", ascending=False)
+            .dropna(subset=["fwd_ret"])
+            .head(top_k)
+        )
+        if picked.empty or len(picked) < top_k:
+            skipped += 1
+            continue
+        held = set(picked["symbol"].tolist())
+        overlap = len(prev_held & held)
+        turnover = 1.0 - overlap / max(len(prev_held), 1) if prev_held else 1.0
+        prev_held = held
+        turnover_total += turnover
+
+        combo = float(picked["fwd_ret"].mean())
+        cost = turnover * 2 * (fee + slippage)
+        combo_rets.append(combo - cost)
+        bench_rets.append(bench)
+        monthly_rows.append(
+            {
+                "date": str(day)[:10],
+                "combo": round(combo - cost, 6),
+                "benchmark": round(bench, 6),
+                "turnover": round(turnover, 4),
+                "top": [str(s) for s in picked["symbol"].head(10)],
+            }
+        )
+
+    equity = np.cumprod([1.0 + r for r in combo_rets])
+    bench_equity = np.cumprod([1.0 + r for r in bench_rets])
+    if not combo_rets:
+        raise ValueError("无可回测期：面板截面均不足（请先下载完整月度数据）")
+    metrics = _metrics(combo_rets, bench_rets)
+    metrics["avg_turnover"] = round(turnover_total / max(len(combo_rets), 1), 4)
+    return {
+        "months": len(combo_rets),
+        "skipped_months": skipped,
+        "metrics": metrics,
+        "equity": [
+            {"time": m["date"], "value": round(float(v), 4)}
+            for m, v in zip(monthly_rows, equity, strict=False)
+        ],
+        "benchmark_equity": [
+            {"time": m["date"], "value": round(float(v), 4)}
+            for m, v in zip(monthly_rows, bench_equity, strict=False)
+        ],
+        "monthly": monthly_rows,
+    }
+
+
+def _metrics(combo_rets: list[float], bench_rets: list[float]) -> dict[str, float | None]:
+    """月度收益序列 → 年化/回撤/夏普/胜率/超额。"""
+    combo = pd.Series(combo_rets)
+    bench = pd.Series(bench_rets)
+    if len(combo) < 2:
+        return {}
+    ann = float((1 + combo).prod() ** (12 / len(combo)) - 1)
+    bench_ann = float((1 + bench).prod() ** (12 / len(bench)) - 1)
+    cum = float((1 + combo).prod() - 1)
+    equity = (1 + combo).cumprod()
+    mdd = float((equity / equity.cummax() - 1).min())
+    vol = float(combo.std() * np.sqrt(12))
+    sharpe = float(combo.mean() / combo.std() * np.sqrt(12)) if combo.std() > 0 else 0.0
+    win = float((combo > 0).mean())
+    beat = float((combo > bench).mean())
+    excess = ann - bench_ann
+    return {
+        "annual_return": round(ann, 4),
+        "benchmark_annual": round(bench_ann, 4),
+        "excess_annual": round(excess, 4),
+        "cum_return": round(cum, 4),
+        "max_drawdown": round(mdd, 4),
+        "volatility": round(vol, 4),
+        "sharpe": round(sharpe, 4),
+        "win_rate": round(win, 4),
+        "beat_ratio": round(beat, 4),
+    }
+
+
+def run_combo(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    ic_report: list[dict[str, object]],
+    *,
+    top_k: int = 20,
+    fee: float = 0.0003,
+    slippage: float = 0.0,
+) -> dict[str, object]:
+    """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。"""
+    weights = combo_weights([r for r in ic_report if r["factor"] in factor_keys])
+    if not weights:
+        raise ValueError("IC 报告无可用因子")
+    result = monthly_rebalance(
+        panel,
+        list(weights.keys()),
+        weights,
+        top_k=top_k,
+        fee=fee,
+        slippage=slippage,
+    )
+    result["weights"] = {
+        k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)
+    }
+    return result

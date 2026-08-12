@@ -437,10 +437,51 @@ export interface MiningTaskInfo {
   id: number;
   kind: string;
   status: "pending" | "running" | "done" | "failed";
-  result: CrossIcResult | CrossMlResult | null;
+  result: CrossIcResult | CrossMlResult | ComboResult | null;
   message: string;
   started_at: string | null;
   finished_at: string | null;
+}
+
+export interface ComboResult {
+  months: number;
+  factor_keys: string[];
+  top_k: number;
+  weights: Record<string, number>;
+  metrics: {
+    annual_return: number;
+    benchmark_annual: number;
+    excess_annual: number;
+    cum_return: number;
+    max_drawdown: number;
+    volatility: number;
+    sharpe: number;
+    win_rate: number;
+    beat_ratio: number;
+    avg_turnover: number;
+  };
+  equity: { time: string; value: number }[];
+  benchmark_equity: { time: string; value: number }[];
+  monthly: { date: string; combo: number; benchmark: number; turnover: number; top: string[] }[];
+}
+
+export function comboBacktest(req: {
+  factor_keys?: string[];
+  top_n_factors?: number;
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  top_k?: number;
+  fee?: number;
+  slippage?: number;
+  refresh?: boolean;
+  async_run?: boolean;
+}): Promise<{ task_id: number }> {
+  return request("/api/v1/research/combo-backtest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...req, async_run: req.async_run ?? true }),
+  });
 }
 
 export function getMiningTask(taskId: number): Promise<MiningTaskInfo> {
