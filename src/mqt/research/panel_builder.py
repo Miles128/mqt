@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import logging
 import multiprocessing as mp
+import threading
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from mqt.expressions.engine import FactorDef, eval_factor
@@ -17,6 +19,10 @@ from mqt.expressions.engine import FactorDef, eval_factor
 logger = logging.getLogger(__name__)
 
 _WORKERS = 1
+
+_BAR_COLUMNS = [
+    "symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct",
+]
 
 @dataclass(frozen=True)
 class PanelRow:
@@ -99,9 +105,12 @@ def _compute_panel(
             forward.append(None)
 
     factor_values: dict[str, list[float | None]] = {}
+    from mqt.expressions.evaluator import _base_namespace
+
+    ns = _base_namespace(df)  # 共享基础命名空间：251 因子不再重复复制列
     for factor in FACTOR_PANEL_LIST:
         try:
-            series = eval_factor(df, factor)
+            series = eval_factor(df, factor, FACTOR_PANEL_LIST, ns=ns)
             month_values = series.loc[month_dates]
             factor_values[factor.key] = [
                 float(v) if v == v else None for v in month_values.tolist()
@@ -121,54 +130,117 @@ def _preload_bars(
     start: str | None = None,
     fundamental_cols: tuple[str, ...] = (),
 ) -> dict[str, pd.DataFrame]:
-    """主进程批量预读 bars（IN 查询分块），供 fork worker 共享。
+    """主进程批量预读 bars（duckdb 列式直读 sqlite 文件），供 fork worker 共享。
 
-    limit=3000：与 get_bars 口径一致——因子窗口最大 250 日、月末截面只需
-    最近 ~12 年数据，全量历史（5000~10000+ 根）白白放大滚动计算量。
-    start：截面起点；预读截断到 start 前 1 年（覆盖最大 250 交易日窗口），
-    避免 start 前的整段历史参与滚动计算。
+    duckdb sqlite_scan 列式扫描比 SQLAlchemy ORM 逐行反序列化快 ~4x
+    （338 万根 43s → ~11s）；窗口截断（limit）移到 pandas 侧做——
+    duckdb 对 sqlite_scan 的 ROW_NUMBER 无优化（170s）。
+    start：截面起点；预读截断到 start 前 1 年（覆盖最大 250 交易日窗口）。
     fundamental_cols：批量合并基本面列（估值日频 merge+ffill /
     财务季频按公告日 merge_asof），让截面因子可引用市值/估值/财务指标。
     """
-    from sqlalchemy import func, select
-
-    from mqt.db.models import Bar
     from mqt.db.session import SessionLocal
 
-    cache: dict[str, pd.DataFrame] = {}
     session = SessionLocal()
-    try:
-        for i in range(0, len(symbols), chunk):
-            batch = symbols[i : i + chunk]
-            stmt = select(Bar).where(Bar.symbol.in_(batch), Bar.adjust == "qfq")
-            if start is not None:
-                cutoff = pd.Timestamp(start) - pd.Timedelta(days=365)
-                stmt = stmt.where(Bar.date >= cutoff.date())
-            rn = func.row_number().over(
-                partition_by=Bar.symbol, order_by=Bar.date.desc()
-            ).label("rn")
-            ranked = stmt.with_only_columns(Bar.symbol, Bar.date, rn).subquery()
-            rows = session.scalars(
-                select(Bar).join(
-                    ranked,
-                    (ranked.c.symbol == Bar.symbol) & (ranked.c.date == Bar.date),
-                ).where(ranked.c.rn <= limit).order_by(Bar.symbol, Bar.date)
-            ).all()
-            frame = pd.DataFrame([b.to_dict() for b in rows])
-            if frame.empty:
-                continue
-            frame["date"] = pd.to_datetime(frame["date"])
-            for sym, sub in frame.groupby("symbol"):
-                cache[sym] = sub.set_index("date").sort_index()
-        if fundamental_cols:
-            cache = _merge_fundamental_batch(session, cache, fundamental_cols)
-    finally:
-        session.close()
+    db_path = session.get_bind().url.database
+    session.close()
+
+    frame = _read_bars_duckdb(db_path, symbols, start)
+    cache: dict[str, pd.DataFrame] = {}
+    if frame is None or frame.empty:
+        return cache
+    frame["date"] = pd.to_datetime(frame["date"])
+    # SQL 已按 (symbol, date) 排序：numpy 边界切分代替 groupby
+    # （338 万行 groupby 是 preload 最大耗时点）
+    sym_arr = frame["symbol"].to_numpy()
+    boundaries = np.flatnonzero(sym_arr[1:] != sym_arr[:-1]) + 1
+    starts = np.concatenate([[0], boundaries])
+    ends = np.concatenate([boundaries, [len(frame)]])
+    for start_i, end_i in zip(starts, ends, strict=False):
+        sub = frame.iloc[start_i:end_i]
+        if len(sub) > limit:
+            sub = sub.iloc[-limit:]
+        cache[sub["symbol"].iloc[0]] = sub.set_index("date")
+    if fundamental_cols:
+        cache = _merge_fundamental_batch(cache, fundamental_cols)
     return cache
 
 
+_DUCK_CONN = None
+_DUCK_LOCK = threading.Lock()
+
+
+def _duckdb_connection():
+    """duckdb 连接单例（INSTALL sqlite 扩展 ~2-3s，只做一次）。"""
+    global _DUCK_CONN
+    if _DUCK_CONN is None:
+        with _DUCK_LOCK:
+            if _DUCK_CONN is None:
+                import duckdb
+
+                con = duckdb.connect()
+                con.execute("INSTALL sqlite; LOAD sqlite;")
+                _DUCK_CONN = con
+    return _DUCK_CONN
+
+
+def _read_bars_duckdb(
+    db_path: str, symbols: list[str], start: str | None
+) -> pd.DataFrame | None:
+    """duckdb 列式读 bars（失败回退原生 sqlite3 逐行读）。"""
+    try:
+        con = _duckdb_connection()
+        sql = (
+            "SELECT symbol, date, open, high, low, close, volume, amount, change_pct "
+            "FROM sqlite_scan(?, 'bars') WHERE adjust='qfq'"
+        )
+        params: list[object] = [db_path]
+        if symbols:
+            sql += " AND symbol IN ({})".format(",".join("?" * len(symbols)))
+            params.extend(symbols)
+        if start is not None:
+            cutoff = (pd.Timestamp(start) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+            sql += " AND date >= ?"
+            params.append(cutoff)
+        sql += " ORDER BY symbol, date"
+        return con.execute(sql, params).df()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("duckdb 读取失败，回退 sqlite3: %s", exc)
+        return _read_bars_sqlite3(db_path, symbols, start)
+
+
+def _read_bars_sqlite3(
+    db_path: str, symbols: list[str], start: str | None, limit: int = 3000
+) -> pd.DataFrame | None:
+    import sqlite3
+
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = []
+        for i in range(0, len(symbols), 500):
+            batch = symbols[i : i + 500]
+            placeholders = ",".join("?" * len(batch))
+            params: list[object] = [*batch]
+            where = f"adjust='qfq' AND symbol IN ({placeholders})"
+            if start is not None:
+                cutoff = (pd.Timestamp(start) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                where += " AND date >= ?"
+                params.append(cutoff)
+            sql = (
+                "SELECT symbol, date, open, high, low, close, volume, amount, change_pct "
+                "FROM (SELECT b.*, ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date DESC) AS rn "
+                f"FROM bars b WHERE {where}) WHERE rn <= {limit} ORDER BY symbol, date"
+            )
+            rows.extend(conn.execute(sql, params).fetchall())
+        if not rows:
+            return None
+        return pd.DataFrame(rows, columns=_BAR_COLUMNS)
+    finally:
+        conn.close()
+
+
 def _merge_fundamental_batch(
-    session, cache: dict[str, pd.DataFrame], cols: tuple[str, ...]
+    cache: dict[str, pd.DataFrame], cols: tuple[str, ...]
 ) -> dict[str, pd.DataFrame]:
     """批量合并基本面列到每只股票的 bars DataFrame。
 
@@ -179,6 +251,7 @@ def _merge_fundamental_batch(
 
     from mqt.data.fundamental import FINANCIAL_COLUMNS, VALUATION_COLUMNS
     from mqt.db.models import Financial, ValuationBar
+    from mqt.db.session import SessionLocal
 
     val_cols = [c for c in VALUATION_COLUMNS if c in cols]
     fin_cols = [c for c in FINANCIAL_COLUMNS if c in cols]
@@ -186,58 +259,62 @@ def _merge_fundamental_batch(
         return cache
     symbols = list(cache)
 
-    if val_cols:
-        rows = session.execute(
-            select(ValuationBar.symbol, ValuationBar.date, *[getattr(ValuationBar, c) for c in val_cols])
-            .where(ValuationBar.symbol.in_(symbols))
-            .order_by(ValuationBar.symbol, ValuationBar.date)
-        ).all()
-        if rows:
-            val_df = pd.DataFrame(
-                rows, columns=["symbol", "date", *val_cols]
-            )
-            val_df["date"] = pd.to_datetime(val_df["date"]).astype("datetime64[us]")
-            for sym, sub in val_df.groupby("symbol"):
-                frame = cache.get(sym)
-                if frame is None:
-                    continue
-                sub = sub.set_index("date")
-                for col in val_cols:
-                    series = sub[col].dropna()
-                    if series.empty:
+    session = SessionLocal()
+    try:
+        if val_cols:
+            rows = session.execute(
+                select(ValuationBar.symbol, ValuationBar.date, *[getattr(ValuationBar, c) for c in val_cols])
+                .where(ValuationBar.symbol.in_(symbols))
+                .order_by(ValuationBar.symbol, ValuationBar.date)
+            ).all()
+            if rows:
+                val_df = pd.DataFrame(
+                    rows, columns=["symbol", "date", *val_cols]
+                )
+                val_df["date"] = pd.to_datetime(val_df["date"]).astype("datetime64[us]")
+                for sym, sub in val_df.groupby("symbol"):
+                    frame = cache.get(sym)
+                    if frame is None:
                         continue
-                    merged = frame.merge(
-                        series.rename("val"), left_index=True, right_index=True, how="left"
-                    )
-                    frame[col] = merged["val"].ffill()
+                    sub = sub.set_index("date")
+                    for col in val_cols:
+                        series = sub[col].dropna()
+                        if series.empty:
+                            continue
+                        merged = frame.merge(
+                            series.rename("val"), left_index=True, right_index=True, how="left"
+                        )
+                        frame[col] = merged["val"].ffill()
 
-    if fin_cols:
-        rows = session.scalars(
-            select(Financial)
-            .where(Financial.symbol.in_(symbols))
-            .order_by(Financial.symbol, Financial.announce_date)
-        ).all()
-        if rows:
-            for sym, sub in _group_financial_rows(rows, fin_cols).items():
-                frame = cache.get(sym)
-                if frame is None:
-                    continue
-                fin_df = pd.DataFrame(sub)
-                fin_df["announce_date"] = pd.to_datetime(fin_df["announce_date"]).astype(
-                    "datetime64[us]"
-                )
-                fin_df = fin_df.sort_values("announce_date")
-                merged = pd.merge_asof(
-                    frame.sort_index(),
-                    fin_df,
-                    left_index=True,
-                    right_on="announce_date",
-                    direction="backward",
-                )
-                merged.index = frame.index
-                for col in fin_cols:
-                    if col in merged.columns:
-                        cache[sym][col] = merged[col]
+        if fin_cols:
+            rows = session.scalars(
+                select(Financial)
+                .where(Financial.symbol.in_(symbols))
+                .order_by(Financial.symbol, Financial.announce_date)
+            ).all()
+            if rows:
+                for sym, sub in _group_financial_rows(rows, fin_cols).items():
+                    frame = cache.get(sym)
+                    if frame is None:
+                        continue
+                    fin_df = pd.DataFrame(sub)
+                    fin_df["announce_date"] = pd.to_datetime(fin_df["announce_date"]).astype(
+                        "datetime64[us]"
+                    )
+                    fin_df = fin_df.sort_values("announce_date")
+                    merged = pd.merge_asof(
+                        frame.sort_index(),
+                        fin_df,
+                        left_index=True,
+                        right_on="announce_date",
+                        direction="backward",
+                    )
+                    merged.index = frame.index
+                    for col in fin_cols:
+                        if col in merged.columns:
+                            cache[sym][col] = merged[col]
+    finally:
+        session.close()
 
     return cache
 

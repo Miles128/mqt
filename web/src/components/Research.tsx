@@ -114,7 +114,13 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       setRanking(r.ranking);
       setScreened(r.screened);
       setCacheInfo(formatCache(r.cache, r.symbols));
-      onError(`挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子`);
+      const excluded = r.excluded_factors ?? [];
+      onError(
+        `挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子` +
+          (excluded.length > 0
+            ? `；已排除 ${excluded.length} 个需基本面列的因子（勾选基本面列后启用）`
+            : ""),
+      );
     } catch (e) {
       onError((e as Error).message);
     } finally {

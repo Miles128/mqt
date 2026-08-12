@@ -27,17 +27,23 @@ def _factor_index(factors: list[FactorDef]) -> dict[str, FactorDef]:
     return {f.key: f for f in factors}
 
 
-def _referenced_factors(
-    expr: str, index: dict[str, FactorDef], columns: set[str] | None = None
-) -> list[FactorDef]:
-    """AST 提取表达式中出现的因子名（只注入被引用的依赖，避免全量递归）。
+_DEPS_KEYS_CACHE: dict[tuple[str, frozenset[str]], tuple[str, ...]] = {}
+
+
+def _dep_keys(expr: str, columns: frozenset[str]) -> tuple[str, ...]:
+    """表达式引用的依赖因子名（AST 解析结果缓存——每因子每股票重复解析）。
 
     排除：函数调用位置的名称；与行情/估值/财务列同名的名称（列优先于因子）。
     """
+    key = (expr, columns)
+    cached = _DEPS_KEYS_CACHE.get(key)
+    if cached is not None:
+        return cached
     try:
         tree = ast.parse(expr, mode="eval")
     except SyntaxError:
-        return []
+        _DEPS_KEYS_CACHE[key] = ()
+        return ()
     names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     call_names = {
         node.func.id
@@ -45,9 +51,18 @@ def _referenced_factors(
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
     }
     names -= call_names
-    if columns:
-        names -= columns
-    return [index[name] for name in names if name in index]
+    names -= columns
+    result = tuple(sorted(names))
+    _DEPS_KEYS_CACHE[key] = result
+    return result
+
+
+def _referenced_factors(
+    expr: str, index: dict[str, FactorDef], columns: set[str] | None = None
+) -> list[FactorDef]:
+    """AST 提取表达式中出现的因子名（只注入被引用的依赖，避免全量递归）。"""
+    keys = _dep_keys(expr, frozenset(columns or ()))
+    return [index[name] for name in keys if name in index]
 
 
 def _base_namespace(df: pd.DataFrame) -> dict[str, Any]:
@@ -71,10 +86,16 @@ def eval_factor(
     factor: FactorDef,
     factors: list[FactorDef] | None = None,
     *,
+    ns: dict[str, Any] | None = None,
     _resolved: dict[str, pd.Series] | None = None,
     _active: set[str] | None = None,
 ) -> pd.Series:
-    """求值因子：按引用依赖解析（记忆化 + 环检测），因子可引用其他因子。"""
+    """求值因子：按引用依赖解析（记忆化 + 环检测），因子可引用其他因子。
+
+    ns（可选）：预构建的基础命名空间（数据列 + 指标函数）。逐只计算
+    251 个因子时传入共享 ns，避免每个因子重复复制列；每因子只做
+    dict 浅拷贝（Series 引用不复制数据）。
+    """
     resolved = {} if _resolved is None else _resolved
     active = set() if _active is None else _active
     if factor.key in resolved:
@@ -86,12 +107,15 @@ def eval_factor(
         rendered = factor.render()
         index = _factor_index(factors or [])
         deps = _referenced_factors(rendered, index, set(df.columns))
-        ns = _base_namespace(df)
+        local_ns = dict(ns) if ns is not None else _base_namespace(df)
         for dep in deps:
-            ns[dep.key] = eval_factor(df, dep, factors, _resolved=resolved, _active=active)
+            local_ns[dep.key] = eval_factor(
+                df, dep, factors, ns=ns, _resolved=resolved, _active=active
+            )
         expr = _normalize_boolean_ops(rendered.strip())
-        ns.update(INDICATOR_FUNCS)
-        result = _run_interpreter(ns, expr, f"因子 {factor.key}")
+        if ns is None:
+            local_ns.update(INDICATOR_FUNCS)
+        result = _run_interpreter(local_ns, expr, f"因子 {factor.key}")
     finally:
         active.discard(factor.key)
     resolved[factor.key] = result
@@ -144,16 +168,24 @@ def _run_interpreter(ns: dict[str, Any], expr: str, label: str) -> pd.Series:
     return result
 
 
+_NORMALIZE_CACHE: dict[str, str] = {}
+
+
 def _normalize_boolean_ops(expr: str) -> str:
     """and/or/not → &/|/~：pandas Series 需要位运算；AST 重写保证优先级正确。
 
     直接 regex 替换会破坏优先级（Python `not` 优先级低于比较运算，
     `~` 高于比较运算）：`not a > b` 必须变成 `~(a > b)` 而非 `~a > b`。
     AST 按语法树替换，由 unparse 自动加括号，语义严格等价。
+    结果缓存（同一因子表达式全市场逐只重复）。
     """
+    cached = _NORMALIZE_CACHE.get(expr)
+    if cached is not None:
+        return cached
     try:
         tree = ast.parse(expr.strip(), mode="eval")
     except SyntaxError:
+        _NORMALIZE_CACHE[expr] = expr
         return expr
 
     class _BoolRewriter(ast.NodeTransformer):
@@ -180,7 +212,9 @@ def _normalize_boolean_ops(expr: str) -> str:
                 return ast.copy_location(inverted, node)
             return node
 
-    return ast.unparse(_BoolRewriter().visit(tree))
+    result = ast.unparse(_BoolRewriter().visit(tree))
+    _NORMALIZE_CACHE[expr] = result
+    return result
 
 
 def eval_expr(
