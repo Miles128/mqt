@@ -1,11 +1,10 @@
 [project]
 name = "mqt"
 version = "0.1.0"
-description = "QuantTrade — 专业方向的本地 A 股量化投资工作台（独立包，复用 StockResearch 数据层）"
+description = "QuantTrade — 专业方向的本地 A 股量化投资工作台（数据源直接走 akshare，三级降级策略自研）"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "stockresearch>=0.1.0",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy>=2.0.36",
@@ -44,9 +43,6 @@ packages = ["src/mqt"]
 
 [tool.hatch.metadata]
 allow-direct-references = true
-
-[tool.uv.sources]
-stockresearch = { path = "/Users/sihai/Documents/My Projects/StockResearch" }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
