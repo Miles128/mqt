@@ -415,6 +415,7 @@ export interface CrossIcResult {
   screened: number;
   ranking: CrossIcRow[];
   cache: CrossCacheInfo;
+  excluded_factors?: string[];
 }
 
 export interface CrossMlResult {

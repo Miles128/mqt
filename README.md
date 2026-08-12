@@ -1,6 +1,6 @@
 # MQT (QuantTrade)
 
-专业方向的本地 A 股量化投资工作台。独立包，数据源复用 StockResearch（sina 主 / akshare 备 / efinance 三级降级），量化栈全部使用成熟工具：vectorbt / quantstats / empyrical / PyPortfolioOpt。
+专业方向的本地 A 股量化投资工作台。数据源直接走 akshare（新浪主 / 东财备），量化栈全部使用成熟工具：vectorbt / quantstats / empyrical / PyPortfolioOpt。
 
 PRD 见 `.prd/PRD.md`。
 

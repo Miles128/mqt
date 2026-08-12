@@ -64,10 +64,59 @@ def _validate_fundamental_cols(cols: list[str]) -> tuple[str, ...]:
     return tuple(cols)
 
 
+_FUND_EXTERNAL_NAMES = frozenset({"hs300_ret"})
+
+
+def _expr_references(expr: str) -> set[str]:
+    """表达式引用的名字（AST，不含函数名）。"""
+    import ast as ast_mod
+
+    try:
+        tree = ast_mod.parse(expr, mode="eval")
+    except SyntaxError:
+        return set()
+    names = {node.id for node in ast_mod.walk(tree) if isinstance(node, ast_mod.Name)}
+    calls = {
+        node.func.id
+        for node in ast_mod.walk(tree)
+        if isinstance(node, ast_mod.Call) and isinstance(node.func, ast_mod.Name)
+    }
+    return names - calls
+
+
+def _split_fundamental_factors(
+    factors, fundamental_cols: tuple[str, ...]
+) -> tuple[list, list[str]]:
+    """面板无基本面列时排除依赖基本面列（含间接依赖）的因子，避免恒 None 死因子。
+
+    迭代到不动点：A 依赖 B、B 依赖 pe_ttm → A 也排除。
+    """
+    from mqt.data.fundamental import FINANCIAL_COLUMNS, VALUATION_COLUMNS
+
+    if fundamental_cols:
+        return list(factors), []
+    fund_names = set(VALUATION_COLUMNS) | set(FINANCIAL_COLUMNS) | _FUND_EXTERNAL_NAMES
+    excluded: set[str] = set()
+    while True:
+        changed = False
+        for f in factors:
+            if f.key in excluded:
+                continue
+            refs = _expr_references(f.render())
+            if refs & (fund_names | excluded):
+                excluded.add(f.key)
+                changed = True
+        if not changed:
+            break
+    kept = [f for f in factors if f.key not in excluded]
+    return kept, sorted(excluded)
+
+
 def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
     symbols = universe_symbols(db, req.max_stocks, req.symbols)
-    factors, _ = resolve_factors(db)
+    all_factors, _ = resolve_factors(db)
     fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
+    factors, excluded = _split_fundamental_factors(all_factors, fundamental_cols)
     cache: dict[str, object] = {}
     panel = get_cross_panel(
         db,
@@ -91,6 +140,7 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
         "screened": len(report),
         "ranking": report,
         "cache": cache,
+        "excluded_factors": excluded,
     }
 
 
@@ -100,6 +150,9 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
     if missing:
         raise ValueError(f"未知因子: {missing}")
     fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
+    features, excluded = _split_fundamental_factors(features, fundamental_cols)
+    if len(features) < 3:
+        raise ValueError(f"排除基本面依赖因子后特征不足 3 个: {excluded}")
     cache: dict[str, object] = {}
     panel = get_cross_panel(
         db,
@@ -113,11 +166,12 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    result = cross_sectional_ml(panel, req.features, top_k=req.top_k)
+    result = cross_sectional_ml(panel, [f.key for f in features], top_k=req.top_k)
     result["symbols"] = len(symbols)
     result["horizon"] = req.horizon
     result["start"] = req.start
     result["cache"] = cache
+    result["excluded_factors"] = excluded
     return result
 
 
