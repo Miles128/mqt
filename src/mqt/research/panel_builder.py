@@ -172,22 +172,23 @@ def _preload_bars(
     return cache
 
 
-_DUCK_CONN = None
-_DUCK_LOCK = threading.Lock()
+_DUCK_LOCAL = threading.local()
 
 
 def _duckdb_connection():
-    """duckdb 连接单例（INSTALL sqlite 扩展 ~2-3s，只做一次）。"""
-    global _DUCK_CONN
-    if _DUCK_CONN is None:
-        with _DUCK_LOCK:
-            if _DUCK_CONN is None:
-                import duckdb
+    """duckdb 连接 thread-local 单例（INSTALL sqlite 扩展 ~2-3s，每线程只做一次）。
 
-                con = duckdb.connect()
-                con.execute("INSTALL sqlite; LOAD sqlite;")
-                _DUCK_CONN = con
-    return _DUCK_CONN
+    thread-local：API 线程池/后台任务线程各持独立连接，避免单连接跨线程
+    死锁（duckdb 连接非线程安全）。
+    """
+    con = getattr(_DUCK_LOCAL, "conn", None)
+    if con is None:
+        import duckdb
+
+        con = duckdb.connect()
+        con.execute("INSTALL sqlite; LOAD sqlite;")
+        _DUCK_LOCAL.conn = con
+    return con
 
 
 def _read_bars_duckdb(

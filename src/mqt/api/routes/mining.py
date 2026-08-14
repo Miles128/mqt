@@ -234,7 +234,10 @@ def cross_ic(req: CrossIcRequest, db: Session = Depends(get_session)) -> dict[st
             return _compute_cross_ic(db, req)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"task_id": _spawn_task(db, "cross_ic", lambda s: _compute_cross_ic(s, req))}
+    # 后台线程不能创建 forkserver 进程池（macOS 会挂起）：任务模式强制串行；
+    # 串行全市场 ~2-3 分钟，可接受。
+    task_req = req.model_copy(update={"workers": 1})
+    return {"task_id": _spawn_task(db, "cross_ic", lambda s: _compute_cross_ic(s, task_req))}
 
 
 @router.post("/research/cross-ml")
