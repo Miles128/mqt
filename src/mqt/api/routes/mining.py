@@ -261,6 +261,7 @@ class ComboRequest(BaseModel):
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
+    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
 
@@ -283,7 +284,13 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
+    if req.train_frac is not None:
+        from mqt.research.factor_refine import split_panel
+
+        train, _test = split_panel(panel, req.train_frac)
+        report = cross_sectional_ic_report(train, factors, min_abs_ic=req.min_abs_ic)
+    else:
+        report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
     if req.factor_keys:
         known = {r["factor"] for r in report}
         missing = [k for k in req.factor_keys if k not in known]
@@ -301,6 +308,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         top_k=req.top_k,
         fee=req.fee,
         slippage=req.slippage,
+        train_frac=req.train_frac,
     )
     result["factor_keys"] = factor_keys
     result["cache"] = cache
@@ -328,7 +336,6 @@ class RefineRequest(BaseModel):
     corr_threshold: float = Field(default=0.7, ge=0.3, le=0.95)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
-
 
 def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
     from mqt.research.factor_refine import refine_factors
@@ -368,6 +375,55 @@ def factor_refine(req: RefineRequest, db: Session = Depends(get_session)) -> dic
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "refine", lambda s: _compute_refine(s, req))}
+
+
+class OrthoRequest(BaseModel):
+    factor_keys: list[str] = Field(min_length=1, max_length=30)
+    risk_keys: list[str] = Field(default_factory=lambda: ["vol20"])
+    max_stocks: int = Field(default=600, ge=50, le=5000)
+    horizon: int = Field(default=20, ge=5, le=120)
+    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
+    refresh: bool = Field(default=False)
+    async_run: bool = Field(default=True)
+
+
+def _compute_ortho(db: Session, req: OrthoRequest) -> dict[str, object]:
+    from mqt.research.factor_refine import orthogonalize_ic_report
+
+    symbols = universe_symbols(db, req.max_stocks, None)
+    all_factors, _ = resolve_factors(db)
+    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    available = {f.key for f in factors}
+    missing = [k for k in req.factor_keys if k not in available]
+    if missing:
+        raise ValueError(f"未知因子: {missing}")
+    fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
+    panel = get_cross_panel(
+        db,
+        symbols,
+        factors,
+        start=req.start,
+        horizon=req.horizon,
+        refresh=req.refresh,
+        fundamental_cols=fundamental_cols,
+    )
+    if panel is None or panel.empty:
+        raise ValueError("面板为空：请先下载全市场日线数据")
+    result = orthogonalize_ic_report(panel, req.factor_keys, req.risk_keys)
+    result["start"] = req.start
+    result["horizon"] = req.horizon
+    return result
+
+
+@router.post("/research/factor-ortho")
+def factor_ortho(req: OrthoRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_ortho(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}
 
 
 @router.get("/research/task/{task_id}")

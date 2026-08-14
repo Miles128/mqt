@@ -67,3 +67,38 @@ def test_refine_factors_flow() -> None:
     assert result["independent_count"] <= 3
     assert "noise_ic_quantiles" in result
     assert result["passed_count"] >= 1
+
+
+def test_split_panel_time_order() -> None:
+    from mqt.research.factor_refine import split_panel
+
+    train, test = split_panel(_panel(), train_frac=0.5)
+    assert train["date"].max() < test["date"].min()
+    assert len(train) + len(test) == len(_panel())
+
+
+def test_orthogonalize_reduces_explained_ic() -> None:
+    from mqt.research.factor_refine import orthogonalize_ic_report
+
+    # A = 风险因子 R + 小噪声：正交后 IC 显著低于正交前
+    rng = np.random.default_rng(3)
+    rows = []
+    for m in range(6):
+        day = pd.Timestamp("2024-01-31") + pd.DateOffset(months=m)
+        r = rng.normal(size=200)
+        for i in range(200):
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": f"S{i}",
+                    "fwd_ret": r[i] * 0.02 + rng.normal(scale=0.001),
+                    "A": r[i] + rng.normal(scale=0.1),
+                    "R": r[i],
+                }
+            )
+    panel = pd.DataFrame(rows)
+    result = orthogonalize_ic_report(panel, ["A"], ["R"])
+    row = result["report"][0]
+    assert row["factor"] == "A"
+    assert abs(row["ic_mean"]) > 0.5  # 正交前强相关
+    assert abs(row["ortho_ic_mean"]) < 0.3  # 正交后残差与收益关系大幅减弱

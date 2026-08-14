@@ -134,6 +134,113 @@ def calibrated_threshold(noise_ics: np.ndarray, quantile: float = 0.95) -> float
     return float(np.quantile(np.abs(noise_ics), quantile))
 
 
+def split_panel(panel: pd.DataFrame, train_frac: float = 0.6) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """按时间分割面板：前 train_frac 期训练，其余验证（样本外）。"""
+    dates = sorted(panel["date"].unique())
+    split_idx = int(len(dates) * train_frac)
+    if split_idx < 3 or split_idx >= len(dates):
+        raise ValueError(f"面板期数不足以分割（共 {len(dates)} 期）")
+    split_date = dates[split_idx]
+    train = panel[panel["date"] < split_date]
+    test = panel[panel["date"] >= split_date]
+    return train, test
+
+
+def orthogonalize_ic_report(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    risk_keys: list[str],
+    *,
+    min_abs_ic: float = 0.0,
+) -> list[dict[str, object]]:
+    """因子对风险因子（市值/波动等）截面回归取残差 → 正交前后 IC 对照。
+
+    每期截面：因子 ~ 风险因子 OLS（rank 标准化），残差为正交后因子；
+    比较正交前后该因子的截面 IC/ICIR，看扣除风险暴露后 alpha 是否留存。
+    """
+    wide = panel.copy()
+    missing_risks = [k for k in risk_keys if k not in wide.columns]
+    risk_keys = [k for k in risk_keys if k in wide.columns]
+
+    raw_ics: dict[str, list[float]] = {k: [] for k in factor_keys if k in wide.columns}
+    ortho_ics: dict[str, list[float]] = {k: [] for k in factor_keys if k in wide.columns}
+    dates: list[object] = []
+    for day, group in wide.groupby("date", sort=True):
+        if len(group) < _MIN_STOCKS_PER_CROSS:
+            continue
+        dates.append(day)
+        fwd_rank = group["fwd_ret"].rank()
+        risk_matrix = None
+        if risk_keys:
+            risk_df = group[risk_keys].rank(pct=True).fillna(0.5)
+            risk_matrix = risk_df.to_numpy(dtype=float)
+        for key in raw_ics:
+            x = group[key].rank()
+            mask = x.notna() & fwd_rank.notna()
+            if mask.sum() < _MIN_STOCKS_PER_CROSS:
+                continue
+            xv = x[mask].to_numpy(dtype=float)
+            yv = fwd_rank[mask].to_numpy(dtype=float)
+            raw_ics[key].append(_spearman_from_arrays(xv, yv))
+            if risk_matrix is not None:
+                rv = risk_matrix[mask.to_numpy()]
+                resid = _orthogonalize_residual(xv, rv)
+                if resid is not None:
+                    ortho_ics[key].append(_spearman_from_arrays(resid, yv))
+
+    report: list[dict[str, object]] = []
+    for key in raw_ics:
+        raw = np.array(raw_ics[key])
+        ortho = np.array(ortho_ics.get(key, []))
+        if len(raw) < 4:
+            continue
+        raw_mean = float(raw.mean())
+        raw_ir = float(raw_mean / raw.std(ddof=1)) if raw.std(ddof=1) > 0 else 0.0
+        entry: dict[str, object] = {
+            "factor": key,
+            "ic_mean": round(raw_mean, 4),
+            "ic_ir": round(raw_ir, 4),
+        }
+        if len(ortho) >= 4:
+            ortho_mean = float(ortho.mean())
+            ortho_ir = (
+                float(ortho_mean / ortho.std(ddof=1)) if ortho.std(ddof=1) > 0 else 0.0
+            )
+            entry["ortho_ic_mean"] = round(ortho_mean, 4)
+            entry["ortho_ic_ir"] = round(ortho_ir, 4)
+            entry["ic_delta"] = round(ortho_mean - raw_mean, 4)
+        report.append(entry)
+    report.sort(key=lambda r: abs(r["ic_mean"]), reverse=True)
+    if min_abs_ic > 0:
+        report = [r for r in report if abs(r["ic_mean"]) >= min_abs_ic]
+    return {
+        "risk_keys": risk_keys,
+        "missing_risk_keys": missing_risks,
+        "report": report,
+    }
+
+
+def _spearman_from_arrays(xv: np.ndarray, yv: np.ndarray) -> float:
+    xm = xv - xv.mean()
+    ym = yv - yv.mean()
+    denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
+    return float((xm * ym).sum() / denom) if denom > 0 else float("nan")
+
+
+def _orthogonalize_residual(xv: np.ndarray, risk_matrix: np.ndarray) -> np.ndarray | None:
+    """xv 对风险矩阵 OLS 回归取残差（常数项 + 全风险列）。"""
+    design = np.column_stack([np.ones(len(xv)), risk_matrix])
+    try:
+        beta, *_ = np.linalg.lstsq(design, xv, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    fitted = design @ beta
+    resid = xv - fitted
+    if resid.std() < 1e-12:
+        return None
+    return resid
+
+
 def refine_factors(
     panel: pd.DataFrame,
     factors: list[FactorDef],
