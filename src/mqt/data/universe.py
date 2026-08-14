@@ -73,7 +73,7 @@ def universe_status(db: Session) -> dict[str, object]:
     return {"total": total, "with_bars": with_bars}
 
 
-_DEFAULT_BARS_START = "20230101"  # 全市场默认近 3 年（3200 万行量级可控）
+_DEFAULT_BARS_START = "20200101"  # 全市场默认近 5 年（长样本回测/研究用）
 
 
 def _download_one(symbol: str, start: str = _DEFAULT_BARS_START) -> tuple[str, int, int, Any, str | None]:
