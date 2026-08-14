@@ -164,8 +164,38 @@ def run_combo(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    train_frac: float | None = None,
 ) -> dict[str, object]:
-    """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。"""
+    """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。
+
+    train_frac（可选）：样本外验证模式——用前 train_frac 期的 IC 报告
+    定因子与权重，仅在剩余验证段回测（in_sample 权重 + out_sample 表现）。
+    """
+    if train_frac is not None:
+        from mqt.research.factor_refine import split_panel
+
+        train, test = split_panel(panel, train_frac)
+        train_report = [
+            r for r in _ic_report_on(train, factor_keys) if r["factor"] in factor_keys
+        ]
+        weights = combo_weights(train_report)
+        if not weights:
+            raise ValueError("训练段 IC 报告无可用因子")
+        out = monthly_rebalance(
+            test,
+            list(weights.keys()),
+            weights,
+            top_k=top_k,
+            fee=fee,
+            slippage=slippage,
+        )
+        result = {"out_of_sample": out, "train_months": len(sorted(train["date"].unique()))}
+        result["weights"] = {
+            k: round(v, 4)
+            for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)
+        }
+        return result
+
     weights = combo_weights([r for r in ic_report if r["factor"] in factor_keys])
     if not weights:
         raise ValueError("IC 报告无可用因子")
@@ -181,3 +211,12 @@ def run_combo(
         k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)
     }
     return result
+
+
+def _ic_report_on(panel: pd.DataFrame, factor_keys: list[str]) -> list[dict[str, object]]:
+    """面板子集上的 IC 报告（避免循环 import：延迟加载）。"""
+    from mqt.expressions.engine import FactorDef
+    from mqt.research.cross_section import cross_sectional_ic_report
+
+    factors = [FactorDef(key=k, name=k, expression="x") for k in factor_keys]
+    return cross_sectional_ic_report(panel, factors, min_abs_ic=0.0)
