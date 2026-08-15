@@ -568,6 +568,93 @@ def regime_combo_endpoint(
     return {"task_id": _spawn_task(db, "regime", lambda s: _compute_regime_combo(s, req))}
 
 
+# 因子级择时默认池：四个验证信号（低波动/流动性/价值 PB/龙虎榜反向）+ 动量趋势。
+# 不预设分组——每因子按滚动 IC 独立启用，失效自动归零（区别于 regime 集合级硬切）。
+_DEFAULT_TIMING_KEYS = [
+    "a158_corr10",
+    "a158_vstd10",
+    "liquidity",
+    "pb",
+    "lhb_net_log",
+    "a158_qtld60",
+    "a158_imax10",
+    "a158_min5",
+    "a158_ma60",
+    "reversal20",
+    "a158_roc30",
+]
+
+
+class TimingComboRequest(BaseModel):
+    factor_keys: list[str] | None = Field(default=None, max_length=20)
+    max_stocks: int = Field(default=5000, ge=50, le=5000)
+    horizon: int = Field(default=20, ge=5, le=120)
+    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    top_k: int = Field(default=30, ge=5, le=100)
+    fee: float = Field(default=0.0003, ge=0.0, le=0.01)
+    slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    window: int = Field(default=12, ge=6, le=24)
+    min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
+    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
+    refresh: bool = Field(default=False)
+    async_run: bool = Field(default=True)
+
+
+def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
+    from mqt.research.factor_timing import factor_timing
+
+    symbols = universe_symbols(db, req.max_stocks, None)
+    all_factors, _ = resolve_factors(db)
+    # 价值 pb 为基本面列：启用 pb 需把面板带 fundamental 列构建
+    factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
+    panel = get_cross_panel(
+        db, symbols, factors, start=req.start, horizon=req.horizon,
+        refresh=req.refresh, fundamental_cols=("pb",),
+    )
+    if panel is None or panel.empty:
+        raise ValueError("面板为空：请先下载全市场日线数据")
+    panel = _merge_lhb_to_panel(db, panel, req.start)
+    if "lhb_net_log" not in panel.columns:
+        raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
+
+    factor_keys = req.factor_keys or _DEFAULT_TIMING_KEYS
+    if "lhb_net_log" not in panel.columns and "lhb_net_log" in factor_keys:
+        raise ValueError("面板缺 lhb_net_log 列")
+    if "pb" not in panel.columns and "pb" in factor_keys:
+        raise ValueError("面板缺 pb 列：请先下载估值数据")
+
+    result = factor_timing(
+        panel,
+        factor_keys,
+        window=req.window,
+        min_abs_ic=req.min_abs_ic,
+        top_k=req.top_k,
+        fee=req.fee,
+        slippage=req.slippage,
+        train_frac=req.train_frac,
+    )
+    result["factor_keys"] = factor_keys
+    result["start"] = req.start
+    result["horizon"] = req.horizon
+    result["window"] = req.window
+    result["min_abs_ic"] = req.min_abs_ic
+    if req.train_frac is not None:
+        result["train_frac"] = req.train_frac
+    return result
+
+
+@router.post("/research/timing-combo")
+def timing_combo_endpoint(
+    req: TimingComboRequest, db: Session = Depends(get_session)
+) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_timing_combo(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "timing", lambda s: _compute_timing_combo(s, req))}
+
+
 class LhbIcRequest(BaseModel):
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
