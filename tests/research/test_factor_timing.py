@@ -92,3 +92,25 @@ def test_factor_timing_inactive_month_is_neutral() -> None:
     for row in result["monthly"]:
         if not row["active_factors"]:
             assert row["combo"] == row["benchmark"]  # 中性立场 = 基准
+
+
+def test_factor_timing_icir_and_vote_modes() -> None:
+    panel = _panel()
+    base = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20, fee=0.0, slippage=0.0
+    )
+    icir = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, mode="icir",
+        top_k=20, fee=0.0, slippage=0.0,
+    )
+    vote = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, vote=True,
+        top_k=20, fee=0.0, slippage=0.0,
+    )
+    # 三种模式都应有正样本内超额（合成信号真实）且不抛错
+    for r in (base, icir, vote):
+        assert r["metrics"]["excess_annual"] > 0
+    # 投票是子集：启用因子数 ≤ 基准
+    base_active = max(len(row["active_factors"]) for row in base["monthly"])
+    vote_active = max(len(row["active_factors"]) for row in vote["monthly"])
+    assert vote_active <= base_active

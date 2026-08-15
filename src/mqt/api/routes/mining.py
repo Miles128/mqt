@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -440,18 +441,14 @@ def factor_ortho(req: OrthoRequest, db: Session = Depends(get_session)) -> dict[
     return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}
 
 
-# 长样本（60 期）精炼后的默认 regime 因子集：
-# 牛市=动量/趋势（正 IC），震荡熊市=低波动/流动性（负 IC）
-_DEFAULT_BULL_KEYS = ["a158_qtld60", "a158_imax10", "a158_min5", "a158_ma60", "reversal20", "a158_roc30"]
-_DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "kup", "amount_zscore", "klow", "amplitude", "a158_beta5"]
-
-
 # 长样本（60 期）默认 regime 因子集（已验证样本外最优）：
 # 牛市=动量/趋势，震荡熊市=低波动/流动性。
 # 注：曾尝试统一四信号（牛市+价值 pb、熊市+龙虎榜反向 lhb_net_log），
 # 样本外 -3.2% 反而更差（验证段全牛市，pb/lhb 稀释动量权重）——保留默认 12 因子。
 _DEFAULT_BULL_KEYS = ["a158_qtld60", "a158_imax10", "a158_min5", "a158_ma60", "reversal20", "a158_roc30"]
 _DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "kup", "amount_zscore", "klow", "amplitude", "a158_beta5"]
+# 震荡态中性权重集：低波动+流动性+价值（含 pb 需估值数据），轻仓防御
+_DEFAULT_CHOP_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "pb", "reversal20"]
 
 
 def _merge_lhb_to_panel(db: Session, panel, start: str):
@@ -478,6 +475,8 @@ def _merge_lhb_to_panel(db: Session, panel, start: str):
 class RegimeComboRequest(BaseModel):
     bull_keys: list[str] | None = Field(default=None, max_length=15)
     bear_keys: list[str] | None = Field(default=None, max_length=15)
+    chop_keys: list[str] | None = Field(default=None, max_length=15)
+    three_state: bool = Field(default=False)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
     start: str = Field(default="20210701", pattern=r"^\d{8}$")
@@ -495,11 +494,16 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     from mqt.data.warehouse import get_bars
     from mqt.expressions.engine import FactorDef
     from mqt.research.factor_combo import combo_weights
-    from mqt.research.regime_combo import regime_combo, regime_labels
+    from mqt.research.regime_combo import (
+        regime_combo,
+        regime_combo3,
+        regime_labels,
+        regime_labels3,
+    )
 
     symbols = universe_symbols(db, req.max_stocks, None)
     all_factors, _ = resolve_factors(db)
-    # 牛市含价值因子 pb → 面板带基本面列（pb 为内置因子，需启用其列）
+    # 震荡态含价值因子 pb → 面板带基本面列（pb 为内置因子，需启用其列）
     factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
     panel = get_cross_panel(
         db, symbols, factors, start=req.start, horizon=req.horizon,
@@ -516,6 +520,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
 
     bull_keys = req.bull_keys or _DEFAULT_BULL_KEYS
     bear_keys = req.bear_keys or _DEFAULT_BEAR_KEYS
+    chop_keys = req.chop_keys or _DEFAULT_CHOP_KEYS
     # lhb_net_log 是面板列而非内置因子：补伪 FactorDef 供 IC 报告引用
     extra_factors = [f for f in factors]
     if "lhb_net_log" in panel.columns:
@@ -530,20 +535,41 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     if not bench_bars:
         raise ValueError("仓库无沪深300 基准，请先刷新")
     bench_df = pd.DataFrame(bench_bars)
-    regime = regime_labels(bench_df)
-    regime.index = pd.to_datetime(regime.index)
 
-    result = regime_combo(
-        panel,
-        bull_keys=bull_keys,
-        bear_keys=bear_keys,
-        bull_weights=bull_weights,
-        bear_weights=bear_weights,
-        regime=regime,
-        top_k=req.top_k,
-        fee=req.fee,
-        slippage=req.slippage,
-    )
+    if req.three_state:
+        chop_weights = combo_weights([r for r in report if r["factor"] in chop_keys])
+        regime = regime_labels3(bench_df, band_pct=0.02, confirm_days=3)
+        regime.index = pd.to_datetime(regime.index)
+        result = regime_combo3(
+            panel,
+            bull_keys=bull_keys,
+            chop_keys=chop_keys,
+            bear_keys=bear_keys,
+            bull_weights=bull_weights,
+            chop_weights=chop_weights,
+            bear_weights=bear_weights,
+            regime=regime,
+            top_k=req.top_k,
+            fee=req.fee,
+            slippage=req.slippage,
+        )
+        result["chop_keys"] = chop_keys
+        result["chop_weights"] = {k: round(v, 4) for k, v in chop_weights.items()}
+        result["three_state"] = True
+    else:
+        regime = regime_labels(bench_df)
+        regime.index = pd.to_datetime(regime.index)
+        result = regime_combo(
+            panel,
+            bull_keys=bull_keys,
+            bear_keys=bear_keys,
+            bull_weights=bull_weights,
+            bear_weights=bear_weights,
+            regime=regime,
+            top_k=req.top_k,
+            fee=req.fee,
+            slippage=req.slippage,
+        )
     result["bull_keys"] = bull_keys
     result["bear_keys"] = bear_keys
     result["bull_weights"] = {k: round(v, 4) for k, v in bull_weights.items()}
@@ -595,6 +621,8 @@ class TimingComboRequest(BaseModel):
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
     window: int = Field(default=12, ge=6, le=24)
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
+    mode: Literal["ic", "icir"] = Field(default="ic")
+    vote: bool = Field(default=False)
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
@@ -628,6 +656,8 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         factor_keys,
         window=req.window,
         min_abs_ic=req.min_abs_ic,
+        mode=req.mode,
+        vote=req.vote,
         top_k=req.top_k,
         fee=req.fee,
         slippage=req.slippage,
@@ -638,6 +668,8 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     result["horizon"] = req.horizon
     result["window"] = req.window
     result["min_abs_ic"] = req.min_abs_ic
+    result["mode"] = req.mode
+    result["vote"] = req.vote
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result

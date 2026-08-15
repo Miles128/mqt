@@ -125,10 +125,12 @@ def start_market_download(
     symbols: list[str] | None = None,
     workers: int = 8,
     mode: str = "missing",
+    start: str = _DEFAULT_BARS_START,
 ) -> MarketTask:
     """后台线程启动全市场日线下载（进程内单任务，进度写 market_tasks）。
 
     mode：missing=只下载无数据的股票；update=全量增量更新（补最新行情）。
+    start：起始日（yyyyMMdd）。请求早于 2019 时走东财历史回溯（新浪上限）。
     """
     # 回收残留 running 任务（进程中断导致的状态残留）
     from sqlalchemy import update
@@ -146,7 +148,7 @@ def start_market_download(
     targets = _pick_targets(universe, symbols, mode)
     if not targets:
         raise RuntimeError("股票池为空，请先刷新股票池")
-    task = MarketTask(kind=f"bars:{mode}", total=len(targets), status="running")
+    task = MarketTask(kind=f"bars:{mode}:{start}", total=len(targets), status="running")
     db.add(task)
     db.commit()
     db.refresh(task)
@@ -159,7 +161,7 @@ def start_market_download(
         done = 0
         try:
             with ProcessPoolExecutor(max_workers=workers) as pool:
-                futures = {pool.submit(_download_one, s): s for s in targets}
+                futures = {pool.submit(_download_one, s, start): s for s in targets}
                 errors: list[str] = []
                 for future in as_completed(futures):
                     symbol, n, inserted, last_date, error = future.result()

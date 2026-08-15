@@ -53,9 +53,21 @@ def ic_matrix(panel: pd.DataFrame, factor_keys: list[str]) -> pd.DataFrame:
 
 
 def _rolling_weights(
-    ic: pd.DataFrame, window: int, min_abs_ic: float
+    ic: pd.DataFrame,
+    window: int,
+    min_abs_ic: float,
+    *,
+    mode: str = "ic",
+    vote_ic: pd.DataFrame | None = None,
 ) -> list[dict[str, float]]:
-    """滚动窗口 IC → 每期因子权重（|滚动 IC| 达标才启用，权重=ICIR/Σ|ICIR|）。"""
+    """滚动窗口 IC → 每期因子权重（启用达标才启用，权重=ICIR/Σ|ICIR|）。
+
+    mode：ic=裸滚动 IC 阈值（稳健，默认）；icir=ICIR 阈值（滚动 12 期
+    分母噪声大，调优实测弱于 ic，保留为可选）。vote_ic：传入更长窗口
+    IC 矩阵时启用"双窗口投票"——长窗口 IC 也需达标才启用（降低单窗口
+    偶然性，实测与默认相当但略稳）。调优实测：指数平滑权重大幅变差
+    （近端加权放大噪声），故不支持。
+    """
     periods: list[dict[str, float]] = []
     for i in range(window, len(ic)):
         win = ic.iloc[i - window : i]
@@ -66,8 +78,19 @@ def _rolling_weights(
                 continue
             mean_ic = float(valid.mean())
             std_ic = float(valid.std(ddof=1))
-            if abs(mean_ic) < min_abs_ic or std_ic <= 0:
+            if std_ic <= 0:
                 continue
+            stat = mean_ic / std_ic if mode == "icir" else mean_ic
+            if abs(stat) < min_abs_ic:
+                continue
+            if vote_ic is not None:
+                slow_win = vote_ic.iloc[max(0, i - 2 * window) : i]
+                slow_valid = slow_win[key].dropna()
+                if len(slow_valid) < 4:
+                    continue
+                slow_mean = float(slow_valid.mean())
+                if abs(slow_mean) < min_abs_ic * 0.7:
+                    continue
             weights[key] = mean_ic / std_ic
         total = float(sum(abs(v) for v in weights.values()))
         if total > 0:
@@ -82,6 +105,8 @@ def factor_timing(
     *,
     window: int = 12,
     min_abs_ic: float = 0.03,
+    mode: str = "ic",
+    vote: bool = False,
     top_k: int = 30,
     fee: float = 0.0003,
     slippage: float = 0.0,
@@ -90,6 +115,7 @@ def factor_timing(
     """滚动 IC 因子级择时组合回测。
 
     window：滚动 IC 窗口（月）；min_abs_ic：启用阈值（噪声 95 分位 ≈ 0.037）。
+    mode：ic（默认）/ icir 启用判据；vote：双窗口投票（长窗口 IC 也达标才启用）。
     train_frac（可选）：样本外验证模式——仅回测后 (1-train_frac) 段，
     滚动窗口允许回溯至训练段（无前瞻），结构对齐 run_combo 便于对比。
     """
@@ -101,7 +127,10 @@ def factor_timing(
         raise ValueError(f"面板缺少因子列: {missing}")
 
     ic = ic_matrix(wide, factor_keys)
-    periods = _rolling_weights(ic, window, min_abs_ic)
+    vote_ic = ic_matrix(wide, factor_keys) if vote else None
+    periods = _rolling_weights(
+        ic, window, min_abs_ic, mode=mode, vote_ic=vote_ic
+    )
     # 只回测有效截面（≥50 只股票的日期，与 ic_matrix 对齐），跳过稀疏伪截面
     dates = sorted(ic.index)
     if len(periods) != len(dates) - window:

@@ -26,6 +26,7 @@ class DownloadRequest(BaseModel):
     symbols: list[str] | None = None
     workers: int = Field(default=6, ge=1, le=12)
     mode: str = Field(default="missing", pattern=r"^(missing|update)$")
+    start: str = Field(default="20200101", pattern=r"^\d{8}$")
 
 
 @router.post("/market/universe/refresh")
@@ -46,7 +47,9 @@ def status(db: Session = Depends(get_session)) -> dict[str, object]:
 @router.post("/market/download")
 def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     try:
-        task = start_market_download(db, symbols=req.symbols, workers=req.workers, mode=req.mode)
+        task = start_market_download(
+            db, symbols=req.symbols, workers=req.workers, mode=req.mode, start=req.start
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
