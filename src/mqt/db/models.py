@@ -311,6 +311,34 @@ class MarketTask(Base):
         }
 
 
+class LhbDetail(Base):
+    """龙虎榜每日明细（东财）：上榜股票买卖金额与营业部席位。"""
+
+    __tablename__ = "lhb_details"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, index=True)
+    symbol: Mapped[str] = mapped_column(String(12), index=True)
+    name: Mapped[str] = mapped_column(String(64), default="")
+    reason: Mapped[str] = mapped_column(String(128), default="")  # 上榜原因
+    close: Mapped[float | None] = mapped_column(Float, nullable=True)
+    change_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    turnover_rate: Mapped[float | None] = mapped_column(Float, nullable=True)  # 换手率
+    net_buy: Mapped[float | None] = mapped_column(Float, nullable=True)  # 龙虎榜净买额（元）
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "date": self.date.isoformat(),
+            "symbol": self.symbol,
+            "name": self.name,
+            "reason": self.reason,
+            "close": self.close,
+            "change_pct": self.change_pct,
+            "turnover_rate": self.turnover_rate,
+            "net_buy": self.net_buy,
+        }
+
+
 class MiningTask(Base):
     """挖掘后台任务（截面 IC / 截面 ML）：状态 + 结果 JSON。
 

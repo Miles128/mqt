@@ -203,6 +203,96 @@ def current_task(db: Session) -> dict[str, object] | None:
     return task.to_dict() if task else None
 
 
+def _download_lhb_day(day) -> tuple[int, int, str | None]:
+    """龙虎榜单日下载 worker（进程池隔离东财接口）。"""
+    from mqt.data.lhb import fetch_lhb_daily, upsert_lhb
+    from mqt.db.session import SessionLocal
+
+    session = SessionLocal()
+    try:
+        rows = fetch_lhb_daily(day)
+        inserted = upsert_lhb(session, rows)
+        return inserted, len(rows), None
+    except Exception as exc:  # noqa: BLE001
+        session.rollback()
+        return 0, 0, str(exc)[:200]
+    finally:
+        session.close()
+
+
+def start_lhb_download(db: Session, *, start: str = "20210101", workers: int = 2) -> MarketTask:
+    """后台线程批量下载龙虎榜每日明细（东财，逐日接口）。"""
+    from sqlalchemy import update
+
+    db.execute(
+        update(MarketTask)
+        .where(MarketTask.status == "running")
+        .values(status="failed", message="进程中断，任务已回收")
+    )
+    db.commit()
+    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
+    if task:
+        raise RuntimeError("已有下载任务进行中，请稍后再试")
+    from mqt.data.lhb import _trading_days
+
+    days = _trading_days(start, datetime.now(UTC).strftime("%Y%m%d"))
+    if not days:
+        raise RuntimeError("无交易日区间")
+    task = MarketTask(kind="lhb", total=len(days), status="running")
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    task_id = task.id
+
+    def _run() -> None:
+        import time
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+
+        db = SessionLocal()
+        done = 0
+        last_progress = time.time()
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                pending = {pool.submit(_download_lhb_day, d): d for d in days}
+                while pending:
+                    for future in as_completed(list(pending), timeout=300):
+                        inserted, fetched, error = future.result()
+                        done += 1
+                        last_progress = time.time()
+                        pending.pop(future, None)
+                        if error:
+                            logger.warning("龙虎榜 %s: %s", pending.get(future, "?"), error)
+                        if done % 50 == 0:
+                            with _task_lock:
+                                task = db.get(MarketTask, task_id)
+                                task.done = done
+                                db.commit()
+                            logger.info("龙虎榜下载进度 %d/%d", done, len(days))
+                    if time.time() - last_progress > 1200:
+                        raise TimeoutError("龙虎榜下载 20 分钟无进展")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                task.done = done
+                task.status = "done"
+                task.finished_at = datetime.now(UTC)
+                task.message = f"完成 {done}/{len(days)} 个交易日"
+                db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("龙虎榜下载任务异常")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                if task:
+                    task.status = "failed"
+                    task.message = str(exc)[:400]
+                    task.finished_at = datetime.now(UTC)
+                    db.commit()
+        finally:
+            db.close()
+
+    threading.Thread(target=_run, daemon=False).start()
+    return task
+
+
 def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
     """进程池 worker：单只股票估值下载入库（PE_TTM/PB/总市值，百度股市通）。"""
     from mqt.data.fundamental import refresh_valuation

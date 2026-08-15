@@ -531,6 +531,66 @@ def regime_combo_endpoint(
     return {"task_id": _spawn_task(db, "regime", lambda s: _compute_regime_combo(s, req))}
 
 
+class LhbIcRequest(BaseModel):
+    max_stocks: int = Field(default=5000, ge=50, le=5000)
+    horizon: int = Field(default=20, ge=5, le=120)
+    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    refresh: bool = Field(default=False)
+    async_run: bool = Field(default=True)
+
+
+def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
+    """龙虎榜月度因子 × 面板 fwd_ret 截面 IC（事件因子验证）。"""
+    import pandas as pd
+
+    from mqt.data.lhb import lhb_monthly_factors
+    from mqt.research.factor_refine import orthogonalize_ic_report
+
+    symbols = universe_symbols(db, req.max_stocks, None)
+    all_factors, _ = resolve_factors(db)
+    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    panel = get_cross_panel(
+        db, symbols, factors, start=req.start, horizon=req.horizon, refresh=req.refresh
+    )
+    if panel is None or panel.empty:
+        raise ValueError("面板为空：请先下载全市场日线数据")
+    lhb = lhb_monthly_factors(db, req.start)
+    if lhb.empty:
+        raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
+
+    # 月末对齐：面板 date 为当月最后交易日（字符串）；lhb 月聚合的月末日
+    # 近似映射到面板实际月末截面日（向后匹配最近截面日）
+    panel_dates = sorted(panel["date"].unique())
+    panel_ts = pd.to_datetime(panel_dates)
+    lhb["date"] = pd.to_datetime(lhb["date"])
+    month_end_map = {}
+    for day in lhb["date"].unique():
+        candidates = panel_ts[panel_ts >= day]
+        if len(candidates) > 0:
+            month_end_map[day] = candidates.min()
+    lhb["date"] = lhb["date"].map(month_end_map)
+    lhb = lhb.dropna(subset=["date"])
+    lhb["date"] = lhb["date"].dt.strftime("%Y-%m-%d")
+
+    merged = panel.merge(lhb, on=["date", "symbol"], how="left")
+    merged["lhb_count"] = merged["lhb_count"].fillna(0)
+    result = orthogonalize_ic_report(merged, ["lhb_count", "lhb_net_log"], [])
+    result["lhb_rows"] = int(len(lhb))
+    result["start"] = req.start
+    result["horizon"] = req.horizon
+    return result
+
+
+@router.post("/research/lhb-ic")
+def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_lhb_ic(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "lhb_ic", lambda s: _compute_lhb_ic(s, req))}
+
+
 @router.get("/research/task/{task_id}")
 def mining_task(task_id: int, db: Session = Depends(get_session)) -> dict[str, object]:
     task = db.get(MiningTask, task_id)
