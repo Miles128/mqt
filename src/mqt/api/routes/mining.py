@@ -176,11 +176,20 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
 
 
 def _reap_stale_tasks(db: Session) -> None:
-    """回收进程中断残留的 pending/running 挖掘任务。"""
+    """回收进程中断残留任务：仅回收超时（>30 分钟）非终态任务。
+
+    不能回收全部 pending/running——并行提交的新任务会被误杀。
+    """
+    from datetime import UTC, datetime, timedelta
+
+    cutoff = datetime.now(UTC) - timedelta(minutes=30)
     db.execute(
         update(MiningTask)
-        .where(MiningTask.status.in_(["pending", "running"]))
-        .values(status="failed", message="进程中断，任务已回收")
+        .where(
+            MiningTask.status.in_(["pending", "running"]),
+            MiningTask.started_at < cutoff,
+        )
+        .values(status="failed", message="任务超时或进程中断，已回收")
     )
     db.commit()
 
@@ -424,6 +433,97 @@ def factor_ortho(req: OrthoRequest, db: Session = Depends(get_session)) -> dict[
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}
+
+
+# 长样本（60 期）精炼后的默认 regime 因子集：
+# 牛市=动量/趋势（正 IC），震荡熊市=低波动/流动性（负 IC）
+_DEFAULT_BULL_KEYS = ["a158_qtld60", "a158_imax10", "a158_min5", "a158_ma60", "reversal20", "a158_roc30"]
+_DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "kup", "amount_zscore", "klow", "amplitude", "a158_beta5"]
+
+
+class RegimeComboRequest(BaseModel):
+    bull_keys: list[str] | None = Field(default=None, max_length=15)
+    bear_keys: list[str] | None = Field(default=None, max_length=15)
+    max_stocks: int = Field(default=5000, ge=50, le=5000)
+    horizon: int = Field(default=20, ge=5, le=120)
+    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    top_k: int = Field(default=30, ge=5, le=100)
+    fee: float = Field(default=0.0003, ge=0.0, le=0.01)
+    slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
+    refresh: bool = Field(default=False)
+    async_run: bool = Field(default=True)
+
+
+def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, object]:
+    import pandas as pd
+
+    from mqt.data.warehouse import get_bars
+    from mqt.research.factor_combo import combo_weights
+    from mqt.research.regime_combo import regime_combo, regime_labels
+
+    symbols = universe_symbols(db, req.max_stocks, None)
+    all_factors, _ = resolve_factors(db)
+    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    panel = get_cross_panel(
+        db, symbols, factors, start=req.start, horizon=req.horizon, refresh=req.refresh
+    )
+    if panel is None or panel.empty:
+        raise ValueError("面板为空：请先下载全市场日线数据")
+
+    if req.train_frac is not None:
+        from mqt.research.factor_refine import split_panel
+
+        train, panel = split_panel(panel, req.train_frac)
+
+    bull_keys = req.bull_keys or _DEFAULT_BULL_KEYS
+    bear_keys = req.bear_keys or _DEFAULT_BEAR_KEYS
+    report = cross_sectional_ic_report(panel, factors, min_abs_ic=0.0)
+    bull_weights = combo_weights([r for r in report if r["factor"] in bull_keys])
+    bear_weights = combo_weights([r for r in report if r["factor"] in bear_keys])
+    if not bull_weights or not bear_weights:
+        raise ValueError("IC 报告缺 regime 因子")
+
+    bench_bars = get_bars(db, "000300", limit=5000)
+    if not bench_bars:
+        raise ValueError("仓库无沪深300 基准，请先刷新")
+    bench_df = pd.DataFrame(bench_bars)
+    regime = regime_labels(bench_df)
+    regime.index = pd.to_datetime(regime.index)
+
+    result = regime_combo(
+        panel,
+        bull_keys=bull_keys,
+        bear_keys=bear_keys,
+        bull_weights=bull_weights,
+        bear_weights=bear_weights,
+        regime=regime,
+        top_k=req.top_k,
+        fee=req.fee,
+        slippage=req.slippage,
+    )
+    result["bull_keys"] = bull_keys
+    result["bear_keys"] = bear_keys
+    result["bull_weights"] = {k: round(v, 4) for k, v in bull_weights.items()}
+    result["bear_weights"] = {k: round(v, 4) for k, v in bear_weights.items()}
+    result["start"] = req.start
+    result["horizon"] = req.horizon
+    result["top_k"] = req.top_k
+    if req.train_frac is not None:
+        result["train_frac"] = req.train_frac
+    return result
+
+
+@router.post("/research/regime-combo")
+def regime_combo_endpoint(
+    req: RegimeComboRequest, db: Session = Depends(get_session)
+) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_regime_combo(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "regime", lambda s: _compute_regime_combo(s, req))}
 
 
 @router.get("/research/task/{task_id}")
