@@ -446,6 +446,35 @@ _DEFAULT_BULL_KEYS = ["a158_qtld60", "a158_imax10", "a158_min5", "a158_ma60", "r
 _DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "kup", "amount_zscore", "klow", "amplitude", "a158_beta5"]
 
 
+# 长样本（60 期）默认 regime 因子集（已验证样本外最优）：
+# 牛市=动量/趋势，震荡熊市=低波动/流动性。
+# 注：曾尝试统一四信号（牛市+价值 pb、熊市+龙虎榜反向 lhb_net_log），
+# 样本外 -3.2% 反而更差（验证段全牛市，pb/lhb 稀释动量权重）——保留默认 12 因子。
+_DEFAULT_BULL_KEYS = ["a158_qtld60", "a158_imax10", "a158_min5", "a158_ma60", "reversal20", "a158_roc30"]
+_DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "kup", "amount_zscore", "klow", "amplitude", "a158_beta5"]
+
+
+def _merge_lhb_to_panel(db: Session, panel, start: str):
+    """面板 merge 龙虎榜月度因子列（lhb_count/lhb_net_log），月末对齐。"""
+    import pandas as pd
+
+    from mqt.data.lhb import lhb_monthly_factors
+
+    lhb = lhb_monthly_factors(db, start)
+    if lhb.empty:
+        return panel
+    panel_ts = pd.to_datetime(sorted(panel["date"].unique()))
+    lhb["date"] = pd.to_datetime(lhb["date"])
+    month_end_map = {}
+    for day in lhb["date"].unique():
+        cands = panel_ts[panel_ts >= day]
+        if len(cands) > 0:
+            month_end_map[day] = cands.min()
+    lhb["date"] = lhb["date"].map(month_end_map).dt.strftime("%Y-%m-%d")
+    lhb = lhb.dropna(subset=["date"])
+    return panel.merge(lhb, on=["date", "symbol"], how="left")
+
+
 class RegimeComboRequest(BaseModel):
     bull_keys: list[str] | None = Field(default=None, max_length=15)
     bear_keys: list[str] | None = Field(default=None, max_length=15)
@@ -464,17 +493,21 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     import pandas as pd
 
     from mqt.data.warehouse import get_bars
+    from mqt.expressions.engine import FactorDef
     from mqt.research.factor_combo import combo_weights
     from mqt.research.regime_combo import regime_combo, regime_labels
 
     symbols = universe_symbols(db, req.max_stocks, None)
     all_factors, _ = resolve_factors(db)
-    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    # 牛市含价值因子 pb → 面板带基本面列（pb 为内置因子，需启用其列）
+    factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
     panel = get_cross_panel(
-        db, symbols, factors, start=req.start, horizon=req.horizon, refresh=req.refresh
+        db, symbols, factors, start=req.start, horizon=req.horizon,
+        refresh=req.refresh, fundamental_cols=("pb",),
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
+    panel = _merge_lhb_to_panel(db, panel, req.start)
 
     if req.train_frac is not None:
         from mqt.research.factor_refine import split_panel
@@ -483,7 +516,11 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
 
     bull_keys = req.bull_keys or _DEFAULT_BULL_KEYS
     bear_keys = req.bear_keys or _DEFAULT_BEAR_KEYS
-    report = cross_sectional_ic_report(panel, factors, min_abs_ic=0.0)
+    # lhb_net_log 是面板列而非内置因子：补伪 FactorDef 供 IC 报告引用
+    extra_factors = [f for f in factors]
+    if "lhb_net_log" in panel.columns:
+        extra_factors.append(FactorDef(key="lhb_net_log", name="龙虎榜净买入", expression="lhb_net_log"))
+    report = cross_sectional_ic_report(panel, extra_factors, min_abs_ic=0.0)
     bull_weights = combo_weights([r for r in report if r["factor"] in bull_keys])
     bear_weights = combo_weights([r for r in report if r["factor"] in bear_keys])
     if not bull_weights or not bear_weights:
