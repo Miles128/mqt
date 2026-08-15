@@ -12,6 +12,7 @@ from mqt.data.universe import (
     current_task,
     refresh_universe,
     start_market_download,
+    start_valuation_download,
     universe_status,
 )
 from mqt.db.session import get_session
@@ -49,6 +50,15 @@ def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[s
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task": task.to_dict()}
+
+
+@router.post("/market/download/valuation")
+def download_valuation(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    try:
+        task = start_valuation_download(db, workers=req.workers)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"task": task.to_dict()}
 
 

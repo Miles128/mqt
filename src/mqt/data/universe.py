@@ -201,3 +201,104 @@ def start_market_download(
 def current_task(db: Session) -> dict[str, object] | None:
     task = db.query(MarketTask).order_by(MarketTask.started_at.desc()).first()
     return task.to_dict() if task else None
+
+
+def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
+    """进程池 worker：单只股票估值下载入库（PE_TTM/PB/总市值，百度股市通）。"""
+    from mqt.data.fundamental import refresh_valuation
+    from mqt.db.session import SessionLocal
+
+    session = SessionLocal()
+    try:
+        result = refresh_valuation(session, symbol)
+        return symbol, int(result["inserted"]), None
+    except Exception as exc:  # noqa: BLE001
+        session.rollback()
+        return symbol, 0, str(exc)[:200]
+    finally:
+        session.close()
+
+
+def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
+    """后台线程批量下载全市场估值数据（进程内单任务，进度写 market_tasks）。
+
+    targets 只选无估值数据的股票（增量续传）；看门狗：10 分钟无进展
+    判定 worker 死亡（数据源限流等）→ 任务标记 failed，已下载部分保留。
+    """
+    from sqlalchemy import update
+
+    from mqt.db.models import ValuationBar
+
+    db.execute(
+        update(MarketTask)
+        .where(MarketTask.status == "running")
+        .values(status="failed", message="进程中断，任务已回收")
+    )
+    db.commit()
+    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
+    if task:
+        raise RuntimeError("已有下载任务进行中，请稍后再试")
+    universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
+    with_vals = set(
+        db.scalars(select(ValuationBar.symbol).distinct()).all()
+    )
+    targets = [s.symbol for s in universe if s.symbol not in with_vals]
+    if not targets:
+        raise RuntimeError("股票池为空或估值数据已全部下载")
+    task = MarketTask(kind="valuation", total=len(targets), status="running")
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    task_id = task.id
+
+    def _run() -> None:
+        import time
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+
+        db = SessionLocal()
+        done = 0
+        last_progress = time.time()
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                pending = {pool.submit(_download_valuation_one, s): s for s in targets}
+                errors: list[str] = []
+                while pending:
+                    for future in as_completed(list(pending), timeout=120):
+                        symbol, inserted, error = future.result()
+                        done += 1
+                        last_progress = time.time()
+                        pending.pop(future, None)
+                        if error:
+                            errors.append(f"{symbol}: {error}")
+                        if done % 100 == 0:
+                            with _task_lock:
+                                task = db.get(MarketTask, task_id)
+                                task.done = done
+                                db.commit()
+                            logger.info("估值下载进度 %d/%d", done, len(targets))
+                    if time.time() - last_progress > 600:
+                        raise TimeoutError("估值下载 10 分钟无进展（worker 疑似死亡，限流？）")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                task.done = done
+                task.status = "done"
+                task.finished_at = datetime.now(UTC)
+                task.message = (
+                    f"完成 {done}/{len(targets)}，失败 {len(errors)}"
+                    + (f"：{'; '.join(errors[:5])}" if errors else "")
+                )
+                db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("估值下载任务异常")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                if task:
+                    task.status = "failed"
+                    task.message = str(exc)[:400]
+                    task.finished_at = datetime.now(UTC)
+                    db.commit()
+        finally:
+            db.close()
+
+    threading.Thread(target=_run, daemon=False).start()
+    return task
