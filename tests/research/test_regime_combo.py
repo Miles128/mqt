@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from mqt.research.regime_combo import regime_combo, regime_labels
+from mqt.research.regime_combo import (
+    regime_combo,
+    regime_combo3,
+    regime_labels,
+    regime_labels3,
+)
 
 
 def _panel() -> pd.DataFrame:
@@ -84,3 +89,47 @@ def test_regime_combo_missing_regime_skipped() -> None:
     )
     assert result["months"] == 4
     assert result["skipped_months"] == 2
+
+
+def test_regime_labels3_states_and_confirmation() -> None:
+    # 强趋势：先熊后牛；MA 附近剧烈穿越 → chop 并滞后确认
+    dates = pd.bdate_range("2024-01-01", periods=600)
+    close = [100.0] * 300 + [100 + i * 0.5 for i in range(300)]
+    bench = pd.DataFrame({"date": dates, "close": close})
+    r = regime_labels3(bench, ma_window=50, band_pct=0.01, confirm_days=3)
+    assert r.iloc[0] == "chop"  # 前段横盘震荡
+    assert r.iloc[-1] == "bull"  # 后段持续上涨
+    # 滞后确认：状态串长度 ≥ confirm_days（无 <3 日的孤立状态）
+    vals = r.tolist()
+    runs = []
+    cur, n = vals[0], 1
+    for v in vals[1:]:
+        if v == cur:
+            n += 1
+        else:
+            runs.append(n)
+            cur, n = v, 1
+    runs.append(n)
+    assert min(runs) >= 3
+
+
+def test_regime_combo3_switches_three_sets() -> None:
+    panel = _panel()
+    dates = pd.to_datetime(panel["date"].unique())
+    regime = pd.Series(["bear", "chop", "chop", "bull", "bull", "bull"], index=dates)
+    result = regime_combo3(
+        panel,
+        bull_keys=["bull"],
+        chop_keys=["bull"],
+        bear_keys=["bear"],
+        bull_weights={"bull": 1.0},
+        chop_weights={"bull": 0.5},
+        bear_weights={"bear": -1.0},
+        regime=regime,
+        top_k=10,
+        fee=0.0,
+        slippage=0.0,
+    )
+    assert result["regime_counts"] == {"bull": 3, "chop": 2, "bear": 1}
+    states = {row["regime"] for row in result["monthly"]}
+    assert states == {"bull", "chop", "bear"}

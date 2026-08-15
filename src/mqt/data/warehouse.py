@@ -59,6 +59,19 @@ def _to_float(value: object) -> float | None:
         return None
 
 
+def _ymd_range(start: str, end: str) -> tuple[str, str]:
+    """YYYYMMDD → YYYY-MM-DD（8 位转 10 位，保证与 bars 的 date 字符串可比较）。
+
+    关键：8 位数字串与带连字符的日期直接比较会错位——'-'（0x2D）小于任何
+    数字，导致 '2018-01-02' >= '20180101' 为 False，把整个早于 start 年份的
+    数据过滤掉（历史 bug：默认 start=20200101 实际只留下 2021 起全市场）。
+    """
+    return (
+        f"{start[:4]}-{start[4:6]}-{start[6:8]}",
+        f"{end[:4]}-{end[4:6]}-{end[6:8]}",
+    )
+
+
 def _normalize_rows(df, fallback_rename: bool = False) -> list[dict[str, object]]:
     """DataFrame 归一化为 bars 列表（新浪/东财两种列名）。"""
     if df is None or df.empty:
@@ -98,7 +111,8 @@ def download_full_history(
 ) -> list[dict[str, object]]:
     """全量日线下载，与 StockResearch 同哲学：新浪主 / 东方财富备。
 
-    - 主：ak.stock_zh_a_daily（新浪，可回溯上市日，qfq）；
+    - 主：ak.stock_zh_a_daily（新浪，可回溯至上市日——深市 1991、沪市
+      2001 起均可用，start 参数在后端过滤）；
     - 备：ak.stock_zh_a_hist（东方财富，start 起；内部用 mini_racer JS 引擎，
       多线程并发调用会崩溃，并发场景（全市场下载）请置 fallback=False）。
     """
@@ -111,7 +125,10 @@ def download_full_history(
             df = ak.stock_zh_a_daily(symbol=_sina_symbol(symbol), adjust=adjust)
         bars = _normalize_rows(df)
         if bars:
-            bars = [b for b in bars if b["date"] >= start[:10] and b["date"] <= end_date[:10]]
+            # start/end 为 YYYYMMDD（8 位），bars 的 date 为 YYYY-MM-DD（10 位）：
+            # 转成 10 位再比较，否则字符串字典序错位（'-' < 数字）。
+            lo, hi = _ymd_range(start, end_date)
+            bars = [b for b in bars if lo <= b["date"] <= hi]
             logger.info("Sina 全量历史 %s: %d 根", symbol, len(bars))
             return bars
         errors.append("sina 返回空")
