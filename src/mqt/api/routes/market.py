@@ -69,7 +69,7 @@ def download_valuation(req: DownloadRequest, db: Session = Depends(get_session))
 @router.post("/market/download/lhb")
 def download_lhb(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     try:
-        task = start_lhb_download(db, workers=min(req.workers, 3))
+        task = start_lhb_download(db, workers=min(req.workers, 3), start=req.start)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"task": task.to_dict()}

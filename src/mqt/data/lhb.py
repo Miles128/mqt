@@ -101,13 +101,16 @@ def upsert_lhb(db: Session, rows: list[dict[str, object]]) -> int:
 
 def _trading_days(start: str, end: str) -> list[date_type]:
     """工具：区间内交易日（用 ak.tool_trade_date_hist_sina，失败降级工作日）。"""
+    from mqt.data.warehouse import _ymd_range
+
+    lo, hi = _ymd_range(start, end)
     try:
         df = ak.tool_trade_date_hist_sina()
-        days = [d for d in pd.to_datetime(df["trade_date"]).dt.date if start <= str(d) <= end]
+        days = [d for d in pd.to_datetime(df["trade_date"]).dt.date if lo <= str(d) <= hi]
         return sorted(days)
     except Exception as exc:  # noqa: BLE001
         logger.warning("交易日历获取失败，降级工作日: %s", exc)
-        days = pd.bdate_range(start, end)
+        days = pd.bdate_range(lo, hi)
         return [d.date() for d in days]
 
 
