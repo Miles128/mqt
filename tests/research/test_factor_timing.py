@@ -1,0 +1,94 @@
+"""因子级择时组合单测（合成面板，不触库）。"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from mqt.research.factor_timing import _rolling_weights, factor_timing, ic_matrix
+
+
+def _panel(seed: int = 7) -> pd.DataFrame:
+    """18 期 × 120 只：factor_a 后 9 期与 fwd 正相关，factor_b 前 9 期正相关。"""
+    rng = np.random.default_rng(seed)
+    rows: list[dict[str, object]] = []
+    for m in range(18):
+        day = pd.Timestamp("2023-06-30") + pd.DateOffset(months=m)
+        a = rng.normal(size=120)
+        b = rng.normal(size=120)
+        signal = (a if m >= 9 else 0.0) + (b if m < 9 else 0.0)
+        for i in range(120):
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": f"S{i}",
+                    "fwd_ret": signal[i] * 0.02 + rng.normal(scale=0.01),
+                    "a": a[i],
+                    "b": b[i],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_ic_matrix_shape_and_range() -> None:
+    panel = _panel()
+    ic = ic_matrix(panel, ["a", "b"])
+    assert list(ic.columns) == ["a", "b"]
+    assert len(ic) == 18
+    assert ic.abs().max().max() <= 1.0 + 1e-9
+
+
+def test_rolling_weights_activate_only_relevant() -> None:
+    ic = ic_matrix(_panel(), ["a", "b"])
+    weights = _rolling_weights(ic, window=6, min_abs_ic=0.1)
+    assert len(weights) == 18 - 6
+    # 前段只启用 b（a 前段无信号），后段只启用 a（b 后段无信号）
+    early = weights[1]  # 窗口 6..11 期：b 活跃
+    late = weights[-2]  # 窗口末段：a 活跃
+    assert "b" in early and "a" not in early
+    assert "a" in late and "b" not in late
+
+
+def test_factor_timing_oos_uses_trailing_only() -> None:
+    panel = _panel()
+    # 窗口 6、无前瞻：每期权重由过去 6 期滚动 IC 决定
+    result = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20, fee=0.0, slippage=0.0
+    )
+    assert result["months"] == 18 - 6
+    assert 0 <= result["metrics"]["excess_annual"] <= 1.0  # 信号真实 → 样本内为正
+    assert result["monthly"][0]["active_factors"]  # 首期应启用某因子
+
+
+def test_factor_timing_train_frac_returns_oos() -> None:
+    panel = _panel()
+    result = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20,
+        fee=0.0, slippage=0.0, train_frac=0.6,
+    )
+    assert "out_of_sample" in result
+    assert result["out_of_sample"]["months"] == (18 - 6) - int((18 - 6) * 0.6)
+    assert "factor_usage" in result["out_of_sample"]
+
+
+def test_factor_timing_inactive_month_is_neutral() -> None:
+    # 两因子均为噪声（与 fwd 无关）→ 滚动 |IC| 低于阈值 → 启用 0 因子 → 中性
+    rng = np.random.default_rng(3)
+    rows = []
+    for m in range(14):
+        day = pd.Timestamp("2024-01-31") + pd.DateOffset(months=m)
+        x = rng.normal(size=80)
+        y = rng.normal(size=80)
+        for i in range(80):
+            rows.append(
+                {"date": day, "symbol": f"S{i}", "fwd_ret": rng.normal(scale=0.02), "x": x[i], "y": y[i]}
+            )
+    panel = pd.DataFrame(rows)
+    result = factor_timing(
+        panel, ["x", "y"], window=6, min_abs_ic=0.05, top_k=10, fee=0.0, slippage=0.0
+    )
+    # 噪声因子：多数月份无信号启用
+    assert result["inactive_months"] >= result["months"] // 2
+    for row in result["monthly"]:
+        if not row["active_factors"]:
+            assert row["combo"] == row["benchmark"]  # 中性立场 = 基准
