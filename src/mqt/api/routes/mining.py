@@ -270,6 +270,7 @@ class ComboRequest(BaseModel):
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
+    fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
@@ -280,7 +281,8 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
 
     symbols = universe_symbols(db, req.max_stocks, req.symbols)
     all_factors, _ = resolve_factors(db)
-    factors, _excluded = _split_fundamental_factors(all_factors, ())
+    fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
+    factors, _excluded = _split_fundamental_factors(all_factors, fundamental_cols)
     cache: dict[str, object] = {}
     panel = get_cross_panel(
         db,
@@ -290,6 +292,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         horizon=req.horizon,
         refresh=req.refresh,
         stats=cache,
+        fundamental_cols=fundamental_cols,
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
@@ -301,10 +304,12 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     else:
         report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
     if req.factor_keys:
-        known = {r["factor"] for r in report}
-        missing = [k for k in req.factor_keys if k not in known]
+        # 显式指定：只要求面板有该列（IC 筛选对显式因子过严——
+        # 训练段 IC 不足的因子权重自然趋近 0，不应硬拒）
+        available = {f.key for f in factors}
+        missing = [k for k in req.factor_keys if k not in available]
         if missing:
-            raise ValueError(f"因子未通过 IC 筛选: {missing}")
+            raise ValueError(f"未知因子: {missing}")
         factor_keys = req.factor_keys
     else:
         factor_keys = [r["factor"] for r in report[: req.top_n_factors]]
