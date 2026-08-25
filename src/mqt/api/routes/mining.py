@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from mqt.db.models import MiningTask
+from mqt.db.models import Bar, MiningTask
 from mqt.db.session import get_session
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
@@ -685,6 +685,85 @@ def timing_combo_endpoint(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "timing", lambda s: _compute_timing_combo(s, req))}
+
+
+class DeepFactorRequest(BaseModel):
+    max_stocks: int = Field(default=800, ge=100, le=3000)
+    horizon: int = Field(default=20, ge=5, le=60)
+    seq_len: int = Field(default=60, ge=20, le=120)
+    train_frac: float = Field(default=0.6, ge=0.4, le=0.8)
+    epochs: int = Field(default=15, ge=3, le=50)
+    start: str = Field(default="20180101", pattern=r"^\d{8}$")
+    async_run: bool = Field(default=True)
+
+
+def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, object]:
+    """LSTM 深度因子挖掘：跨股票训练 → 样本外 IC/ICIR + GBM 诚实对照。"""
+    import pandas as pd
+
+    # 采样有足够历史的股票
+    from sqlalchemy import func as _f
+    from sqlalchemy import select
+
+    from mqt.research.deep_factor import train_deep_factor
+
+    rows = db.execute(
+        select(Bar.symbol)
+        .where(Bar.date >= req.start)
+        .group_by(Bar.symbol)
+        .having(_f.count() >= req.seq_len * 4)
+        .order_by(Bar.symbol)
+        .limit(max(req.max_stocks * 4, req.max_stocks))
+    ).all()
+    symbols = [r[0] for r in rows]
+    import numpy as np
+
+    if len(symbols) > req.max_stocks:
+        idx = np.linspace(0, len(symbols) - 1, req.max_stocks).astype(int)
+        symbols = [symbols[i] for i in idx]
+
+    bars = db.scalars(
+        select(Bar).where(Bar.symbol.in_(symbols), Bar.date >= req.start).order_by(Bar.date)
+    ).all()
+    dfs: dict[str, pd.DataFrame] = {}
+    for b in bars:
+        dfs.setdefault(b.symbol, []).append(b.to_dict())
+    dfs = {k: pd.DataFrame(v) for k, v in dfs.items()}
+
+    rep = train_deep_factor(
+        dfs,
+        seq_len=req.seq_len,
+        horizon=req.horizon,
+        train_frac=req.train_frac,
+        epochs=req.epochs,
+        sample_stocks=req.max_stocks,
+    )
+    return {
+        "seq_len": rep.seq_len,
+        "horizon": rep.horizon,
+        "n_stocks": rep.n_stocks,
+        "n_windows": rep.n_windows,
+        "test_ic": round(rep.test_ic, 4),
+        "test_icir": round(rep.test_icir, 4),
+        "gbm_ic": round(rep.gbm_ic, 4),
+        "beats_gbm": rep.beats_gbm,
+        "train_months": rep.train_months,
+        "test_months": rep.test_months,
+        "device": rep.device,
+        "start": req.start,
+    }
+
+
+@router.post("/research/deep-factor")
+def deep_factor_endpoint(
+    req: DeepFactorRequest, db: Session = Depends(get_session)
+) -> dict[str, object]:
+    if not req.async_run:
+        try:
+            return _compute_deep_factor(db, req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"task_id": _spawn_task(db, "deep_factor", lambda s: _compute_deep_factor(s, req))}
 
 
 class LhbIcRequest(BaseModel):
