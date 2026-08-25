@@ -1,0 +1,60 @@
+"""深度因子挖掘单测（合成数据，验证训练管道 + 诚实对照）。"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from mqt.research.deep_factor import (
+    _FEATURE_NAMES,
+    _compute_features,
+    build_tensor_data,
+    train_deep_factor,
+)
+
+
+def _synthetic_dfs(n_stocks: int = 40, n_days: int = 260, seed: int = 1) -> dict[str, pd.DataFrame]:
+    rng = np.random.default_rng(seed)
+    dfs: dict[str, pd.DataFrame] = {}
+    for s in range(n_stocks):
+        close = 100 * np.cumprod(1 + rng.normal(0, 0.02, n_days))
+        dfs[f"S{s}"] = pd.DataFrame(
+            {
+                "date": pd.date_range("2022-01-01", periods=n_days),
+                "open": close * (1 + rng.normal(0, 0.005, n_days)),
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": rng.uniform(1e6, 5e6, n_days),
+                "amount": close * rng.uniform(1e6, 5e6, n_days),
+            }
+        )
+    return dfs
+
+
+def test_compute_features_columns() -> None:
+    df = _synthetic_dfs(1, 80)["S0"]
+    feats = _compute_features(df)
+    assert list(feats.columns) == list(_FEATURE_NAMES)
+    assert not feats[["ret_1d", "turnover", "hl_range"]].isna().all().any()
+
+
+def test_build_tensor_data_shape_and_dates() -> None:
+    df = _synthetic_dfs(1, 200)["S0"]
+    x, y, dates, _ = build_tensor_data(df, seq_len=30, horizon=10)
+    assert x.shape == (len(y), 30, len(_FEATURE_NAMES))
+    assert x.shape[2] == len(_FEATURE_NAMES)
+    assert isinstance(dates, pd.DatetimeIndex)
+    assert (y != 0).any()
+
+
+def test_train_deep_factor_runs_and_reports() -> None:
+    dfs = _synthetic_dfs(60, 220, seed=3)
+    rep = train_deep_factor(
+        dfs, seq_len=20, horizon=10, train_frac=0.6, epochs=2, sample_stocks=60
+    )
+    assert rep.n_windows > 0
+    assert rep.test_months > 0
+    assert rep.beats_gbm in (True, False)  # 诚实对照：模型跑通即可
+    assert -1.0 <= rep.test_ic <= 1.0
+    assert rep.device in ("mps", "cuda", "cpu")
