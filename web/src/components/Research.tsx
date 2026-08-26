@@ -6,7 +6,6 @@ import {
   crossMl,
   discoverFactors,
   getMarketStatus,
-  getMiningTask,
   refreshAllBoards,
   refreshUniverse,
   runFactorIc,
@@ -20,24 +19,12 @@ import {
   type DiscoveryCandidate,
   type IcReport,
   type MarketStatus,
-  type MiningTaskInfo,
   type MlReport,
   type RotationRow,
 } from "../api";
+import { pollMiningTask } from "../researchTask";
+import { ComboResultPanel } from "./ComboResultPanel";
 import { LineChart } from "./LineChart";
-
-/* ── 挖掘任务轮询 ── */
-
-async function pollMiningTask(taskId: number, onError: (msg: string) => void): Promise<MiningTaskInfo> {
-  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (let attempt = 0; attempt < 900; attempt++) {
-    await delay(2000);
-    const task = await getMiningTask(taskId);
-    if (task.status === "done" || task.status === "failed") return task;
-  }
-  onError("挖掘任务超时（30 分钟）");
-  return getMiningTask(taskId);
-}
 
 /* ── 全量挖掘 ── */
 
@@ -349,98 +336,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         </div>
       )}
 
-      {comboResult && (
-        <>
-          <div className="metric-strip">
-            <div className="metric">
-              <div className="metric-label">组合年化</div>
-              <div className={`metric-value ${comboResult.metrics.annual_return >= 0 ? "up" : "down"}`}>
-                {(comboResult.metrics.annual_return * 100).toFixed(1)}%
-              </div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">超额年化</div>
-              <div className={`metric-value ${comboResult.metrics.excess_annual >= 0 ? "up" : "down"}`}>
-                {(comboResult.metrics.excess_annual * 100).toFixed(1)}%
-              </div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">最大回撤</div>
-              <div className={`metric-value ${comboResult.metrics.max_drawdown <= 0 ? "down" : ""}`}>
-                {(comboResult.metrics.max_drawdown * 100).toFixed(1)}%
-              </div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">夏普（月频）</div>
-              <div className="metric-value">{comboResult.metrics.sharpe.toFixed(2)}</div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">月胜率 / 跑赢基准</div>
-              <div className="metric-value">
-                {(comboResult.metrics.win_rate * 100).toFixed(0)}% /{" "}
-                {(comboResult.metrics.beat_ratio * 100).toFixed(0)}%
-              </div>
-            </div>
-            <div className="metric">
-              <div className="metric-label">平均月换手</div>
-              <div className="metric-value">{(comboResult.metrics.avg_turnover * 100).toFixed(0)}%</div>
-            </div>
-          </div>
-          <LineChart
-            title={`月度调仓组合净值（Top${comboResult.top_k} · ${comboResult.months} 期）`}
-            series={[
-              { name: "组合", data: comboResult.equity, color: "#3b9eff" },
-              { name: "全市场等权", data: comboResult.benchmark_equity, color: "#c9a227" },
-            ]}
-          />
-          <div className="chart-card">
-            <div className="chart-card-title">ICIR 权重（负值 = 反向因子）</div>
-            <div className="quantile-bars">
-              {Object.entries(comboResult.weights)
-                .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-                .map(([key, weight]) => (
-                  <div key={key} className="quantile-row">
-                    <span className="quantile-label">{key}</span>
-                    <div className="quantile-track">
-                      <div
-                        className={`quantile-fill${weight >= 0 ? " up-bg" : " down-bg"}`}
-                        style={{ width: `${Math.min(Math.abs(weight) * 300, 100)}%` }}
-                      />
-                    </div>
-                    <span className={`num ${weight >= 0 ? "up" : "down"}`}>{weight.toFixed(3)}</span>
-                  </div>
-                ))}
-            </div>
-          </div>
-          <div className="chart-card">
-            <div className="chart-card-title">月度明细（Top 持仓）</div>
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>月份</th>
-                    <th className="num">组合收益</th>
-                    <th className="num">基准</th>
-                    <th className="num">换手</th>
-                    <th>Top 持仓</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {comboResult.monthly.map((m) => (
-                    <tr key={m.date}>
-                      <td>{m.date}</td>
-                      <td className={`num ${m.combo >= 0 ? "up" : "down"}`}>{(m.combo * 100).toFixed(2)}%</td>
-                      <td className={`num ${m.benchmark >= 0 ? "up" : "down"}`}>{(m.benchmark * 100).toFixed(2)}%</td>
-                      <td className="num">{(m.turnover * 100).toFixed(0)}%</td>
-                      <td className="expr-line">{m.top.join(" · ")}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
-      )}
+      {comboResult && <ComboResultPanel result={comboResult} title="月度调仓组合净值" />}
 
       {mlResult && (
         <>

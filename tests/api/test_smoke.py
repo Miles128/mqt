@@ -157,3 +157,77 @@ def test_market_status_empty(client: TestClient) -> None:
     resp = client.get("/api/v1/market/status")
     assert resp.status_code == 200
     assert resp.json()["total"] == 0
+
+
+def test_factor_refine_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/factor-refine",
+        json={"max_stocks": 50, "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_factor_ortho_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/factor-ortho",
+        json={"factor_keys": ["mom"], "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_regime_combo_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/regime-combo",
+        json={"max_stocks": 50, "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_timing_combo_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/timing-combo",
+        json={"max_stocks": 50, "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_deep_factor_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/deep-factor",
+        json={"max_stocks": 100, "epochs": 3, "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "无可用" in resp.json()["detail"]
+
+
+def test_lhb_ic_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/lhb-ic",
+        json={"max_stocks": 50, "async_run": False},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_advanced_research_async_returns_task_id(client: TestClient) -> None:
+    for path in (
+        "/api/v1/research/factor-refine",
+        "/api/v1/research/regime-combo",
+        "/api/v1/research/timing-combo",
+        "/api/v1/research/deep-factor",
+        "/api/v1/research/lhb-ic",
+    ):
+        resp = client.post(path, json={"async_run": True})
+        assert resp.status_code == 200, path
+        assert "task_id" in resp.json()
+
+    resp = client.post(
+        "/api/v1/research/factor-ortho",
+        json={"factor_keys": ["mom"], "async_run": True},
+    )
+    assert resp.status_code == 200
+    assert "task_id" in resp.json()

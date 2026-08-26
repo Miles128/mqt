@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type FactorInfo, type MlModelInfo } from "../api";
 import { DiscoveryTab, FactorIcTab, MiningTab, MlTab, RotationTab } from "./Research";
+import { DeepTab, LhbTab, RefineTab, TimingTab } from "./ResearchAdvanced";
 
 export function ResearchTab({
   current,
@@ -19,7 +20,9 @@ export function ResearchTab({
   onReloadMlModels: () => Promise<void>;
   onReloadFactors: () => Promise<void>;
 }) {
-  const [sub, setSub] = useState<"ic" | "discover" | "ml" | "rotation" | "mining">("ic");
+  const [sub, setSub] = useState<
+    "ic" | "discover" | "ml" | "rotation" | "mining" | "refine" | "timing" | "deep" | "lhb"
+  >("ic");
   return (
     <div className="subtab-root">
       <nav className="subtabbar">
@@ -37,6 +40,18 @@ export function ResearchTab({
         </button>
         <button className={`tab${sub === "mining" ? " active" : ""}`} onClick={() => setSub("mining")}>
           全量挖掘
+        </button>
+        <button className={`tab${sub === "refine" ? " active" : ""}`} onClick={() => setSub("refine")}>
+          精炼
+        </button>
+        <button className={`tab${sub === "timing" ? " active" : ""}`} onClick={() => setSub("timing")}>
+          择时
+        </button>
+        <button className={`tab${sub === "deep" ? " active" : ""}`} onClick={() => setSub("deep")}>
+          深度
+        </button>
+        <button className={`tab${sub === "lhb" ? " active" : ""}`} onClick={() => setSub("lhb")}>
+          龙虎榜
         </button>
       </nav>
       {sub === "ic" && <FactorIcTab current={current} onError={onError} />}
@@ -63,6 +78,10 @@ export function ResearchTab({
       )}
       {sub === "rotation" && <RotationTab onError={onError} />}
       {sub === "mining" && <MiningTab onError={onError} />}
+      {sub === "refine" && <RefineTab onError={onError} />}
+      {sub === "timing" && <TimingTab onError={onError} />}
+      {sub === "deep" && <DeepTab onError={onError} />}
+      {sub === "lhb" && <LhbTab onError={onError} />}
     </div>
   );
 }
