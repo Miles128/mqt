@@ -479,6 +479,7 @@ body {
 
 .subtabbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 0 10px;
   background: var(--surface-0);

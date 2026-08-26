@@ -382,6 +382,7 @@ export interface MarketStatus {
   with_bars: number;
   task: {
     id: number;
+    kind?: string;
     status: string;
     done: number;
     total: number;
@@ -437,7 +438,7 @@ export interface MiningTaskInfo {
   id: number;
   kind: string;
   status: "pending" | "running" | "done" | "failed";
-  result: CrossIcResult | CrossMlResult | ComboResult | null;
+  result: CrossIcResult | CrossMlResult | ComboResult | RefineResult | OrthoResult | DeepFactorResult | null;
   message: string;
   started_at: string | null;
   finished_at: string | null;
@@ -445,9 +446,9 @@ export interface MiningTaskInfo {
 
 export interface ComboResult {
   months: number;
-  factor_keys: string[];
-  top_k: number;
-  weights: Record<string, number>;
+  factor_keys?: string[];
+  top_k?: number;
+  weights?: Record<string, number>;
   metrics: {
     annual_return: number;
     benchmark_annual: number;
@@ -462,7 +463,74 @@ export interface ComboResult {
   };
   equity: { time: string; value: number }[];
   benchmark_equity: { time: string; value: number }[];
-  monthly: { date: string; combo: number; benchmark: number; turnover: number; top: string[] }[];
+  monthly: {
+    date: string;
+    combo: number;
+    benchmark: number;
+    turnover: number;
+    top: string[];
+    regime?: string;
+    active_factors?: string[];
+  }[];
+  skipped_months?: number;
+  inactive_months?: number;
+  regime_counts?: Record<string, number>;
+  factor_usage?: Record<string, number>;
+  three_state?: boolean;
+  out_of_sample?: ComboResult;
+  train_months?: number;
+}
+
+export interface RefineCluster {
+  factor: string;
+  members: string[];
+  icir: number;
+}
+
+export interface RefineResult {
+  calibrated_threshold: number;
+  raw_noise_threshold: number;
+  noise_ic_quantiles: Record<string, number>;
+  passed_count: number;
+  independent_count: number;
+  passed: CrossIcRow[];
+  clusters: RefineCluster[];
+  cache?: CrossCacheInfo;
+  start?: string;
+  horizon?: number;
+}
+
+export interface OrthoRow {
+  factor: string;
+  ic_mean: number;
+  ic_ir: number;
+  ortho_ic_mean?: number;
+  ortho_ic_ir?: number;
+  ic_delta?: number;
+}
+
+export interface OrthoResult {
+  risk_keys: string[];
+  missing_risk_keys: string[];
+  report: OrthoRow[];
+  start?: string;
+  horizon?: number;
+  lhb_rows?: number;
+}
+
+export interface DeepFactorResult {
+  seq_len: number;
+  horizon: number;
+  n_stocks: number;
+  n_windows: number;
+  test_ic: number;
+  test_icir: number;
+  gbm_ic: number;
+  beats_gbm: boolean;
+  train_months: number;
+  test_months: number;
+  device: string;
+  start?: string;
 }
 
 export function comboBacktest(req: {
@@ -538,4 +606,102 @@ export function startMarketDownload(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workers, mode }),
   });
+}
+
+export function startLhbDownload(workers = 2, start = "20210101"): Promise<{ task: MarketStatus["task"] }> {
+  return request("/api/v1/market/download/lhb", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workers, start }),
+  });
+}
+
+export function startValuationDownload(workers = 8): Promise<{ task: MarketStatus["task"] }> {
+  return request("/api/v1/market/download/valuation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workers }),
+  });
+}
+
+function postTask(url: string, body: Record<string, unknown>): Promise<{ task_id: number }> {
+  return request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, async_run: body.async_run ?? true }),
+  });
+}
+
+export function factorRefine(req: {
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  min_abs_ic?: number;
+  corr_threshold?: number;
+  refresh?: boolean;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/factor-refine", req);
+}
+
+export function factorOrtho(req: {
+  factor_keys: string[];
+  risk_keys?: string[];
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  fundamental_cols?: string[];
+  refresh?: boolean;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/factor-ortho", req);
+}
+
+export function regimeCombo(req: {
+  three_state?: boolean;
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  top_k?: number;
+  fee?: number;
+  slippage?: number;
+  train_frac?: number | null;
+  refresh?: boolean;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/regime-combo", req);
+}
+
+export function timingCombo(req: {
+  factor_keys?: string[];
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  top_k?: number;
+  fee?: number;
+  window?: number;
+  min_abs_ic?: number;
+  mode?: "ic" | "icir";
+  vote?: boolean;
+  train_frac?: number | null;
+  refresh?: boolean;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/timing-combo", req);
+}
+
+export function deepFactor(req: {
+  max_stocks?: number;
+  horizon?: number;
+  seq_len?: number;
+  train_frac?: number;
+  epochs?: number;
+  start?: string;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/deep-factor", req);
+}
+
+export function lhbIc(req: {
+  max_stocks?: number;
+  horizon?: number;
+  start?: string;
+  refresh?: boolean;
+}): Promise<{ task_id: number }> {
+  return postTask("/api/v1/research/lhb-ic", req);
 }
