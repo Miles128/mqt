@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**", "fix/**"]
+    branches: [main, "feat/**", "fix/**", "cursor/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   backend:
