@@ -82,6 +82,12 @@ def cross_sectional_ic_report(
     return [r for r in report if abs(r["ic_mean"]) >= min_abs_ic]
 
 
+def _score_date(value: object) -> str:
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d")  # type: ignore[union-attr]
+    return str(value)[:10]
+
+
 def cross_sectional_ml(
     panel: pd.DataFrame,
     features: list[str],
@@ -90,7 +96,8 @@ def cross_sectional_ml(
     train_frac: float = 0.6,
     top_k: int = 20,
     workers: int = 2,
-) -> dict[str, object]:
+    return_fit: bool = False,
+) -> dict[str, object] | tuple[dict[str, object], object, list[dict[str, object]]]:
     """截面 ML：跨股票 GBM（walk-forward 简化：前 60% 训练，滚动重训）。
 
     输出：测试段预测 IC、Top-K/Bottom-K 组合未来收益、特征重要性。
@@ -152,7 +159,7 @@ def cross_sectional_ml(
         {"feature": k, "importance": round(float(v), 4)}
         for k, v in sorted(zip(features, importances), key=lambda t: t[1], reverse=True)
     ]
-    return {
+    payload: dict[str, object] = {
         "features": features,
         "test_ic": round(ic, 4),
         "rmse": round(rmse, 6),
@@ -163,3 +170,14 @@ def cross_sectional_ml(
         "samples": int(len(test)),
         "importance": importance,
     }
+    if not return_fit:
+        return payload
+    scores = [
+        {
+            "symbol": str(sym),
+            "date": _score_date(day),
+            "value": float(pred_i),
+        }
+        for day, sym, pred_i in zip(test["date"].tolist(), test["symbol"].tolist(), pred, strict=False)
+    ]
+    return payload, model, scores

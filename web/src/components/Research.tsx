@@ -108,8 +108,9 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       setScreened(r.screened);
       setCacheInfo(formatCache(r.cache, r.symbols));
       const excluded = r.excluded_factors ?? [];
+      const cal = r.calibrated_threshold != null ? `，校准阈值 ${r.calibrated_threshold}` : "";
       onError(
-        `挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子` +
+        `挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子${cal}` +
           (excluded.length > 0
             ? `；已排除 ${excluded.length} 个需基本面列的因子（勾选基本面列后启用）`
             : ""),
@@ -148,7 +149,8 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         return;
       }
       setMlResult(r);
-      onError(`截面 ML 完成：样本 ${r.samples}，测试段 IC ${r.test_ic}`);
+      const saved = r.saved ? `，已保存为因子 ${r.saved.key}（${r.saved.n_values} 条得分）` : "";
+      onError(`截面 ML 完成：样本 ${r.samples}，测试段 IC ${r.test_ic}${saved}`);
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -314,7 +316,8 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       {ranking.length > 0 && (
         <div className="card-form form">
           <div className="muted small">
-            组合回测：ICIR 加权打分（负 ICIR 自动反向）→ 每月末选 Top{topK} 等权持有 → 含换手双边成本（手续费+滑点）
+            组合回测：ICIR 加权打分（负 ICIR 自动反向）→ 每月末选 Top{topK} 等权持有 → 含换手双边成本。
+            已保存的 ml_gbm / deep_lstm 会自动并入因子列。高换手 Top-K 不是默认推荐产品。
           </div>
           <div className="form-row">
             <label className="field">

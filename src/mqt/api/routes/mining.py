@@ -26,6 +26,7 @@ from mqt.research.factor_service import (
     resolve_factors,
     universe_symbols,
 )
+from mqt.research.learned_factors import upsert_learned_factor
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -53,6 +54,8 @@ class CrossMlRequest(BaseModel):
     refresh: bool = Field(default=False, description="强制全量重算并更新缓存")
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
+    save: bool = Field(default=True, description="保存测试段得分与模型权重")
+    key: str = Field(default="ml_gbm", min_length=1, max_length=64)
 
 
 def _validate_fundamental_cols(cols: list[str]) -> tuple[str, ...]:
@@ -83,6 +86,41 @@ def _expr_references(expr: str) -> set[str]:
         if isinstance(node, ast_mod.Call) and isinstance(node.func, ast_mod.Name)
     }
     return names - calls
+
+
+def _save_learned(
+    db: Session,
+    *,
+    key: str,
+    name: str,
+    kind: str,
+    features: list[str],
+    hyperparams: dict[str, object],
+    metrics: dict[str, object],
+    model: object,
+    scores: list[dict[str, object]],
+    weights_format: str | None = None,
+):
+    from mqt.expressions.engine import FACTOR_NAME_RE
+    from mqt.expressions.registry import all_factor_defs
+
+    if not FACTOR_NAME_RE.match(key):
+        raise ValueError("因子名须为字母/下划线开头，仅含字母数字下划线")
+    expr_keys = {f.key for f in all_factor_defs(db)}
+    if key in expr_keys:
+        raise ValueError(f"key 与表达式因子冲突: {key}")
+    return upsert_learned_factor(
+        db,
+        key=key,
+        name=name,
+        kind=kind,
+        features=features,
+        hyperparams=hyperparams,
+        metrics=metrics,
+        model=model,
+        scores=scores,
+        weights_format=weights_format,
+    )
 
 
 def _split_fundamental_factors(
@@ -132,7 +170,12 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
+    from mqt.research.factor_refine import calibrated_threshold, noise_ic_distribution
+
+    noise = noise_ic_distribution(panel)
+    cal = calibrated_threshold(noise)
+    effective = max(cal, req.min_abs_ic)
+    report = cross_sectional_ic_report(panel, factors, min_abs_ic=effective)
     return {
         "symbols": len(symbols),
         "horizon": req.horizon,
@@ -142,6 +185,8 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
         "ranking": report,
         "cache": cache,
         "excluded_factors": excluded,
+        "calibrated_threshold": round(cal, 4),
+        "min_abs_ic": round(effective, 4),
     }
 
 
@@ -167,7 +212,25 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    result = cross_sectional_ml(panel, [f.key for f in features], top_k=req.top_k)
+    fitted = cross_sectional_ml(
+        panel, [f.key for f in features], top_k=req.top_k, return_fit=req.save
+    )
+    if req.save:
+        result, model, scores = fitted
+        saved = _save_learned(
+            db,
+            key=req.key,
+            name="截面 GBM",
+            kind="cross_ml",
+            features=[f.key for f in features],
+            hyperparams={"horizon": req.horizon, "start": req.start, "top_k": req.top_k},
+            metrics={"test_ic": result["test_ic"], "rmse": result["rmse"]},
+            model=model,
+            scores=scores,
+        )
+        result["saved"] = {"key": saved.key, "id": saved.id, "n_values": saved.n_values}
+    else:
+        result = fitted
     result["symbols"] = len(symbols)
     result["horizon"] = req.horizon
     result["start"] = req.start
@@ -297,6 +360,10 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
+    from mqt.research.factor_combo import _ic_report_on
+    from mqt.research.learned_factors import attach_learned, list_learned
+
+    learned = {r.key for r in list_learned(db)}
     if req.train_frac is not None:
         from mqt.research.factor_refine import split_panel
 
@@ -304,16 +371,23 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         report = cross_sectional_ic_report(train, factors, min_abs_ic=req.min_abs_ic)
     else:
         report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
+    learned_keys: list[str] = []
     if req.factor_keys:
-        # 显式指定：只要求面板有该列（IC 筛选对显式因子过严——
-        # 训练段 IC 不足的因子权重自然趋近 0，不应硬拒）
         available = {f.key for f in factors}
-        missing = [k for k in req.factor_keys if k not in available]
+        formula_part = [k for k in req.factor_keys if k not in learned]
+        learned_keys = [k for k in req.factor_keys if k in learned]
+        missing = [k for k in formula_part if k not in available]
         if missing:
             raise ValueError(f"未知因子: {missing}")
         factor_keys = req.factor_keys
     else:
         factor_keys = [r["factor"] for r in report[: req.top_n_factors]]
+        learned_keys = [k for k in ("ml_gbm", "deep_lstm") if k in learned]
+        factor_keys = factor_keys + [k for k in learned_keys if k not in factor_keys]
+    if learned_keys:
+        panel = attach_learned(db, panel, learned_keys)
+        extra = _ic_report_on(panel, learned_keys)
+        report = report + extra
     if len(factor_keys) < 3:
         raise ValueError("有效因子不足 3 个，先运行全量挖掘或降低 min_abs_ic")
     result = run_combo(
@@ -695,6 +769,8 @@ class DeepFactorRequest(BaseModel):
     epochs: int = Field(default=15, ge=3, le=50)
     start: str = Field(default="20180101", pattern=r"^\d{8}$")
     async_run: bool = Field(default=True)
+    save: bool = Field(default=True)
+    key: str = Field(default="deep_lstm", min_length=1, max_length=64)
 
 
 def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, object]:
@@ -738,7 +814,7 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
         epochs=req.epochs,
         sample_stocks=req.max_stocks,
     )
-    return {
+    payload = {
         "seq_len": rep.seq_len,
         "horizon": rep.horizon,
         "n_stocks": rep.n_stocks,
@@ -752,6 +828,27 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
         "device": rep.device,
         "start": req.start,
     }
+    if req.save and rep.model is not None and rep.scores:
+        saved = _save_learned(
+            db,
+            key=req.key,
+            name="LSTM 深度因子",
+            kind="deep_lstm",
+            features=[],
+            hyperparams={
+                "horizon": req.horizon,
+                "seq_len": req.seq_len,
+                "train_frac": req.train_frac,
+                "hidden": 64,
+                "start": req.start,
+            },
+            metrics={"test_ic": payload["test_ic"], "test_icir": payload["test_icir"]},
+            model=rep.model,
+            scores=rep.scores,
+            weights_format="torch",
+        )
+        payload["saved"] = {"key": saved.key, "id": saved.id, "n_values": saved.n_values}
+    return payload
 
 
 @router.post("/research/deep-factor")

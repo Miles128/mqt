@@ -110,6 +110,12 @@ def test_ml_models_empty(client: TestClient) -> None:
     assert resp.json() == {"count": 0, "models": []}
 
 
+def test_learned_factors_empty(client: TestClient) -> None:
+    resp = client.get("/api/v1/research/learned-factors")
+    assert resp.status_code == 200
+    assert resp.json() == {"count": 0, "factors": []}
+
+
 def test_cross_ic_empty_universe(client: TestClient) -> None:
     resp = client.post(
         "/api/v1/research/cross-ic",
@@ -231,3 +237,36 @@ def test_advanced_research_async_returns_task_id(client: TestClient) -> None:
     )
     assert resp.status_code == 200
     assert "task_id" in resp.json()
+
+
+def test_screener_empty_universe(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/screener/run",
+        json={"conditions": [{"key": "mom20", "op": "top_n", "n": 10}]},
+    )
+    assert resp.status_code == 400
+    assert "面板为空" in resp.json()["detail"]
+
+
+def test_paper_account_bootstraps(client: TestClient) -> None:
+    resp = client.get("/api/v1/paper")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["account"]["init_cash"] == 100000
+    assert body["positions"] == []
+
+
+def test_portfolio_too_few_prices(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/portfolio/optimize",
+        json={"symbols": ["600000", "000001"], "method": "equal"},
+    )
+    assert resp.status_code == 400
+
+
+def test_backtest_scan_missing_symbol(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/backtests/scan",
+        json={"symbol": "600519", "kind": "sma_cross", "n": 3},
+    )
+    assert resp.status_code == 404

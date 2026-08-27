@@ -7,4 +7,5 @@ from mqt.api.routes import (  # noqa: F401
     mining,
     research,
     strategies,
+    trading,
 )

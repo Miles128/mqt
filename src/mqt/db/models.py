@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, String, func
+from sqlalchemy import JSON, Date, DateTime, Float, LargeBinary, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -337,6 +337,105 @@ class LhbDetail(Base):
             "turnover_rate": self.turnover_rate,
             "net_buy": self.net_buy,
         }
+
+
+class LearnedFactor(Base):
+    """截面 ML / LSTM 等学习因子：元数据 + 权重 BLOB。
+
+    得分在 learned_factor_values；同 key 覆盖写入。
+    """
+
+    __tablename__ = "learned_factors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))  # cross_ml | deep_lstm
+    features: Mapped[list] = mapped_column(JSON, default=list)
+    hyperparams: Mapped[dict] = mapped_column(JSON, default=dict)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    weights_blob: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+    weights_format: Mapped[str] = mapped_column(String(16), default="sklearn")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "key": self.key,
+            "name": self.name,
+            "kind": self.kind,
+            "features": self.features,
+            "hyperparams": self.hyperparams,
+            "metrics": self.metrics,
+            "weights_format": self.weights_format,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class LearnedFactorValue(Base):
+    """学习因子截面得分（symbol × 月末日期）。"""
+
+    __tablename__ = "learned_factor_values"
+
+    factor_id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(12), primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+
+
+class PaperAccount(Base):
+    """本地模拟盘账户（单用户默认一条）。"""
+
+    __tablename__ = "paper_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), default="默认")
+    cash: Mapped[float] = mapped_column(Float, default=100_000.0)
+    init_cash: Mapped[float] = mapped_column(Float, default=100_000.0)
+    max_weight: Mapped[float] = mapped_column(Float, default=0.2)
+    stop_loss: Mapped[float] = mapped_column(Float, default=-0.15)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "cash": self.cash,
+            "init_cash": self.init_cash,
+            "max_weight": self.max_weight,
+            "stop_loss": self.stop_loss,
+        }
+
+
+class PaperPosition(Base):
+    __tablename__ = "paper_positions"
+
+    account_id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(12), primary_key=True)
+    shares: Mapped[float] = mapped_column(Float)
+    cost: Mapped[float] = mapped_column(Float)
+
+
+class PaperFill(Base):
+    __tablename__ = "paper_fills"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(index=True)
+    symbol: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(8))
+    shares: Mapped[float] = mapped_column(Float)
+    price: Mapped[float] = mapped_column(Float)
+    date: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(128), default="")
+
+
+class PaperEquity(Base):
+    __tablename__ = "paper_equity"
+
+    account_id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    equity: Mapped[float] = mapped_column(Float)
+    cash: Mapped[float] = mapped_column(Float)
 
 
 class MiningTask(Base):

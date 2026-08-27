@@ -17,6 +17,7 @@ from mqt.api.routes import (
     mining,
     research,
     strategies,
+    trading,
 )
 from mqt.db.session import init_db
 
@@ -49,6 +50,7 @@ app.include_router(research.router, prefix="/api/v1")
 app.include_router(fundamentals.router, prefix="/api/v1")
 app.include_router(market.router, prefix="/api/v1")
 app.include_router(mining.router, prefix="/api/v1")
+app.include_router(trading.router, prefix="/api/v1")
 
 
 @app.get("/health")

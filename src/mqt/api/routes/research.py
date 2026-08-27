@@ -147,3 +147,18 @@ def delete_ml_model(model_id: int, db: Session = Depends(get_session)) -> None:
     db.execute(delete(MlPrediction).where(MlPrediction.model_id == model_id))
     db.execute(delete(MlModel).where(MlModel.id == model_id))
     db.commit()
+
+
+@router.get("/research/learned-factors")
+def learned_factors(db: Session = Depends(get_session)) -> dict[str, object]:
+    from mqt.research.learned_factors import learned_to_dict, list_learned
+
+    rows = list_learned(db)
+    return {"count": len(rows), "factors": [learned_to_dict(db, r) for r in rows]}
+
+
+@router.delete("/research/learned-factors/{factor_id}", status_code=204)
+def delete_learned_factor(factor_id: int, db: Session = Depends(get_session)) -> None:
+    from mqt.research.learned_factors import delete_learned
+
+    delete_learned(db, factor_id)

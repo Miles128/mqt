@@ -49,3 +49,11 @@ def test_cross_ml_report(panel: pd.DataFrame) -> None:
     assert result["top_avg_forward"] > result["bottom_avg_forward"], "预测 Top 应跑赢 Bottom"
     assert len(result["importance"]) == 2
     assert result["samples"] > 100
+
+
+def test_cross_ml_return_fit_scores(panel: pd.DataFrame) -> None:
+    result, model, scores = cross_sectional_ml(panel, ["mom", "rev"], top_k=5, return_fit=True)
+    assert result["samples"] == len(scores)
+    assert hasattr(model, "predict")
+    assert scores[0]["symbol"].startswith("S")
+    assert len(str(scores[0]["date"])) == 10
