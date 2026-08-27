@@ -21,11 +21,13 @@ import { KLineChart } from "./components/KLineChart";
 import { Sidebar } from "./components/Sidebar";
 import { RightPanel } from "./components/RightPanel";
 import { LineChart } from "./components/LineChart";
-import { MetricsStrip, MonthlyHeatmap, TradesTable } from "./components/Results";
+import { MetricsStrip, MonthlyHeatmap, ParamHeatmap, TradesTable } from "./components/Results";
 import { StrategyParamsForm } from "./components/StrategyParamsForm";
 import { MlModelsPanel, ResearchTab } from "./components/ResearchTab";
 import { StrategyTab } from "./components/StrategyTab";
-import { deleteMlModel as deleteMlModelApi, refreshFundamentals as refreshFundamentalsApi } from "./api";
+import { PaperTab, PortfolioTab, ScreenerTab } from "./components/TradingTabs";
+import { deleteMlModel as deleteMlModelApi, refreshFundamentals as refreshFundamentalsApi, scanBacktest } from "./api";
+import type { ParamScanResult } from "./api";
 
 const TABS = [
   { key: "kline", label: "行情" },
@@ -38,12 +40,6 @@ const TABS = [
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
-
-const ROADMAP: Record<string, string> = {
-  screener: "P2 全市场因子/指标扫描",
-  portfolio: "P3/P4 PyPortfolioOpt 组合优化",
-  paper: "P3 模拟盘（Broker 接口 + 自研实现）",
-};
 
 export default function App() {
   const [symbols, setSymbols] = useState<SymbolStatus[]>([]);
@@ -68,6 +64,10 @@ export default function App() {
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [history, setHistory] = useState<RunInfo[]>([]);
+  const [screenerSymbols, setScreenerSymbols] = useState<string[]>([]);
+  const [portfolioWeights, setPortfolioWeights] = useState<Record<string, number>>({});
+  const [paramScan, setParamScan] = useState<ParamScanResult | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const selectedStrategy = useMemo(
     () => strategies.find((s) => s.kind === selectedKind) ?? null,
@@ -241,6 +241,25 @@ export default function App() {
     }
   };
 
+  const executeScan = async () => {
+    if (!result) return;
+    setScanning(true);
+    setError(null);
+    try {
+      const scan = await scanBacktest({
+        symbol: result.symbol,
+        kind: result.kind,
+        n: 6,
+        fee: Number(fee) || 0,
+      });
+      setParamScan(scan);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
   return (
     <div className="app">
       <header className="header">
@@ -295,11 +314,17 @@ export default function App() {
                       · {result.symbol} · {result.start} ~ {result.end}
                     </span>
                   </div>
-                  <button className="btn" disabled={running} onClick={() => void executeBacktest(result.kind, result.params)}>
-                    {running ? "回测中…" : "重新回测"}
-                  </button>
+                  <div className="form-row">
+                    <button className="btn" disabled={running} onClick={() => void executeBacktest(result.kind, result.params)}>
+                      {running ? "回测中…" : "重新回测"}
+                    </button>
+                    <button className="btn btn-ghost" disabled={scanning || result.kind === "ml"} onClick={() => void executeScan()}>
+                      {scanning ? "扫描中…" : "参数扫描"}
+                    </button>
+                  </div>
                 </div>
                 <MetricsStrip result={result} />
+                {paramScan && <ParamHeatmap scan={paramScan} />}
                 <LineChart
                   title="净值曲线"
                   series={[
@@ -323,12 +348,13 @@ export default function App() {
                 <div>在「策略」页选择策略与参数后运行</div>
               </div>
             ))}
-          {(tab === "screener" || tab === "portfolio" || tab === "paper") && (
-            <div className="placeholder">
-              <div className="placeholder-title">路线图</div>
-              <div>{ROADMAP[tab]}</div>
-            </div>
+          {tab === "screener" && (
+            <ScreenerTab factors={factors} onError={setError} onPicks={setScreenerSymbols} />
           )}
+          {tab === "portfolio" && (
+            <PortfolioTab symbols={screenerSymbols} onError={setError} onWeights={setPortfolioWeights} />
+          )}
+          {tab === "paper" && <PaperTab weights={portfolioWeights} onError={setError} />}
           {tab === "research" && <ResearchTab
             current={current}
             factors={factors}

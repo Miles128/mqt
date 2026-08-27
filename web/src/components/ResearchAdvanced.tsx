@@ -363,8 +363,9 @@ export function DeepTab({ onError }: { onError: (msg: string) => void }) {
     );
     if (r) {
       setResult(r);
+      const saved = r.saved ? ` · 已保存 ${r.saved.key}（${r.saved.n_values} 条）` : "";
       onError(
-        `LSTM 完成：测试 IC ${r.test_ic} vs GBM ${r.gbm_ic}（${r.beats_gbm ? "超过" : "未超过"}树模型）· ${r.device}`,
+        `LSTM 完成：测试 IC ${r.test_ic} vs GBM ${r.gbm_ic}（${r.beats_gbm ? "超过" : "未超过"}树模型）· ${r.device}${saved}`,
       );
     }
     setBusy(false);

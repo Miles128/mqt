@@ -139,6 +139,29 @@ export function getBacktestHistory(limit = 20): Promise<{ count: number; runs: R
   return request(`/api/v1/backtests?limit=${limit}`);
 }
 
+export interface ParamScanResult {
+  kind: string;
+  x_key: string;
+  y_key: string;
+  x: number[];
+  y: number[];
+  grid: (number | null)[][];
+  n: number;
+}
+
+export function scanBacktest(req: {
+  symbol: string;
+  kind: string;
+  n?: number;
+  fee?: number;
+}): Promise<ParamScanResult> {
+  return request("/api/v1/backtests/scan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+}
+
 /* ── 因子库与自定义策略 ── */
 
 export interface FactorParamInfo {
@@ -417,6 +440,14 @@ export interface CrossIcResult {
   ranking: CrossIcRow[];
   cache: CrossCacheInfo;
   excluded_factors?: string[];
+  calibrated_threshold?: number;
+  min_abs_ic?: number;
+}
+
+export interface SavedLearnedInfo {
+  key: string;
+  id: number;
+  n_values: number;
 }
 
 export interface CrossMlResult {
@@ -432,6 +463,7 @@ export interface CrossMlResult {
   symbols: number;
   horizon: number;
   cache: CrossCacheInfo;
+  saved?: SavedLearnedInfo;
 }
 
 export interface MiningTaskInfo {
@@ -531,6 +563,7 @@ export interface DeepFactorResult {
   test_months: number;
   device: string;
   start?: string;
+  saved?: SavedLearnedInfo;
 }
 
 export function comboBacktest(req: {
@@ -704,4 +737,85 @@ export function lhbIc(req: {
   refresh?: boolean;
 }): Promise<{ task_id: number }> {
   return postTask("/api/v1/research/lhb-ic", req);
+}
+
+export interface LearnedFactorInfo {
+  id: number;
+  key: string;
+  name: string;
+  kind: string;
+  n_values: number;
+  metrics: Record<string, number | boolean>;
+}
+
+export function getLearnedFactors(): Promise<{ count: number; factors: LearnedFactorInfo[] }> {
+  return request("/api/v1/research/learned-factors");
+}
+
+export interface ScreenRow {
+  symbol: string;
+  date: string;
+  [key: string]: string | number;
+}
+
+export interface ScreenResult {
+  as_of: string;
+  count: number;
+  rows: ScreenRow[];
+}
+
+export function runScreener(req: {
+  conditions: { key: string; op: "gt" | "lt" | "top_n" | "bottom_n"; value?: number; n?: number }[];
+  max_stocks?: number;
+  start?: string;
+}): Promise<ScreenResult> {
+  return request("/api/v1/screener/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+}
+
+export interface PortfolioResult {
+  method: string;
+  weights: Record<string, number>;
+  frontier: { target: number; annual_return: number; volatility: number; sharpe: number }[];
+}
+
+export function optimizePortfolio(req: {
+  symbols: string[];
+  method: "equal" | "risk_parity" | "max_sharpe" | "frontier";
+  max_weight?: number;
+}): Promise<PortfolioResult> {
+  return request("/api/v1/portfolio/optimize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+}
+
+export interface PaperState {
+  account: { id: number; cash: number; init_cash: number; max_weight: number; stop_loss: number };
+  equity: number;
+  market_value: number;
+  as_of: string | null;
+  positions: { symbol: string; shares: number; cost: number; close: number | null; value: number; pnl: number | null }[];
+  equity_curve?: { time: string; value: number }[];
+  fills?: { symbol: string; side: string; shares: number; price: number; date: string; note: string }[];
+}
+
+export function getPaper(): Promise<PaperState> {
+  return request("/api/v1/paper");
+}
+
+export function rebalancePaper(weights: Record<string, number>): Promise<PaperState> {
+  return request("/api/v1/paper/rebalance", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ weights }),
+  });
+}
+
+export function settlePaper(): Promise<PaperState> {
+  return request("/api/v1/paper/settle", { method: "POST" });
 }

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.backtest.runner import list_runs, run_backtest, save_run
+from mqt.data.warehouse import get_bars
 from mqt.db.session import get_session
 
 logger = logging.getLogger(__name__)
@@ -99,3 +100,37 @@ def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, o
 def history(limit: int = 20, db: Session = Depends(get_session)) -> dict[str, object]:
     runs = list_runs(db, limit=limit)
     return {"count": len(runs), "runs": [r.to_dict() for r in runs]}
+
+
+class ScanRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+    kind: str
+    n: int = Field(default=6, ge=2, le=10)
+    fee: float = 0.0003
+    start: date | None = None
+    end: date | None = None
+
+
+@router.post("/backtests/scan")
+def param_scan(req: ScanRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    from mqt.backtest.scan import scan_params
+    from mqt.data.fundamental import enrich_fundamental_columns
+    from mqt.expressions.registry import all_factor_defs
+
+    bars = get_bars(db, req.symbol, start=req.start, end=req.end)
+    if not bars:
+        raise HTTPException(status_code=404, detail=f"仓库无 {req.symbol}，请先刷新")
+    import pandas as pd
+
+    df = pd.DataFrame(bars)
+    df = enrich_fundamental_columns(db, df, req.symbol)
+    try:
+        return scan_params(
+            df,
+            req.kind,
+            n=req.n,
+            fee=req.fee,
+            factors=all_factor_defs(db),
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

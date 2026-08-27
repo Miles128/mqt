@@ -216,6 +216,8 @@ class DeepFactorReport:
     test_months: int
     device: str
     predictions: list[dict[str, object]] | None = None
+    model: object | None = None
+    scores: list[dict[str, object]] | None = None
 
 
 def train_deep_factor(
@@ -295,7 +297,11 @@ def train_deep_factor(
     predictions = [
         {"time": ts.strftime("%Y-%m-%d"), "symbol": s, "pred": round(float(p), 5), "actual": round(float(a), 5)}
         for ts, s, p, a in zip(test_dates, np.array(sym_all)[test_mask], pred, actual, strict=False)
-    ][:: max(1, len(pred) // 500)]  # 抽样控制响应体积
+    ]
+    scores = [
+        {"symbol": str(s), "date": ts.strftime("%Y-%m-%d"), "value": float(p)}
+        for ts, s, p in zip(test_dates, np.array(sym_all)[test_mask], pred, strict=False)
+    ]
 
     return DeepFactorReport(
         seq_len=seq_len,
@@ -309,5 +315,7 @@ def train_deep_factor(
         train_months=train_months,
         test_months=n_test_months,
         device=device_name,
-        predictions=predictions,
+        predictions=predictions[:: max(1, len(pred) // 500)],
+        model=model,
+        scores=scores,
     )

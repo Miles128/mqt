@@ -67,6 +67,36 @@ export function MonthlyHeatmap({ monthly }: { monthly: MonthlyRow[] }) {
   );
 }
 
+export function ParamHeatmap({ scan }: { scan: { x_key: string; y_key: string; x: number[]; y: number[]; grid: (number | null)[][] } }) {
+  return (
+    <div className="chart-card">
+      <div className="chart-card-title">参数扫描夏普（{scan.y_key} × {scan.x_key}）</div>
+      <table className="heatmap">
+        <thead>
+          <tr>
+            <th>{scan.y_key}\\{scan.x_key}</th>
+            {scan.x.map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {scan.y.map((y, i) => (
+            <tr key={y}>
+              <td className="heatmap-year">{y}</td>
+              {(scan.grid[i] ?? []).map((v, j) => (
+                <td key={j} className="heatmap-cell" style={{ background: cellColor(v == null ? null : v / 8) }}>
+                  {v == null ? "" : v.toFixed(2)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function TradesTable({ trades }: { trades: BacktestResult["trades"] }) {
   return (
     <div className="chart-card">
