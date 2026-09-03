@@ -422,6 +422,12 @@ export interface CrossIcRow {
   ic_ir: number;
   ic_positive_ratio: number;
   samples: number;
+  recent_ic?: number;
+  recent_icir?: number;
+  recent_n?: number;
+  stale?: boolean;
+  sign_flip?: boolean;
+  recent_pass?: boolean;
 }
 
 export interface CrossCacheInfo {
@@ -442,6 +448,8 @@ export interface CrossIcResult {
   excluded_factors?: string[];
   calibrated_threshold?: number;
   min_abs_ic?: number;
+  recent_periods?: number;
+  stale_count?: number;
 }
 
 export interface SavedLearnedInfo {
@@ -508,9 +516,13 @@ export interface ComboResult {
   inactive_months?: number;
   regime_counts?: Record<string, number>;
   factor_usage?: Record<string, number>;
+  last_window_ic?: Record<string, number>;
+  hold_months?: number;
   three_state?: boolean;
   out_of_sample?: ComboResult;
   train_months?: number;
+  stale_dropped?: string[];
+  learned_keys?: string[];
 }
 
 export interface RefineCluster {
@@ -524,12 +536,17 @@ export interface RefineResult {
   raw_noise_threshold: number;
   noise_ic_quantiles: Record<string, number>;
   passed_count: number;
+  live_count?: number;
+  stale_count?: number;
   independent_count: number;
   passed: CrossIcRow[];
+  stale?: CrossIcRow[];
   clusters: RefineCluster[];
   cache?: CrossCacheInfo;
   start?: string;
   horizon?: number;
+  recent_periods?: number;
+  require_recent?: boolean;
 }
 
 export interface OrthoRow {
@@ -563,6 +580,9 @@ export interface DeepFactorResult {
   test_months: number;
   device: string;
   start?: string;
+  month_end?: boolean;
+  cap_weight?: boolean;
+  test_ic_vw?: number | null;
   saved?: SavedLearnedInfo;
 }
 
@@ -597,6 +617,7 @@ export function crossIc(req: {
   refresh?: boolean;
   fundamental_cols?: string[];
   async_run?: boolean;
+  recent_periods?: number;
 }): Promise<{ task_id: number }> {
   return request("/api/v1/research/cross-ic", {
     method: "POST",
@@ -672,6 +693,8 @@ export function factorRefine(req: {
   min_abs_ic?: number;
   corr_threshold?: number;
   refresh?: boolean;
+  recent_periods?: number;
+  require_recent?: boolean;
 }): Promise<{ task_id: number }> {
   return postTask("/api/v1/research/factor-refine", req);
 }
@@ -715,6 +738,7 @@ export function timingCombo(req: {
   vote?: boolean;
   train_frac?: number | null;
   refresh?: boolean;
+  hold_months?: number;
 }): Promise<{ task_id: number }> {
   return postTask("/api/v1/research/timing-combo", req);
 }
@@ -726,6 +750,8 @@ export function deepFactor(req: {
   train_frac?: number;
   epochs?: number;
   start?: string;
+  month_end?: boolean;
+  cap_weight?: boolean;
 }): Promise<{ task_id: number }> {
   return postTask("/api/v1/research/deep-factor", req);
 }

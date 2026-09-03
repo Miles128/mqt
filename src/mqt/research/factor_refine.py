@@ -1,10 +1,12 @@
 """因子精炼：相关性聚类去重 + 假因子噪声校准。
 
-对抗过拟合的两道防线：
+对抗过拟合的三道防线：
 1. 相关性去重：因子间截面 IC 序列相关 > 0.7 聚为一簇，每簇只保留 |ICIR|
    最高的代表，控制独立信息源数量（10-20 个）；
 2. 假因子校准：生成与真因子同数量的随机因子跑同一 IC 流程，用噪声 IC
-   分布的 95 分位作动态筛选阈值，替代拍脑袋的 |IC|≥0.02。
+   分布的 95 分位作动态筛选阈值，替代拍脑袋的 |IC|≥0.02；
+3. 近期窗口门禁：全样本 |IC| 过线不够，近端（默认 12 期）仍须高于同一噪声
+   阈值，拒绝「风格切换后已失效、全样本均值还好看」的陈旧因子。
 """
 
 from __future__ import annotations
@@ -241,6 +243,77 @@ def _orthogonalize_residual(xv: np.ndarray, risk_matrix: np.ndarray) -> np.ndarr
     return resid
 
 
+def recency_gate(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    *,
+    threshold: float,
+    recent_periods: int = 12,
+) -> dict[str, dict[str, object]]:
+    """对照全样本 IC 与近端窗口 IC，标出「过去有效、近期回到噪声」的陈旧因子。
+
+    不能保证未来继续有效，只拒绝把已失效的全样本均值当成现货信号。
+    截面期数不足 recent_periods 时无法判定：recent_pass=True，不误杀。
+    """
+    from mqt.research.factor_timing import ic_matrix
+
+    present = [k for k in factor_keys if k in panel.columns]
+    if not present:
+        return {}
+    ic = ic_matrix(panel, present)
+    out: dict[str, dict[str, object]] = {}
+    for key in present:
+        series = ic[key].dropna() if key in ic.columns else pd.Series(dtype=float)
+        if len(series) < 4:
+            continue
+        full_mean = float(series.mean())
+        full_std = float(series.std(ddof=1))
+        insufficient = len(series) < recent_periods
+        recent = series if insufficient else series.iloc[-recent_periods:]
+        recent_mean = float(recent.mean())
+        recent_std = float(recent.std(ddof=1)) if len(recent) > 1 else 0.0
+        recent_ir = recent_mean / recent_std if recent_std > 0 else 0.0
+        full_pass = abs(full_mean) >= threshold
+        recent_pass = True if insufficient else abs(recent_mean) >= threshold
+        sign_flip = (
+            not insufficient
+            and full_mean * recent_mean < 0
+            and abs(full_mean) >= threshold
+            and abs(recent_mean) >= threshold
+        )
+        out[key] = {
+            "ic_mean": round(full_mean, 4),
+            "ic_ir": round(full_mean / full_std, 4) if full_std > 0 else 0.0,
+            "recent_ic": round(recent_mean, 4),
+            "recent_icir": round(recent_ir, 4),
+            "recent_n": int(len(recent)),
+            "insufficient": insufficient,
+            "full_pass": full_pass,
+            "recent_pass": recent_pass,
+            "stale": bool(full_pass and not recent_pass),
+            "sign_flip": bool(sign_flip),
+        }
+    return out
+
+
+def annotate_recency(
+    report: list[dict[str, object]],
+    gate: dict[str, dict[str, object]],
+) -> list[dict[str, object]]:
+    """把 recency_gate 字段写回 IC 报告行（就地修改并返回同一列表）。"""
+    for row in report:
+        info = gate.get(str(row["factor"]))
+        if not info:
+            continue
+        row["recent_ic"] = info["recent_ic"]
+        row["recent_icir"] = info["recent_icir"]
+        row["recent_n"] = info["recent_n"]
+        row["stale"] = info["stale"]
+        row["sign_flip"] = info["sign_flip"]
+        row["recent_pass"] = info["recent_pass"]
+    return report
+
+
 def refine_factors(
     panel: pd.DataFrame,
     factors: list[FactorDef],
@@ -249,13 +322,16 @@ def refine_factors(
     corr_threshold: float = 0.7,
     noise_n: int = 60,
     noise_seed: int = 42,
+    recent_periods: int = 12,
+    require_recent: bool = True,
 ) -> dict[str, object]:
-    """完整精炼流程：IC 报告 → 噪声校准阈值 → 阈值筛选 → 相关性去重。
+    """完整精炼流程：IC 报告 → 噪声校准 → 近期窗口门禁 → 相关性去重。
 
     返回：
     - calibrated_threshold：假因子校准后的动态阈值
-    - passed：通过噪声阈值的因子（report 行）
-    - clusters：去重后的代表因子（含簇成员）
+    - passed：通过噪声阈值的因子（report 行，含近期 IC）
+    - stale：全样本过线但近端回到噪声的因子
+    - clusters：去重后的代表因子（默认不含陈旧因子）
     - noise_ic_quantiles：噪声 IC 分布分位数（参考）
     """
     report = cross_sectional_ic_report(panel, factors, min_abs_ic=0.0)
@@ -264,7 +340,16 @@ def refine_factors(
     effective = max(threshold, min_abs_ic)
 
     passed = [r for r in report if abs(r["ic_mean"]) >= effective]
-    clusters = cluster_factors(panel, [r["factor"] for r in passed], corr_threshold=corr_threshold)
+    gate = recency_gate(
+        panel,
+        [str(r["factor"]) for r in passed],
+        threshold=effective,
+        recent_periods=recent_periods,
+    )
+    annotate_recency(passed, gate)
+    stale = [r for r in passed if r.get("stale")]
+    live = [r for r in passed if not r.get("stale")] if require_recent else passed
+    clusters = cluster_factors(panel, [str(r["factor"]) for r in live], corr_threshold=corr_threshold)
 
     return {
         "calibrated_threshold": round(effective, 4),
@@ -276,7 +361,12 @@ def refine_factors(
             "99%": round(float(np.quantile(np.abs(noise), 0.99)), 4),
         },
         "passed_count": len(passed),
+        "live_count": len(live),
+        "stale_count": len(stale),
         "independent_count": len(clusters),
+        "recent_periods": recent_periods,
+        "require_recent": require_recent,
         "passed": passed,
+        "stale": stale,
         "clusters": clusters,
     }

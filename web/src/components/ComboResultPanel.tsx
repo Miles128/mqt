@@ -19,6 +19,8 @@ export function ComboResultPanel({
   const weights = view.weights ?? result.weights ?? {};
   const topK = view.top_k ?? result.top_k ?? 0;
   const usage = view.factor_usage ?? result.factor_usage;
+  const lastIc = view.last_window_ic ?? result.last_window_ic;
+  const staleDropped = result.stale_dropped ?? [];
   const oosNote = result.out_of_sample && result.train_months != null ? ` · 训练 ${result.train_months} 期 / 样本外` : "";
 
   return (
@@ -81,6 +83,30 @@ export function ComboResultPanel({
                     />
                   </div>
                   <span className={`num ${weight >= 0 ? "up" : "down"}`}>{weight.toFixed(3)}</span>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+      {staleDropped.length > 0 && (
+        <div className="muted small">近期门禁已剔除：{staleDropped.join(" · ")}</div>
+      )}
+      {lastIc && Object.keys(lastIc).length > 0 && (
+        <div className="chart-card">
+          <div className="chart-card-title">末窗滚动 IC（近期是否仍有效）</div>
+          <div className="quantile-bars">
+            {Object.entries(lastIc)
+              .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+              .map(([key, ic]) => (
+                <div key={key} className="quantile-row">
+                  <span className="quantile-label">{key}</span>
+                  <div className="quantile-track">
+                    <div
+                      className={`quantile-fill${ic >= 0 ? " up-bg" : " down-bg"}`}
+                      style={{ width: `${Math.min(Math.abs(ic) * 500, 100)}%` }}
+                    />
+                  </div>
+                  <span className={`num ${ic >= 0 ? "up" : "down"}`}>{ic.toFixed(3)}</span>
                 </div>
               ))}
           </div>

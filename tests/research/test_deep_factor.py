@@ -48,6 +48,15 @@ def test_build_tensor_data_shape_and_dates() -> None:
     assert (y != 0).any()
 
 
+def test_build_tensor_month_end_keeps_one_window_per_month() -> None:
+    df = _synthetic_dfs(1, 400)["S0"]
+    x_all, y_all, dates_all, _ = build_tensor_data(df, seq_len=30, horizon=10, month_end=False)
+    x_me, y_me, dates_me, _ = build_tensor_data(df, seq_len=30, horizon=10, month_end=True)
+    assert len(y_me) < len(y_all)
+    assert len(y_me) == len(pd.DatetimeIndex(dates_me).to_period("M").unique())
+    assert x_me.shape[1:] == x_all.shape[1:]
+
+
 def test_train_deep_factor_runs_and_reports() -> None:
     dfs = _synthetic_dfs(60, 220, seed=3)
     rep = train_deep_factor(
@@ -58,3 +67,37 @@ def test_train_deep_factor_runs_and_reports() -> None:
     assert rep.beats_gbm in (True, False)  # 诚实对照：模型跑通即可
     assert -1.0 <= rep.test_ic <= 1.0
     assert rep.device in ("mps", "cuda", "cpu")
+
+
+def test_sqrt_cap_weights_tilt_large() -> None:
+    from mqt.research.deep_factor import _sqrt_cap_weights
+
+    w = _sqrt_cap_weights(np.array([1e8, 1e11, np.nan]))
+    assert w[1] > w[0]
+    assert w[2] > 0
+    assert np.isclose(w.mean(), 1.0, atol=0.05)
+
+
+def test_weighted_pearson_known() -> None:
+    from mqt.research.deep_factor import _weighted_pearson
+
+    x = np.array([1.0, 2.0, 3.0, 4.0])
+    y = np.array([1.0, 2.0, 3.0, 4.0])
+    w = np.array([1.0, 1.0, 1.0, 100.0])
+    assert _weighted_pearson(x, y, np.ones(4)) > 0.99
+    assert _weighted_pearson(x, y, w) > 0.99
+    y_flip = np.array([4.0, 3.0, 2.0, 1.0])
+    assert _weighted_pearson(x, y_flip, np.ones(4)) < 0
+
+
+def test_train_deep_factor_cap_weight_reports_vw_ic() -> None:
+    dfs = _synthetic_dfs(40, 240, seed=5)
+    rng = np.random.default_rng(5)
+    for i, df in enumerate(dfs.values()):
+        df["total_mv"] = 1e9 * (10 if i < 8 else 1) * (1 + rng.normal(0, 0.01, len(df)))
+    rep = train_deep_factor(
+        dfs, seq_len=20, horizon=10, train_frac=0.6, epochs=2, cap_weight=True
+    )
+    assert rep.cap_weight is True
+    assert rep.test_ic_vw is not None
+    assert -1.0 <= rep.test_ic_vw <= 1.0
