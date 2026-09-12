@@ -13,9 +13,25 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mqt.research.factor_combo import _metrics, _monthly_score
+from mqt.research.costs import STAMP_DUTY_A, turnover_cost
+from mqt.research.factor_combo import (
+    _apply_liquidity_floor,
+    _index_ret,
+    _metrics,
+    _monthly_score,
+)
 
 _MIN_STOCKS_PER_CROSS = 50
+LIVE_HOLD_MONTHS = 3
+LIVE_TOP_K = 50
+LIVE_HORIZON = 60
+
+
+def hold_aligned_horizon(hold_months: int, explicit: int | None = None) -> int:
+    """季频持有应对齐约 60 个交易日标签；调用方显式传入则尊重。"""
+    if explicit is not None:
+        return int(explicit)
+    return 20 * max(1, int(hold_months))
 
 
 def ic_matrix(panel: pd.DataFrame, factor_keys: list[str]) -> pd.DataFrame:
@@ -110,7 +126,14 @@ def factor_timing(
     top_k: int = 30,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
     train_frac: float | None = None,
+    hold_months: int = 1,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
+    liquidity_col: str | None = "liquidity",
+    liquidity_floor: float = 0.0,
+    index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """滚动 IC 因子级择时组合回测。
 
@@ -118,6 +141,7 @@ def factor_timing(
     mode：ic（默认）/ icir 启用判据；vote：双窗口投票（长窗口 IC 也达标才启用）。
     train_frac（可选）：样本外验证模式——仅回测后 (1-train_frac) 段，
     滚动窗口允许回溯至训练段（无前瞻），结构对齐 run_combo 便于对比。
+    hold_months：持有期（月）。1=每月调仓；3=季度调仓（中间月份沿用上期持仓、不计换手）。
     """
     wide = panel.copy()
     if "fwd_ret" not in wide.columns or "date" not in wide.columns or "symbol" not in wide.columns:
@@ -142,12 +166,17 @@ def factor_timing(
         dates = dates[n_train:]
         periods = periods[n_train:]
 
+    hold_months = max(1, int(hold_months))
     prev_held: set[str] = set()
+    last_active: list[str] = []
+    last_top: list[str] = []
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
+    index_rets: list[float] = []
     turnover_total = 0.0
     inactive_months = 0
+    months_since_rebalance = hold_months
 
     for day, weights in zip(dates, periods, strict=False):
         group = wide[wide["date"] == day]
@@ -170,21 +199,59 @@ def factor_timing(
             )
             combo_rets.append(bench)
             bench_rets.append(bench)
+            if index_fwd is not None:
+                index_rets.append(_index_ret(index_fwd, day) or float("nan"))
             continue
-        score = _monthly_score(group, active_keys, weights)
-        group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
-        if len(group) < top_k:
+
+        do_rebalance = months_since_rebalance >= hold_months or not prev_held
+        if not do_rebalance:
+            held_group = group[group["symbol"].isin(prev_held)].dropna(subset=["fwd_ret"])
+            if len(held_group) >= max(5, top_k // 4):
+                combo = float(held_group["fwd_ret"].mean())
+                monthly_rows.append(
+                    {
+                        "date": str(day)[:10],
+                        "combo": round(combo, 6),
+                        "benchmark": round(bench, 6),
+                        "turnover": 0.0,
+                        "active_factors": last_active,
+                        "top": last_top,
+                    }
+                )
+                combo_rets.append(combo)
+                bench_rets.append(bench)
+                if index_fwd is not None:
+                    index_rets.append(_index_ret(index_fwd, day) or float("nan"))
+                months_since_rebalance += 1
+                continue
+            do_rebalance = True
+
+        score = _monthly_score(
+            group, active_keys, weights, neutralize=neutralize, risk_keys=risk_keys
+        )
+        scored = _apply_liquidity_floor(
+            group.assign(score=score).dropna(subset=["score", "fwd_ret"]),
+            liquidity_col,
+            liquidity_floor,
+        )
+        if len(scored) < top_k:
             continue
-        picked = group.sort_values("score", ascending=False).head(top_k)
+        picked = scored.sort_values("score", ascending=False).head(top_k)
         held = set(picked["symbol"].tolist())
         overlap = len(prev_held & held)
         turnover = 1.0 - overlap / max(len(prev_held), 1) if prev_held else 1.0
         prev_held = held
+        last_active = active_keys
+        last_top = [str(s) for s in picked["symbol"].head(10)]
+        months_since_rebalance = 1
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover * 2 * (fee + slippage)
+        cost = turnover_cost(turnover, fee, slippage, stamp)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
+        idx_ret = _index_ret(index_fwd, day)
+        if index_fwd is not None:
+            index_rets.append(idx_ret if idx_ret is not None else float("nan"))
         monthly_rows.append(
             {
                 "date": str(day)[:10],
@@ -192,7 +259,8 @@ def factor_timing(
                 "benchmark": round(bench, 6),
                 "turnover": round(turnover, 4),
                 "active_factors": active_keys,
-                "top": [str(s) for s in picked["symbol"].head(10)],
+                "top": last_top,
+                **({"index": round(idx_ret, 6)} if idx_ret is not None else {}),
             }
         )
 
@@ -200,18 +268,25 @@ def factor_timing(
         raise ValueError("无可回测期：截面不足或窗口覆盖全部日期")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets)
+    metrics = _metrics(combo_rets, bench_rets, index_rets or None)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
 
     usage: dict[str, int] = {}
     for row in monthly_rows:
         for k in row["active_factors"]:
             usage[k] = usage.get(k, 0) + 1
+    last_window_ic = {
+        k: round(float(ic[k].iloc[-window:].mean()), 4)
+        for k in factor_keys
+        if k in ic.columns and ic[k].iloc[-window:].notna().any()
+    }
     out = {
         "months": len(combo_rets),
         "inactive_months": inactive_months,
+        "hold_months": hold_months,
         "metrics": metrics,
         "factor_usage": {k: round(v / max(len(monthly_rows), 1), 4) for k, v in usage.items()},
+        "last_window_ic": last_window_ic,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
             for m, v in zip(monthly_rows, equity, strict=False)
@@ -226,5 +301,6 @@ def factor_timing(
         return {
             "out_of_sample": out,
             "train_months": int(len(dates) * train_frac),
+            "last_window_ic": last_window_ic,
         }
     return out

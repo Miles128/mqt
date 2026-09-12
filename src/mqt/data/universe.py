@@ -8,9 +8,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 import akshare as ak
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from mqt.data.markets import to_internal
 from mqt.db.models import MarketTask, UniverseStock
 from mqt.db.session import SessionLocal
 
@@ -32,17 +33,21 @@ def _fetch_universe_df(timeout: int = 60) -> Any:
             raise RuntimeError("股票列表获取超时") from None
 
 
-def refresh_universe(db: Session) -> dict[str, object]:
-    """全市场股票池（东财代码列表，~5500 只沪深 A 股）。
+def refresh_universe(db: Session, market: str = "A") -> dict[str, object]:
+    """刷新股票池。market=A 只动沪深；market=HK 只动港股（hk + 5 位）。
 
-    更新已有股票的名称；池内但已不在列表的股票（疑似退市）不删除，
-    仅计入 delisted 供提示（历史 bars 与回测仍依赖它们）。
+    池内但已不在列表的股票不删除，仅计入 delisted。
     """
+    if market == "HK":
+        return _refresh_hk_universe(db)
     df = _fetch_universe_df()
     if df is None or df.empty or "code" not in df.columns:
         raise RuntimeError("股票列表为空")
 
-    existing = {s.symbol: s for s in db.scalars(select(UniverseStock)).all()}
+    existing = {
+        s.symbol: s
+        for s in db.scalars(select(UniverseStock).where(UniverseStock.market == "A"))
+    }
     listed: set[str] = set()
     added = 0
     renamed = 0
@@ -52,25 +57,101 @@ def refresh_universe(db: Session) -> dict[str, object]:
         listed.add(code)
         stock = existing.get(code)
         if stock is None:
-            db.add(UniverseStock(symbol=code, name=name))
+            db.add(UniverseStock(symbol=code, name=name, market="A"))
             added += 1
         elif name and stock.name != name:
             stock.name = name
             renamed += 1
     db.commit()
     delisted = sorted(set(existing) - listed)
-    total = db.query(UniverseStock).count()
-    return {"added": added, "renamed": renamed, "delisted": delisted, "total": total}
+    total = db.scalar(
+        select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "A")
+    )
+    return {"added": added, "renamed": renamed, "delisted": delisted, "total": total, "market": "A"}
+
+
+def _hk_row_code_name(row) -> tuple[str, str] | None:
+    data = row.to_dict() if hasattr(row, "to_dict") else dict(row)
+    code = None
+    name = ""
+    for key in ("代码", "code", "symbol"):
+        if key in data and data[key] is not None:
+            code = str(data[key])
+            break
+    for key in ("名称", "name", "中文名称"):
+        if key in data and data[key] is not None:
+            name = str(data[key])
+            break
+    if not code:
+        return None
+    try:
+        return to_internal(code), name
+    except ValueError:
+        return None
+
+
+def _fetch_hk_universe_df():
+    try:
+        df = ak.stock_hk_spot_em()
+        if df is not None and not df.empty:
+            return df
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("港股东财列表失败，改用新浪: %s", exc)
+    df = ak.stock_hk_spot()
+    if df is None or df.empty:
+        raise RuntimeError("港股列表为空")
+    return df
+
+
+def _refresh_hk_universe(db: Session) -> dict[str, object]:
+    df = _fetch_hk_universe_df()
+    existing = {
+        s.symbol: s
+        for s in db.scalars(select(UniverseStock).where(UniverseStock.market == "HK"))
+    }
+    listed: set[str] = set()
+    added = 0
+    renamed = 0
+    for _, row in df.iterrows():
+        parsed = _hk_row_code_name(row)
+        if parsed is None:
+            continue
+        code, name = parsed
+        listed.add(code)
+        stock = existing.get(code)
+        if stock is None:
+            db.add(UniverseStock(symbol=code, name=name, market="HK"))
+            added += 1
+        elif name and stock.name != name:
+            stock.name = name
+            renamed += 1
+    db.commit()
+    delisted = sorted(set(existing) - listed)
+    total = db.scalar(
+        select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "HK")
+    )
+    return {"added": added, "renamed": renamed, "delisted": delisted, "total": total, "market": "HK"}
 
 
 def universe_status(db: Session) -> dict[str, object]:
     from mqt.db.models import Bar
 
-    total = db.query(UniverseStock).count()
-    with_bars = (
-        db.query(Bar.symbol).distinct().count()
-    )
-    return {"total": total, "with_bars": with_bars}
+    a_total = db.scalar(
+        select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "A")
+    ) or 0
+    hk_total = db.scalar(
+        select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "HK")
+    ) or 0
+    a_symbols = select(UniverseStock.symbol).where(UniverseStock.market == "A")
+    hk_symbols = select(UniverseStock.symbol).where(UniverseStock.market == "HK")
+    a_bars = db.scalar(select(func.count(func.distinct(Bar.symbol))).where(Bar.symbol.in_(a_symbols))) or 0
+    hk_bars = db.scalar(select(func.count(func.distinct(Bar.symbol))).where(Bar.symbol.in_(hk_symbols))) or 0
+    return {
+        "total": a_total,
+        "with_bars": a_bars,
+        "hk_total": hk_total,
+        "hk_with_bars": hk_bars,
+    }
 
 
 _DEFAULT_BARS_START = "20200101"  # 全市场默认近 5 年（长样本回测/研究用）
@@ -103,6 +184,25 @@ def _download_one(symbol: str, start: str = _DEFAULT_BARS_START) -> tuple[str, i
         session.close()
 
 
+def _pick_valuation_targets(
+    universe: list[UniverseStock],
+    val_last: dict[str, object],
+    bar_last: dict[str, object],
+) -> list[str]:
+    """估值目标：无估值，或估值末日早于该票日线末日。港股不走 A 股估值源。"""
+    targets: list[str] = []
+    for stock in universe:
+        if getattr(stock, "market", "A") == "HK":
+            continue
+        last_val = val_last.get(stock.symbol)
+        last_bar = bar_last.get(stock.symbol) or stock.last_bar_date
+        if last_val is None:
+            targets.append(stock.symbol)
+        elif last_bar is not None and last_val < last_bar:
+            targets.append(stock.symbol)
+    return targets
+
+
 def _pick_targets(
     universe: list[UniverseStock], symbols: list[str] | None, mode: str
 ) -> list[str]:
@@ -126,6 +226,7 @@ def start_market_download(
     workers: int = 8,
     mode: str = "missing",
     start: str = _DEFAULT_BARS_START,
+    market: str = "A",
 ) -> MarketTask:
     """后台线程启动全市场日线下载（进程内单任务，进度写 market_tasks）。
 
@@ -144,11 +245,17 @@ def start_market_download(
     task = db.query(MarketTask).filter(MarketTask.status == "running").first()
     if task:
         raise RuntimeError("已有下载任务进行中，请稍后再试")
-    universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
+    universe = list(
+        db.scalars(
+            select(UniverseStock)
+            .where(UniverseStock.market == market)
+            .order_by(UniverseStock.symbol)
+        )
+    )
     targets = _pick_targets(universe, symbols, mode)
     if not targets:
         raise RuntimeError("股票池为空，请先刷新股票池")
-    task = MarketTask(kind=f"bars:{mode}:{start}", total=len(targets), status="running")
+    task = MarketTask(kind=f"bars:{market}:{mode}:{start}", total=len(targets), status="running")
     db.add(task)
     db.commit()
     db.refresh(task)
@@ -314,12 +421,12 @@ def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
 def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     """后台线程批量下载全市场估值数据（进程内单任务，进度写 market_tasks）。
 
-    targets 只选无估值数据的股票（增量续传）；看门狗：10 分钟无进展
-    判定 worker 死亡（数据源限流等）→ 任务标记 failed，已下载部分保留。
+    目标：无估值，或估值末日落后于该票日线（续尾巴）。港股跳过。
+    看门狗：10 分钟无进展判定 worker 死亡 → 任务标记 failed，已下载部分保留。
     """
-    from sqlalchemy import update
+    from sqlalchemy import func, update
 
-    from mqt.db.models import ValuationBar
+    from mqt.db.models import Bar, ValuationBar
 
     db.execute(
         update(MarketTask)
@@ -331,12 +438,13 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     if task:
         raise RuntimeError("已有下载任务进行中，请稍后再试")
     universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
-    with_vals = set(
-        db.scalars(select(ValuationBar.symbol).distinct()).all()
+    val_last = dict(
+        db.execute(select(ValuationBar.symbol, func.max(ValuationBar.date)).group_by(ValuationBar.symbol)).all()
     )
-    targets = [s.symbol for s in universe if s.symbol not in with_vals]
+    bar_last = dict(db.execute(select(Bar.symbol, func.max(Bar.date)).group_by(Bar.symbol)).all())
+    targets = _pick_valuation_targets(universe, val_last, bar_last)
     if not targets:
-        raise RuntimeError("股票池为空或估值数据已全部下载")
+        raise RuntimeError("股票池为空或估值已与日线对齐")
     task = MarketTask(kind="valuation", total=len(targets), status="running")
     db.add(task)
     db.commit()

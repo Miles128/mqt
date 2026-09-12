@@ -689,6 +689,10 @@ body {
   background: var(--up-bg);
 }
 
+.row-warn {
+  background: rgba(201, 162, 39, 0.12);
+}
+
 .syntax-help {
   border: 1px dashed var(--border-bright);
   border-radius: 6px;

@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from mqt.expressions.engine import FactorDef, eval_factor
+from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,27 @@ _WORKERS = 1
 _BAR_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct",
 ]
+
+def _section_dates(index: pd.DatetimeIndex, freq: str) -> pd.DatetimeIndex:
+    """交易日索引 → 完整截面日。
+
+    freq=M：自然月末附近最后交易日（距月末 ≤5 天，与历史月末面板一致）。
+    freq=W：W-FRI 当周最后交易日；周三及更早收官视为当周未走完，丢弃。
+    """
+    if index.empty:
+        return index
+    dummy = pd.Series(True, index=index)
+    if freq == "W":
+        last = dummy.groupby(index.to_period("W-FRI")).tail(1)
+        last = last[last.index.weekday >= 3]
+        return last.index
+    if freq == "M":
+        last = dummy.groupby(index.to_period("M")).tail(1)
+        month_end = last.index.to_period("M").to_timestamp(how="end")
+        last = last[last.index >= month_end - pd.Timedelta(days=5)]
+        return last.index
+    raise ValueError(f"未知截面频率: {freq}")
+
 
 @dataclass(frozen=True)
 class PanelRow:
@@ -39,13 +61,14 @@ FACTOR_PANEL_LIST: list[FactorDef] = []
 _BARS_CACHE: dict[str, pd.DataFrame] = {}
 
 
-def _load_stock_panel(args: tuple[str, str, int]) -> PanelRow | None:
-    """worker：单只股票 → 月末截面值（所有因子一次算完）。
+def _load_stock_panel(args: tuple[str, str, int] | tuple[str, str, int, str]) -> PanelRow | None:
+    """worker：单只股票 → 月末/周末截面值（所有因子一次算完）。
 
     数据源：优先 _BARS_CACHE（worker 初始化分片预读）；
     否则各自连 DB（串行/线程回退路径）。
     """
-    symbol, start, horizon = args
+    symbol, start, horizon = args[0], args[1], args[2]
+    freq = args[3] if len(args) > 3 else "M"
     df = _BARS_CACHE.get(symbol)
     if df is None:
         from mqt.db.session import SessionLocal
@@ -63,7 +86,7 @@ def _load_stock_panel(args: tuple[str, str, int]) -> PanelRow | None:
             return None
         finally:
             session.close()
-    return _compute_panel(symbol, df, horizon, start)
+    return _compute_panel(symbol, df, horizon, start, freq=freq)
 
 
 def _bars_to_frame(bars: list[dict[str, object]]) -> pd.DataFrame:
@@ -74,41 +97,39 @@ def _bars_to_frame(bars: list[dict[str, object]]) -> pd.DataFrame:
 
 
 def _compute_panel(
-    symbol: str, df: pd.DataFrame, horizon: int, start: str | None = None
+    symbol: str,
+    df: pd.DataFrame,
+    horizon: int,
+    start: str | None = None,
+    freq: str = "M",
 ) -> PanelRow | None:
-    """纯计算（无 I/O）：月未截面 → 因子值 + 未来收益。"""
+    """纯计算（无 I/O）：月末或周末截面 → 因子值 + 未来收益。"""
     if len(df) < 120:
         return None
     close = df["close"].astype(float)
 
-    month_end = df.groupby(df.index.to_period("M")).tail(1)
-    # 只保留完整月截面：该月最后交易日须在自然月末 5 天内
-    # （数据残缺股票的"月末"= 月中最后交易日，会制造稀疏截面期）
-    month_end = month_end[
-        month_end.index
-        >= month_end.index.to_period("M").to_timestamp(how="end") - pd.Timedelta(days=5)
-    ]
-    if len(month_end) < 6:
+    section = df.loc[_section_dates(df.index, freq)]
+    if len(section) < 6:
         return None
     if start is not None:
-        month_end = month_end[month_end.index >= pd.Timestamp(start)]
-        if len(month_end) < 6:
+        section = section[section.index >= pd.Timestamp(start)]
+        if len(section) < 6:
             return None
-    month_dates = list(month_end.index)
+    section_ts = [
+        ts
+        for ts in section.index
+        if is_tradable_bar(
+            symbol,
+            volume=section.loc[ts, "volume"] if "volume" in section.columns else None,
+            change_pct=section.loc[ts, "change_pct"] if "change_pct" in section.columns else None,
+        )
+    ]
+    if len(section_ts) < 6:
+        return None
 
     forward: list[float | None] = []
-    for ts in month_dates:
-        idx = df.index.searchsorted(ts)
-        future_idx = df.index.searchsorted(ts + pd.Timedelta(days=horizon * 2))
-        if future_idx >= len(close):
-            forward.append(None)
-            continue
-        cur = float(close.iloc[idx])
-        fut = float(close.iloc[future_idx])
-        if cur > 0:
-            forward.append(fut / cur - 1)
-        else:
-            forward.append(None)
+    for ts in section_ts:
+        forward.append(trading_day_forward(close, ts, horizon))
 
     factor_values: dict[str, list[float | None]] = {}
     from mqt.expressions.evaluator import _base_namespace
@@ -117,15 +138,15 @@ def _compute_panel(
     for factor in FACTOR_PANEL_LIST:
         try:
             series = eval_factor(df, factor, FACTOR_PANEL_LIST, ns=ns)
-            month_values = series.loc[month_dates]
+            values = series.loc[section_ts]
             factor_values[factor.key] = [
-                float(v) if v == v else None for v in month_values.tolist()
+                float(v) if v == v else None for v in values.tolist()
             ]
         except ValueError:
-            factor_values[factor.key] = [None] * len(month_dates)
+            factor_values[factor.key] = [None] * len(section_ts)
     return PanelRow(
         symbol=symbol,
-        dates=[ts.strftime("%Y-%m-%d") for ts in month_dates],
+        dates=[ts.strftime("%Y-%m-%d") for ts in section_ts],
         factor_values=factor_values,
         forward_returns=forward,
     )
@@ -344,14 +365,14 @@ def _group_financial_rows(
 
 
 def _compute_slice(
-    args: tuple[list[str], list[FactorDef], str, int, tuple[str, ...]]
+    args: tuple[list[str], list[FactorDef], str, int, tuple[str, ...], str]
 ) -> list[PanelRow]:
     """worker 任务 = 一个分片：预读该分片 + 全部因子计算。
 
     forkserver worker 是干净进程：FACTOR_PANEL_LIST 须随任务传入；
     _BARS_CACHE 仅本 worker 使用（任务数 == worker 数）。
     """
-    slice_symbols, factors, start, horizon, fundamental_cols = args
+    slice_symbols, factors, start, horizon, fundamental_cols, freq = args
     global _BARS_CACHE, FACTOR_PANEL_LIST
     FACTOR_PANEL_LIST = factors
     if not _BARS_CACHE:
@@ -364,7 +385,7 @@ def _compute_slice(
         df = _BARS_CACHE.get(symbol)
         if df is None:
             continue
-        result = _compute_panel(symbol, df, horizon, start)
+        result = _compute_panel(symbol, df, horizon, start, freq=freq)
         if result is not None:
             out.append(result)
     return out
@@ -378,6 +399,7 @@ def _compute_rows(
     horizon: int,
     workers: int,
     fundamental_cols: tuple[str, ...] = (),
+    freq: str = "M",
 ) -> list[PanelRow]:
     """核心计算：全因子逐只评估 → PanelRow 列表（无缓存，无组装）。"""
     global FACTOR_PANEL_LIST, _BARS_CACHE
@@ -388,7 +410,7 @@ def _compute_rows(
             _preload_bars(symbols, start=start, fundamental_cols=fundamental_cols)
         )
         for symbol in symbols:
-            result = _load_stock_panel((symbol, start, horizon))
+            result = _load_stock_panel((symbol, start, horizon, freq))
             if result is not None:
                 rows.append(result)
         _BARS_CACHE = {}
@@ -396,7 +418,10 @@ def _compute_rows(
         n_workers = min(workers, len(symbols))
         slices = [symbols[i::n_workers] for i in range(n_workers)]
         ctx = mp.get_context("forkserver")
-        tasks = [(slice, list(factors), start, horizon, fundamental_cols) for slice in slices]
+        tasks = [
+            (slice, list(factors), start, horizon, fundamental_cols, freq)
+            for slice in slices
+        ]
         with ctx.Pool(n_workers) as pool:
             for result in pool.map(_compute_slice, tasks):
                 rows.extend(result)
@@ -430,6 +455,7 @@ def build_panel(
     max_stocks: int = 3000,
     workers: int = _WORKERS,
     fundamental_cols: tuple[str, ...] = (),
+    freq: str = "M",
 ) -> pd.DataFrame | None:
     """并行构建截面面板：宽表 (date, symbol, fwd_ret, <每因子一列>)。
 
@@ -441,10 +467,12 @@ def build_panel(
     宽表行数 = Σ 各股票月末 ≈ 5539×30，远小于长表（×因子数）。
     """
     if len(symbols) > max_stocks:
-        symbols = symbols[:max_stocks]
+        from mqt.research.tradable import stride_sample
+
+        symbols = stride_sample(symbols, max_stocks)
     rows = _compute_rows(
         symbols, factors, start=start, horizon=horizon, workers=workers,
-        fundamental_cols=fundamental_cols,
+        fundamental_cols=fundamental_cols, freq=freq,
     )
     return _rows_to_frame(rows)
 

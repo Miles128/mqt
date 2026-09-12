@@ -36,12 +36,14 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
   const [fundamentalCols, setFundamentalCols] = useState("");
   const [ranking, setRanking] = useState<CrossIcRow[]>([]);
   const [screened, setScreened] = useState(0);
+  const [staleCount, setStaleCount] = useState(0);
   const [cacheInfo, setCacheInfo] = useState<string | null>(null);
   const [mlResult, setMlResult] = useState<CrossMlResult | null>(null);
   const [comboResult, setComboResult] = useState<ComboResult | null>(null);
   const [topNFactors, setTopNFactors] = useState("10");
   const [topK, setTopK] = useState("20");
   const [fee, setFee] = useState("0.0003");
+  const [market, setMarket] = useState<"A" | "HK">("A");
   const [busy, setBusy] = useState<"universe" | "download" | "ic" | "ml" | "combo" | null>(null);
 
   const loadStatus = async () => {
@@ -52,12 +54,13 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
     }
   };
 
-  const doRefreshUniverse = async () => {
+  const doRefreshUniverse = async (target: "A" | "HK" = market) => {
     setBusy("universe");
     try {
-      const r = await refreshUniverse();
+      const r = await refreshUniverse(target);
       const extra = r.delisted.length > 0 ? `，疑似退市 ${r.delisted.length} 只` : "";
-      onError(`股票池刷新完成：共 ${r.total} 只（新增 ${r.added}，改名 ${r.renamed}${extra}）`);
+      const label = target === "HK" ? "港股" : "A 股";
+      onError(`${label}股票池刷新完成：共 ${r.total} 只（新增 ${r.added}，改名 ${r.renamed}${extra}）`);
       await loadStatus();
     } catch (e) {
       onError((e as Error).message);
@@ -66,14 +69,15 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
     }
   };
 
-  const doDownload = async (mode: "missing" | "update" = "missing") => {
+  const doDownload = async (mode: "missing" | "update" = "missing", target: "A" | "HK" = market) => {
     setBusy("download");
     try {
-      const r = await startMarketDownload(6, mode);
+      const r = await startMarketDownload(6, mode, target);
+      const label = target === "HK" ? "港股" : "A 股";
       onError(
         mode === "update"
-          ? `增量更新已启动（${r.task?.total ?? "?"} 只，补最新行情）`
-          : `全市场下载已启动（${r.task?.total ?? "?"} 只，约 7-10 分钟，可在本页查看进度）`,
+          ? `${label}增量更新已启动（${r.task?.total ?? "?"} 只，补最新行情）`
+          : `${label}日线下载已启动（${r.task?.total ?? "?"} 只）`,
       );
       await loadStatus();
       window.setTimeout(() => void loadStatus(), 3000);
@@ -93,6 +97,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         start: start.trim() || undefined,
         refresh,
         fundamental_cols: parseCols(fundamentalCols),
+        market,
       });
       const task = await pollMiningTask(task_id, onError);
       if (task.status === "failed") {
@@ -106,11 +111,13 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       }
       setRanking(r.ranking);
       setScreened(r.screened);
+      setStaleCount(r.stale_count ?? 0);
       setCacheInfo(formatCache(r.cache, r.symbols));
       const excluded = r.excluded_factors ?? [];
       const cal = r.calibrated_threshold != null ? `，校准阈值 ${r.calibrated_threshold}` : "";
+      const staleNote = (r.stale_count ?? 0) > 0 ? `，其中 ${r.stale_count} 个近 12 期已失效` : "";
       onError(
-        `挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子${cal}` +
+        `挖掘完成：${r.symbols} 只股票 × ${r.horizon} 日预测，筛出 ${r.screened} 个有效因子${cal}${staleNote}` +
           (excluded.length > 0
             ? `；已排除 ${excluded.length} 个需基本面列的因子（勾选基本面列后启用）`
             : ""),
@@ -137,6 +144,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         start: start.trim() || undefined,
         top_k: 20,
         fundamental_cols: parseCols(fundamentalCols),
+        market,
       });
       const task = await pollMiningTask(task_id, onError);
       if (task.status === "failed") {
@@ -215,18 +223,26 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       <div className="card-form form">
         <div className="list-head">
           <span className="muted">
-            全市场：{status?.with_bars ?? 0}/{status?.total ?? 0} 只有数据
+            A 股：{status?.with_bars ?? 0}/{status?.total ?? 0}
+            {` · 港股：${status?.hk_with_bars ?? 0}/${status?.hk_total ?? 0}`}
             {taskRunning && ` · 下载中 ${taskPct}%（${task.done}/${task.total}）`}
           </span>
           <div className="form-row">
+            <label className="field">
+              <span className="field-label">市场</span>
+              <select value={market} onChange={(e) => setMarket(e.target.value as "A" | "HK")}>
+                <option value="A">A 股</option>
+                <option value="HK">港股</option>
+              </select>
+            </label>
             <button className="btn btn-ghost" disabled={busy !== null} onClick={() => void doRefreshUniverse()}>
-              {busy === "universe" ? "刷新中…" : "刷新股票池"}
+              {busy === "universe" ? "刷新中…" : market === "HK" ? "刷新港股池" : "刷新股票池"}
             </button>
             <button className="btn btn-ghost" disabled={busy !== null || taskRunning} onClick={() => void doDownload("update")}>
               增量更新行情
             </button>
             <button className="btn" disabled={busy !== null || taskRunning} onClick={() => void doDownload("missing")}>
-              {taskRunning ? "下载中…" : "下载全市场日线"}
+              {taskRunning ? "下载中…" : market === "HK" ? "下载港股日线" : "下载全市场日线"}
             </button>
           </div>
         </div>
@@ -279,7 +295,10 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
 
       {ranking.length > 0 && (
         <div className="chart-card">
-          <div className="chart-card-title">有效因子排名（{screened} 个 · 按 |IC|）</div>
+          <div className="chart-card-title">
+            有效因子排名（{screened} 个 · 按 |IC|
+            {staleCount > 0 ? ` · ${staleCount} 个近 12 期失效` : ""}）
+          </div>
           <div className="table-scroll">
             <table className="data-table">
               <thead>
@@ -288,23 +307,29 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
                   <th>因子</th>
                   <th>名称</th>
                   <th>类别</th>
-                  <th className="num">IC 均值</th>
+                  <th className="num">全样本 IC</th>
+                  <th className="num">近 12 期 IC</th>
                   <th className="num">ICIR</th>
                   <th className="num">正占比</th>
-                  <th className="num">期数</th>
+                  <th>近期</th>
                 </tr>
               </thead>
               <tbody>
                 {ranking.map((r, i) => (
-                  <tr key={r.factor} className={i < 5 ? "row-highlight" : undefined}>
+                  <tr key={r.factor} className={r.stale ? "row-warn" : i < 5 ? "row-highlight" : undefined}>
                     <td>{i + 1}</td>
                     <td>{r.factor}</td>
                     <td>{r.name}</td>
                     <td>{r.category}/{r.group}</td>
                     <td className={`num ${r.ic_mean >= 0 ? "up" : "down"}`}>{r.ic_mean.toFixed(4)}</td>
+                    <td className={`num ${(r.recent_ic ?? 0) >= 0 ? "up" : "down"}`}>
+                      {r.recent_ic != null ? r.recent_ic.toFixed(4) : "—"}
+                    </td>
                     <td className="num">{r.ic_ir.toFixed(2)}</td>
                     <td className="num">{(r.ic_positive_ratio * 100).toFixed(0)}%</td>
-                    <td className="num">{r.samples}</td>
+                    <td className={r.stale || r.sign_flip ? "down" : ""}>
+                      {r.stale ? "失效" : r.sign_flip ? "翻转" : r.recent_pass === false ? "未过线" : "有效"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -317,6 +342,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         <div className="card-form form">
           <div className="muted small">
             组合回测：ICIR 加权打分（负 ICIR 自动反向）→ 每月末选 Top{topK} 等权持有 → 含换手双边成本。
+            默认丢掉近 12 期 |IC| 已回到噪声阈值以下的因子，避免全样本均值掩盖风格切换。
             已保存的 ml_gbm / deep_lstm 会自动并入因子列。高换手 Top-K 不是默认推荐产品。
           </div>
           <div className="form-row">

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -27,12 +28,20 @@ class DownloadRequest(BaseModel):
     workers: int = Field(default=6, ge=1, le=12)
     mode: str = Field(default="missing", pattern=r"^(missing|update)$")
     start: str = Field(default="20200101", pattern=r"^\d{8}$")
+    market: Literal["A", "HK"] = Field(default="A")
+
+
+class UniverseRefreshRequest(BaseModel):
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 @router.post("/market/universe/refresh")
-def refresh(db: Session = Depends(get_session)) -> dict[str, object]:
+def refresh(
+    req: UniverseRefreshRequest | None = None,
+    db: Session = Depends(get_session),
+) -> dict[str, object]:
     try:
-        return refresh_universe(db)
+        return refresh_universe(db, market=(req.market if req is not None else "A"))
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -48,7 +57,12 @@ def status(db: Session = Depends(get_session)) -> dict[str, object]:
 def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     try:
         task = start_market_download(
-            db, symbols=req.symbols, workers=req.workers, mode=req.mode, start=req.start
+            db,
+            symbols=req.symbols,
+            workers=req.workers,
+            mode=req.mode,
+            start=req.start,
+            market=req.market,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

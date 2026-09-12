@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from mqt.db.models import Bar, MiningTask
+from mqt.db.models import Bar, MiningTask, ValuationBar
 from mqt.db.session import get_session
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
@@ -26,6 +26,7 @@ from mqt.research.factor_service import (
     resolve_factors,
     universe_symbols,
 )
+from mqt.research.factor_timing import LIVE_HOLD_MONTHS, LIVE_HORIZON, LIVE_TOP_K
 from mqt.research.learned_factors import upsert_learned_factor
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ class CrossIcRequest(BaseModel):
     refresh: bool = Field(default=False, description="强制全量重算并更新缓存")
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
+    recent_periods: int = Field(default=12, ge=6, le=36)
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 class CrossMlRequest(BaseModel):
@@ -56,6 +59,7 @@ class CrossMlRequest(BaseModel):
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
     save: bool = Field(default=True, description="保存测试段得分与模型权重")
     key: str = Field(default="ml_gbm", min_length=1, max_length=64)
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 def _validate_fundamental_cols(cols: list[str]) -> tuple[str, ...]:
@@ -152,7 +156,7 @@ def _split_fundamental_factors(
 
 
 def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
-    symbols = universe_symbols(db, req.max_stocks, req.symbols)
+    symbols = universe_symbols(db, req.max_stocks, req.symbols, market=req.market)
     all_factors, _ = resolve_factors(db)
     fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
     factors, excluded = _split_fundamental_factors(all_factors, fundamental_cols)
@@ -170,12 +174,24 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    from mqt.research.factor_refine import calibrated_threshold, noise_ic_distribution
+    from mqt.research.factor_refine import (
+        annotate_recency,
+        calibrated_threshold,
+        noise_ic_distribution,
+        recency_gate,
+    )
 
     noise = noise_ic_distribution(panel)
     cal = calibrated_threshold(noise)
     effective = max(cal, req.min_abs_ic)
     report = cross_sectional_ic_report(panel, factors, min_abs_ic=effective)
+    gate = recency_gate(
+        panel,
+        [str(r["factor"]) for r in report],
+        threshold=effective,
+        recent_periods=req.recent_periods,
+    )
+    annotate_recency(report, gate)
     return {
         "symbols": len(symbols),
         "horizon": req.horizon,
@@ -187,11 +203,13 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
         "excluded_factors": excluded,
         "calibrated_threshold": round(cal, 4),
         "min_abs_ic": round(effective, 4),
+        "recent_periods": req.recent_periods,
+        "stale_count": sum(1 for r in report if r.get("stale")),
     }
 
 
 def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
-    symbols = universe_symbols(db, req.max_stocks, req.symbols)
+    symbols = universe_symbols(db, req.max_stocks, req.symbols, market=req.market)
     features, missing = resolve_factors(db, req.features)
     if missing:
         raise ValueError(f"未知因子: {missing}")
@@ -338,6 +356,8 @@ class ComboRequest(BaseModel):
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
+    recent_periods: int = Field(default=12, ge=6, le=36)
+    require_recent: bool = Field(default=True)
 
 
 def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
@@ -361,14 +381,14 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
     from mqt.research.factor_combo import _ic_report_on
+    from mqt.research.factor_refine import annotate_recency, recency_gate, split_panel
     from mqt.research.learned_factors import attach_learned, list_learned
 
     learned = {r.key for r in list_learned(db)}
+    recency_src = panel
     if req.train_frac is not None:
-        from mqt.research.factor_refine import split_panel
-
-        train, _test = split_panel(panel, req.train_frac)
-        report = cross_sectional_ic_report(train, factors, min_abs_ic=req.min_abs_ic)
+        recency_src, _test = split_panel(panel, req.train_frac)
+        report = cross_sectional_ic_report(recency_src, factors, min_abs_ic=req.min_abs_ic)
     else:
         report = cross_sectional_ic_report(panel, factors, min_abs_ic=req.min_abs_ic)
     learned_keys: list[str] = []
@@ -379,17 +399,37 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         missing = [k for k in formula_part if k not in available]
         if missing:
             raise ValueError(f"未知因子: {missing}")
-        factor_keys = req.factor_keys
+        factor_keys = list(req.factor_keys)
     else:
         factor_keys = [r["factor"] for r in report[: req.top_n_factors]]
         learned_keys = [k for k in ("ml_gbm", "deep_lstm") if k in learned]
         factor_keys = factor_keys + [k for k in learned_keys if k not in factor_keys]
     if learned_keys:
         panel = attach_learned(db, panel, learned_keys)
-        extra = _ic_report_on(panel, learned_keys)
+        recency_src = attach_learned(db, recency_src, learned_keys)
+        extra = _ic_report_on(recency_src, learned_keys)
         report = report + extra
+    gate = recency_gate(
+        recency_src,
+        [str(r["factor"]) for r in report],
+        threshold=req.min_abs_ic,
+        recent_periods=req.recent_periods,
+    )
+    annotate_recency(report, gate)
+    stale_dropped = [str(r["factor"]) for r in report if r.get("stale")]
+    if req.require_recent:
+        live = [r for r in report if not r.get("stale")]
+        stale_set = set(stale_dropped)
+        if req.factor_keys is None:
+            learned_set = set(learned_keys)
+            formula_live = [str(r["factor"]) for r in live if r["factor"] not in learned_set]
+            factor_keys = formula_live[: req.top_n_factors]
+            factor_keys.extend(k for k in learned_keys if k not in stale_set and k not in factor_keys)
+        else:
+            factor_keys = [k for k in factor_keys if k not in stale_set]
+        report = live
     if len(factor_keys) < 3:
-        raise ValueError("有效因子不足 3 个，先运行全量挖掘或降低 min_abs_ic")
+        raise ValueError("有效因子不足 3 个，先运行全量挖掘或降低 min_abs_ic / 放宽近期门禁")
     result = run_combo(
         panel,
         factor_keys,
@@ -404,6 +444,9 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     result["start"] = req.start
     result["horizon"] = req.horizon
     result["top_k"] = req.top_k
+    result["stale_dropped"] = stale_dropped
+    result["require_recent"] = req.require_recent
+    result["recent_periods"] = req.recent_periods
     return result
 
 
@@ -425,6 +468,8 @@ class RefineRequest(BaseModel):
     corr_threshold: float = Field(default=0.7, ge=0.3, le=0.95)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
+    recent_periods: int = Field(default=12, ge=6, le=36)
+    require_recent: bool = Field(default=True)
 
 def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
     from mqt.research.factor_refine import refine_factors
@@ -449,6 +494,8 @@ def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
         factors,
         min_abs_ic=req.min_abs_ic,
         corr_threshold=req.corr_threshold,
+        recent_periods=req.recent_periods,
+        require_recent=req.require_recent,
     )
     result["cache"] = cache
     result["start"] = req.start
@@ -525,13 +572,13 @@ _DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "
 _DEFAULT_CHOP_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "pb", "reversal20"]
 
 
-def _merge_lhb_to_panel(db: Session, panel, start: str):
-    """面板 merge 龙虎榜月度因子列（lhb_count/lhb_net_log），月末对齐。"""
+def _merge_lhb_to_panel(db: Session, panel, start: str, freq: str = "M"):
+    """面板 merge 龙虎榜周期因子列（lhb_count/lhb_net_log），对齐到面板截面日。"""
     import pandas as pd
 
     from mqt.data.lhb import lhb_monthly_factors
 
-    lhb = lhb_monthly_factors(db, start)
+    lhb = lhb_monthly_factors(db, start, freq=freq)
     if lhb.empty:
         return panel
     panel_ts = pd.to_datetime(sorted(panel["date"].unique()))
@@ -688,42 +735,88 @@ _DEFAULT_TIMING_KEYS = [
 class TimingComboRequest(BaseModel):
     factor_keys: list[str] | None = Field(default=None, max_length=20)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(default=LIVE_HORIZON, ge=5, le=120)
     start: str = Field(default="20210701", pattern=r"^\d{8}$")
-    top_k: int = Field(default=30, ge=5, le=100)
+    top_k: int = Field(default=LIVE_TOP_K, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
     window: int = Field(default=12, ge=6, le=24)
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
     mode: Literal["ic", "icir"] = Field(default="ic")
     vote: bool = Field(default=False)
-    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
+    train_frac: float | None = Field(default=0.6, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
+    hold_months: int = Field(default=LIVE_HOLD_MONTHS, ge=1, le=6)
+    market: Literal["A", "HK"] = Field(default="A")
+
+
+def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
+    """沪深300 在面板截面日的交易日前瞻收益，供超额对照。"""
+    import pandas as pd
+
+    from mqt.data.warehouse import get_bars
+    from mqt.research.tradable import trading_day_forward
+
+    bars = get_bars(db, "000300", limit=8000)
+    if not bars:
+        return None
+    frame = pd.DataFrame(bars)
+    frame["date"] = pd.to_datetime(frame["date"])
+    close = frame.set_index("date")["close"].astype(float)
+    out: dict = {}
+    for day in panel["date"].unique():
+        ts = pd.Timestamp(str(day)[:10])
+        ret = trading_day_forward(close, ts, horizon)
+        if ret is None:
+            continue
+        out[ts] = ret
+        out[day] = ret
+    return out or None
 
 
 def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
     from mqt.research.factor_timing import factor_timing
+    from mqt.research.learned_factors import attach_learned, list_learned
 
-    symbols = universe_symbols(db, req.max_stocks, None)
+    symbols = universe_symbols(db, req.max_stocks, None, market=req.market)
     all_factors, _ = resolve_factors(db)
+    hk = req.market == "HK"
+    fund = () if hk else ("pb", "total_mv")
     # 价值 pb 为基本面列：启用 pb 需把面板带 fundamental 列构建
-    factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
+    factors, _excluded = _split_fundamental_factors(all_factors, fund)
+    risk_needed = {f.key for f in all_factors if f.key in ("market_cap", "vol20")}
+    have = {f.key for f in factors}
+    factors = list(factors) + [f for f in all_factors if f.key in risk_needed and f.key not in have]
     panel = get_cross_panel(
         db, symbols, factors, start=req.start, horizon=req.horizon,
-        refresh=req.refresh, fundamental_cols=("pb",),
+        refresh=req.refresh, fundamental_cols=fund,
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    panel = _merge_lhb_to_panel(db, panel, req.start)
-    if "lhb_net_log" not in panel.columns:
-        raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
+    if not hk:
+        panel = _merge_lhb_to_panel(db, panel, req.start)
+        if "lhb_net_log" not in panel.columns:
+            raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
 
-    factor_keys = req.factor_keys or _DEFAULT_TIMING_KEYS
+    learned = {r.key for r in list_learned(db)}
+    factor_keys = list(req.factor_keys or _DEFAULT_TIMING_KEYS)
+    if hk:
+        factor_keys = [k for k in factor_keys if k not in ("lhb_net_log", "pb")]
+    learned_keys = [k for k in factor_keys if k in learned]
+    if req.factor_keys is None:
+        extra = [k for k in ("ml_gbm", "deep_lstm") if k in learned and k not in factor_keys]
+        factor_keys.extend(extra)
+        learned_keys = extra + learned_keys
+    if learned_keys:
+        panel = attach_learned(db, panel, learned_keys)
     if "lhb_net_log" not in panel.columns and "lhb_net_log" in factor_keys:
         raise ValueError("面板缺 lhb_net_log 列")
     if "pb" not in panel.columns and "pb" in factor_keys:
         raise ValueError("面板缺 pb 列：请先下载估值数据")
+    missing_formula = [k for k in factor_keys if k not in panel.columns]
+    if missing_formula:
+        raise ValueError(f"面板缺少因子列: {missing_formula}")
 
     result = factor_timing(
         panel,
@@ -736,14 +829,22 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         fee=req.fee,
         slippage=req.slippage,
         train_frac=req.train_frac,
+        hold_months=req.hold_months,
+        stamp=0.0 if hk else 0.0005,
+        neutralize=True,
+        liquidity_col="liquidity" if "liquidity" in panel.columns else None,
+        liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,
+        index_fwd=_index_section_returns(db, panel, req.horizon),
     )
     result["factor_keys"] = factor_keys
+    result["learned_keys"] = learned_keys
     result["start"] = req.start
     result["horizon"] = req.horizon
     result["window"] = req.window
     result["min_abs_ic"] = req.min_abs_ic
     result["mode"] = req.mode
     result["vote"] = req.vote
+    result["hold_months"] = req.hold_months
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -762,7 +863,7 @@ def timing_combo_endpoint(
 
 
 class DeepFactorRequest(BaseModel):
-    max_stocks: int = Field(default=800, ge=100, le=3000)
+    max_stocks: int = Field(default=800, ge=100, le=5000)
     horizon: int = Field(default=20, ge=5, le=60)
     seq_len: int = Field(default=60, ge=20, le=120)
     train_frac: float = Field(default=0.6, ge=0.4, le=0.8)
@@ -771,6 +872,53 @@ class DeepFactorRequest(BaseModel):
     async_run: bool = Field(default=True)
     save: bool = Field(default=True)
     key: str = Field(default="deep_lstm", min_length=1, max_length=64)
+    month_end: bool | None = Field(
+        default=None,
+        description="月末窗口。None 时 max_stocks≥1500 自动开启，避免全市场日频张量爆内存",
+    )
+    cap_weight: bool | None = Field(
+        default=None,
+        description="sqrt(总市值) 加权训练。None 时 max_stocks≥1500 自动开启",
+    )
+
+
+def _attach_total_mv(db: Session, dfs: dict, *, start: str) -> None:
+    """把估值表总市值 asof 对齐到日线（向后生效，无前视）。"""
+    import numpy as np
+    import pandas as pd
+    from sqlalchemy import select
+
+    symbols = list(dfs)
+    chunk = 200
+    for i in range(0, len(symbols), chunk):
+        part = symbols[i : i + chunk]
+        rows = db.execute(
+            select(ValuationBar.symbol, ValuationBar.date, ValuationBar.total_mv)
+            .where(
+                ValuationBar.symbol.in_(part),
+                ValuationBar.date >= start,
+                ValuationBar.total_mv.is_not(None),
+            )
+            .order_by(ValuationBar.symbol, ValuationBar.date)
+        ).all()
+        by: dict[str, list[tuple[object, float]]] = {}
+        for r in rows:
+            by.setdefault(r.symbol, []).append((r.date, float(r.total_mv)))
+        for sym, recs in by.items():
+            frame = dfs.get(sym)
+            if frame is None or frame.empty:
+                continue
+            val = pd.DataFrame(recs, columns=["date", "total_mv"])
+            val["date"] = pd.to_datetime(val["date"]).astype("datetime64[ns]")
+            val = val.sort_values("date")
+            left = pd.DataFrame({"date": pd.to_datetime(frame["date"]).astype("datetime64[ns]")})
+            left["_i"] = np.arange(len(left))
+            merged = pd.merge_asof(
+                left.sort_values("date"), val, on="date", direction="backward"
+            ).sort_values("_i")
+            out = frame.copy()
+            out["total_mv"] = merged["total_mv"].to_numpy()
+            dfs[sym] = out
 
 
 def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, object]:
@@ -798,13 +946,37 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
         idx = np.linspace(0, len(symbols) - 1, req.max_stocks).astype(int)
         symbols = [symbols[i] for i in idx]
 
-    bars = db.scalars(
-        select(Bar).where(Bar.symbol.in_(symbols), Bar.date >= req.start).order_by(Bar.date)
-    ).all()
+    month_end = req.max_stocks >= 1500 if req.month_end is None else req.month_end
+    cols = (
+        Bar.symbol, Bar.date, Bar.open, Bar.high, Bar.low,
+        Bar.close, Bar.volume, Bar.amount,
+    )
     dfs: dict[str, pd.DataFrame] = {}
-    for b in bars:
-        dfs.setdefault(b.symbol, []).append(b.to_dict())
-    dfs = {k: pd.DataFrame(v) for k, v in dfs.items()}
+    chunk = 200
+    for i in range(0, len(symbols), chunk):
+        part = symbols[i : i + chunk]
+        fetched = db.execute(
+            select(*cols).where(Bar.symbol.in_(part), Bar.date >= req.start).order_by(Bar.symbol, Bar.date)
+        ).all()
+        by: dict[str, list[dict[str, object]]] = {}
+        for r in fetched:
+            by.setdefault(r.symbol, []).append(
+                {
+                    "date": r.date.isoformat() if hasattr(r.date, "isoformat") else r.date,
+                    "open": r.open,
+                    "high": r.high,
+                    "low": r.low,
+                    "close": r.close,
+                    "volume": r.volume,
+                    "amount": r.amount,
+                }
+            )
+        for key, recs in by.items():
+            dfs[key] = pd.DataFrame(recs)
+
+    cap_weight = req.max_stocks >= 1500 if req.cap_weight is None else req.cap_weight
+    if cap_weight:
+        _attach_total_mv(db, dfs, start=req.start)
 
     rep = train_deep_factor(
         dfs,
@@ -812,7 +984,9 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
         horizon=req.horizon,
         train_frac=req.train_frac,
         epochs=req.epochs,
-        sample_stocks=req.max_stocks,
+        sample_stocks=None,
+        month_end=month_end,
+        cap_weight=cap_weight,
     )
     payload = {
         "seq_len": rep.seq_len,
@@ -827,6 +1001,9 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
         "test_months": rep.test_months,
         "device": rep.device,
         "start": req.start,
+        "month_end": month_end,
+        "cap_weight": cap_weight,
+        "test_ic_vw": rep.test_ic_vw,
     }
     if req.save and rep.model is not None and rep.scores:
         saved = _save_learned(
@@ -841,8 +1018,15 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
                 "train_frac": req.train_frac,
                 "hidden": 64,
                 "start": req.start,
+                "month_end": month_end,
+                "max_stocks": req.max_stocks,
+                "cap_weight": cap_weight,
             },
-            metrics={"test_ic": payload["test_ic"], "test_icir": payload["test_icir"]},
+            metrics={
+                "test_ic": payload["test_ic"],
+                "test_icir": payload["test_icir"],
+                "test_ic_vw": payload["test_ic_vw"],
+            },
             model=rep.model,
             scores=rep.scores,
             weights_format="torch",

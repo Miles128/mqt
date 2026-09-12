@@ -14,6 +14,7 @@ import akshare as ak
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from mqt.data.markets import is_hk, to_vendor
 from mqt.db.models import Bar
 
 logger = logging.getLogger(__name__)
@@ -117,6 +118,8 @@ def download_full_history(
       多线程并发调用会崩溃，并发场景（全市场下载）请置 fallback=False）。
     """
     end_date = end or datetime.now(UTC).strftime("%Y%m%d")
+    if is_hk(symbol):
+        return _download_hk_history(symbol, start=start, end=end_date, adjust=adjust, fallback=fallback)
     errors: list[str] = []
     try:
         if symbol in _SH_INDEX_SYMBOLS:
@@ -148,6 +151,44 @@ def download_full_history(
     except Exception as exc:  # noqa: BLE001
         errors.append(f"eastmoney 失败: {exc}")
     raise RuntimeError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}")
+
+
+def _download_hk_history(
+    symbol: str,
+    *,
+    start: str,
+    end: str,
+    adjust: str,
+    fallback: bool,
+) -> list[dict[str, object]]:
+    """港股日线：新浪 stock_hk_daily 主，东财 stock_hk_hist 备。"""
+    vendor = to_vendor(symbol)
+    errors: list[str] = []
+    try:
+        df = ak.stock_hk_daily(symbol=vendor, adjust=adjust)
+        bars = _normalize_rows(df)
+        if bars:
+            lo, hi = _ymd_range(start, end)
+            bars = [b for b in bars if lo <= b["date"] <= hi]
+            logger.info("Sina 港股历史 %s: %d 根", symbol, len(bars))
+            return bars
+        errors.append("sina 港股返回空")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"sina 港股失败: {exc}")
+    if not fallback:
+        raise RuntimeError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
+    try:
+        df = ak.stock_hk_hist(
+            symbol=vendor, period="daily", start_date=start, end_date=end, adjust=adjust
+        )
+        bars = _normalize_rows(df, fallback_rename=True)
+        if bars:
+            logger.info("Eastmoney 港股历史 %s: %d 根（降级）", symbol, len(bars))
+            return bars
+        errors.append("eastmoney 港股返回空")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"eastmoney 港股失败: {exc}")
+    raise RuntimeError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}")
 
 
 def upsert_bars(

@@ -102,3 +102,67 @@ def test_orthogonalize_reduces_explained_ic() -> None:
     assert row["factor"] == "A"
     assert abs(row["ic_mean"]) > 0.5  # 正交前强相关
     assert abs(row["ortho_ic_mean"]) < 0.3  # 正交后残差与收益关系大幅减弱
+
+
+def _style_break_panel() -> pd.DataFrame:
+    """24 期 × 120 只：alive 全程有效；stale 仅前 12 期有效、后 12 期噪声。"""
+    rng = np.random.default_rng(11)
+    rows: list[dict[str, object]] = []
+    for m in range(24):
+        day = pd.Timestamp("2023-01-31") + pd.DateOffset(months=m)
+        alive = rng.normal(size=120)
+        stale = rng.normal(size=120)
+        signal = alive * 0.8 + (stale * 0.8 if m < 12 else 0.0)
+        for i in range(120):
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": f"S{i}",
+                    "fwd_ret": signal[i] * 0.03 + rng.normal(scale=0.005),
+                    "alive": alive[i],
+                    "stale": stale[i],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_recency_gate_marks_style_break() -> None:
+    from mqt.research.factor_refine import recency_gate
+
+    gate = recency_gate(_style_break_panel(), ["alive", "stale"], threshold=0.04, recent_periods=12)
+    assert gate["alive"]["full_pass"] is True
+    assert gate["alive"]["recent_pass"] is True
+    assert gate["alive"]["stale"] is False
+    assert gate["stale"]["full_pass"] is True
+    assert gate["stale"]["recent_pass"] is False
+    assert gate["stale"]["stale"] is True
+
+
+def test_recency_gate_insufficient_history_does_not_kill() -> None:
+    from mqt.research.factor_refine import recency_gate
+
+    gate = recency_gate(_panel(), ["A"], threshold=0.02, recent_periods=12)
+    assert gate["A"]["insufficient"] is True
+    assert gate["A"]["recent_pass"] is True
+    assert gate["A"]["stale"] is False
+
+
+def test_refine_factors_drops_stale_when_required() -> None:
+    from mqt.expressions.engine import FactorDef
+
+    panel = _style_break_panel()
+    factors = [
+        FactorDef(key="alive", name="alive", expression="x"),
+        FactorDef(key="stale", name="stale", expression="x"),
+    ]
+    dropped = refine_factors(panel, factors, min_abs_ic=0.0, require_recent=True, recent_periods=12)
+    dropped_keys = {c["factor"] for c in dropped["clusters"]}
+    dropped_members = dropped_keys | {m for c in dropped["clusters"] for m in c["members"]}
+    assert "alive" in dropped_keys
+    assert "stale" not in dropped_members
+    assert dropped["stale_count"] >= 1
+    kept = refine_factors(panel, factors, min_abs_ic=0.0, require_recent=False, recent_periods=12)
+    kept_members = {c["factor"] for c in kept["clusters"]} | {
+        m for c in kept["clusters"] for m in c["members"]
+    }
+    assert {"alive", "stale"} <= kept_members

@@ -73,11 +73,14 @@ def build_tensor_data(
     *,
     seq_len: int = 60,
     horizon: int = 20,
+    month_end: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, pd.DatetimeIndex, pd.Index]:
     """单股票日线 → (X, y, 日期索引, 截面对齐)。返回特征矩阵（长表后拼）。
 
     每只股票产出 seq_len 天窗口 → 窗口末日的 fwd_ret 标签。返回：
     X: [n_windows, seq_len, F]，y: [n_windows]，dates: 窗口末日 DatetimeIndex。
+    month_end：只保留每月最后一个窗口（全市场训练时把日频窗口压到月频，
+    内存可承受，且得分日期能对上月末截面面板）。
     """
     feats = _compute_features(bars_df)
     close = bars_df["close"].astype(float)
@@ -94,9 +97,17 @@ def build_tensor_data(
         dates = joint.index
     else:
         dates = pd.DatetimeIndex(pd.to_datetime(bars_df.loc[joint.index, "date"]).values)
-    x_windows = np.stack([arr[i : i + seq_len] for i in range(len(joint) - seq_len + 1)])
-    y_labels = y_arr[seq_len - 1 :]
-    dates_out = dates[seq_len - 1 :]
+    n = len(joint) - seq_len + 1
+    starts = list(range(n))
+    if month_end:
+        end_dates = dates[seq_len - 1 : seq_len - 1 + n]
+        last_of_month: dict[tuple[int, int], int] = {}
+        for i, day in enumerate(end_dates):
+            last_of_month[(int(day.year), int(day.month))] = i
+        starts = sorted(last_of_month.values())
+    x_windows = np.stack([arr[i : i + seq_len] for i in starts])
+    y_labels = y_arr[seq_len - 1 :][starts]
+    dates_out = dates[seq_len - 1 :][starts]
     # 每窗口独立标准化（均值 0 方差 1），防未来信息泄漏；clamp 防极端值
     mu = x_windows.mean(axis=1, keepdims=True)
     sd = x_windows.std(axis=1, keepdims=True) + 1e-6
@@ -126,20 +137,30 @@ class _DeepFactorNet(nn.Module):
 
 
 def _train_epoch(
-    model: nn.Module, x: torch.Tensor, y: torch.Tensor, opt: torch.optim.Optimizer,
+    model: nn.Module,
+    x: np.ndarray,
+    y: np.ndarray,
+    opt: torch.optim.Optimizer,
+    device: torch.device,
+    batch: int = 512,
+    weights: np.ndarray | None = None,
 ) -> float:
     model.train()
-    perm = torch.randperm(len(x))
+    perm = np.random.permutation(len(x))
     loss_total = 0.0
     n_batches = 0
-    batch = 512
     for i in range(0, len(perm), batch):
         idx = perm[i : i + batch]
-        xb, yb = x[idx], y[idx]
+        xb = torch.tensor(x[idx], dtype=torch.float32, device=device)
+        yb = torch.tensor(y[idx], dtype=torch.float32, device=device)
         opt.zero_grad()
         pred = model(xb)
-        # MSE on 原始收益（跨批次可比）；截面排序能力由测试段 IC 衡量
-        loss = torch.nn.functional.mse_loss(pred, yb)
+        sq = (pred - yb) ** 2
+        if weights is not None:
+            wb = torch.tensor(weights[idx], dtype=torch.float32, device=device)
+            loss = (sq * wb).mean()
+        else:
+            loss = sq.mean()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
         opt.step()
@@ -148,12 +169,13 @@ def _train_epoch(
     return loss_total / max(n_batches, 1)
 
 
-def _predict(model: nn.Module, x: torch.Tensor, batch: int = 4096) -> np.ndarray:
+def _predict(model: nn.Module, x: np.ndarray, device: torch.device, batch: int = 4096) -> np.ndarray:
     model.eval()
     preds: list[np.ndarray] = []
     with torch.no_grad():
         for i in range(0, len(x), batch):
-            preds.append(model(x[i : i + batch]).cpu().numpy())
+            xb = torch.tensor(x[i : i + batch], dtype=torch.float32, device=device)
+            preds.append(model(xb).cpu().numpy())
     return np.concatenate(preds)
 
 
@@ -165,35 +187,112 @@ def _device() -> str:
     return "cpu"
 
 
-def _monthly_ic_report(pred: np.ndarray, actual: np.ndarray, dates: pd.DatetimeIndex) -> dict[str, float]:
-    df = pd.DataFrame({"pred": pred, "actual": actual}, index=dates).dropna()
+def _lookup_caps(df: pd.DataFrame, dates: pd.DatetimeIndex) -> np.ndarray:
+    """窗口末日对齐总市值；缺列或全空则返回 NaN。"""
+    if "total_mv" not in df.columns or len(dates) == 0:
+        return np.full(len(dates), np.nan)
+    frame = df.copy()
+    frame["date"] = pd.to_datetime(frame["date"])
+    cap = frame.sort_values("date").drop_duplicates("date").set_index("date")["total_mv"]
+    cap = pd.to_numeric(cap, errors="coerce").replace(0, np.nan).ffill()
+    idx = pd.DatetimeIndex(dates).astype("datetime64[ns]")
+    cap.index = pd.DatetimeIndex(cap.index).astype("datetime64[ns]")
+    aligned = cap.reindex(idx, method="ffill")
+    return aligned.to_numpy(dtype=np.float64)
+
+
+def _sqrt_cap_weights(caps: np.ndarray) -> np.ndarray:
+    """sqrt(市值) 权重，缩尾后均值归一到 1。缺市值用中位数。"""
+    raw = np.asarray(caps, dtype=np.float64)
+    finite = raw[np.isfinite(raw) & (raw > 0)]
+    fill = float(np.median(finite)) if len(finite) else 1.0
+    mv = np.where(np.isfinite(raw) & (raw > 0), raw, fill)
+    lo, hi = np.percentile(mv, [5.0, 95.0])
+    mv = np.clip(mv, max(lo, 1.0), max(hi, 1.0))
+    w = np.sqrt(mv)
+    mean = float(w.mean())
+    return w / mean if mean > 0 else np.ones_like(w)
+
+
+def _weighted_pearson(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
+    mask = np.isfinite(x) & np.isfinite(y) & np.isfinite(w) & (w > 0)
+    if mask.sum() < 4:
+        return float("nan")
+    xx, yy, ww = x[mask], y[mask], w[mask]
+    ww = ww / ww.sum()
+    mx = float((ww * xx).sum())
+    my = float((ww * yy).sum())
+    cov = float((ww * (xx - mx) * (yy - my)).sum())
+    vx = float((ww * (xx - mx) ** 2).sum())
+    vy = float((ww * (yy - my) ** 2).sum())
+    denom = float(np.sqrt(vx * vy))
+    return cov / denom if denom > 0 else float("nan")
+
+
+def _monthly_ic_report(
+    pred: np.ndarray,
+    actual: np.ndarray,
+    dates: pd.DatetimeIndex,
+    weights: np.ndarray | None = None,
+) -> dict[str, float]:
+    df = pd.DataFrame({"pred": pred, "actual": actual}, index=dates)
+    if weights is not None:
+        df["w"] = weights
+    df = df.dropna(subset=["pred", "actual"])
     if len(df) < 30:
-        return {"ic": 0.0, "icir": 0.0, "months": 0}
+        return {"ic": 0.0, "icir": 0.0, "ic_vw": 0.0, "months": 0}
     df["month"] = df.index.to_period("M")
     ics = df.groupby("month").apply(
         lambda g: g["pred"].corr(g["actual"], method="spearman"), include_groups=False
     ).dropna()
-    mean_ic = float(ics.mean())
+    mean_ic = float(ics.mean()) if len(ics) else 0.0
+    ic_vw = 0.0
+    if weights is not None and "w" in df.columns:
+        vw = df.groupby("month").apply(
+            lambda g: _weighted_pearson(
+                g["pred"].to_numpy(), g["actual"].to_numpy(), g["w"].to_numpy()
+            ),
+            include_groups=False,
+        ).dropna()
+        ic_vw = float(vw.mean()) if len(vw) else 0.0
     return {
         "ic": mean_ic,
         "icir": mean_ic / float(ics.std(ddof=1)) if len(ics) > 1 and ics.std() > 0 else 0.0,
+        "ic_vw": ic_vw,
         "months": int(len(ics)),
     }
 
 
 def _gbm_baseline(
-    x: np.ndarray, y: np.ndarray, train_mask: np.ndarray, test_mask: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    train_mask: np.ndarray,
+    test_mask: np.ndarray,
+    *,
+    max_train: int = 80_000,
+    sample_weight: np.ndarray | None = None,
 ) -> float:
     """同特征 GBM 基准（展平时序），返回测试段 Spearman IC。"""
     from sklearn.ensemble import HistGradientBoostingRegressor
 
-    x_train = x[train_mask].reshape(len(x[train_mask]), -1)
-    y_train = y[train_mask]
+    train_idx = np.flatnonzero(train_mask)
+    if len(train_idx) > max_train:
+        rng = np.random.default_rng(42)
+        train_idx = rng.choice(train_idx, size=max_train, replace=False)
+    test_idx = np.flatnonzero(test_mask)
+    if len(test_idx) > max_train:
+        rng = np.random.default_rng(43)
+        test_idx = rng.choice(test_idx, size=max_train, replace=False)
+    x_train = x[train_idx].reshape(len(train_idx), -1)
+    y_train = y[train_idx]
     model = HistGradientBoostingRegressor(max_iter=150, learning_rate=0.08, random_state=42)
-    model.fit(x_train, y_train)
-    x_test = x[test_mask].reshape(len(x[test_mask]), -1)
+    if sample_weight is not None:
+        model.fit(x_train, y_train, sample_weight=sample_weight[train_idx])
+    else:
+        model.fit(x_train, y_train)
+    x_test = x[test_idx].reshape(len(test_idx), -1)
     pred = model.predict(x_test)
-    actual = y[test_mask]
+    actual = y[test_idx]
     valid = ~(np.isnan(pred) | np.isnan(actual))
     if valid.sum() < 30:
         return 0.0
@@ -215,6 +314,8 @@ class DeepFactorReport:
     train_months: int
     test_months: int
     device: str
+    test_ic_vw: float | None = None
+    cap_weight: bool = False
     predictions: list[dict[str, object]] | None = None
     model: object | None = None
     scores: list[dict[str, object]] | None = None
@@ -230,42 +331,57 @@ def train_deep_factor(
     hidden: int = 64,
     batch: int = 512,
     sample_stocks: int | None = None,
+    month_end: bool = False,
+    cap_weight: bool = False,
 ) -> DeepFactorReport:
     """跨股票 pooled 训练 LSTM 深度因子。
 
     per_stock_dfs：{symbol: 日线 DataFrame(date/close/volume/...)}。
     返回报告：测试段 IC/ICIR、GBM 基准对照、按时间分段的预测。
+    month_end：每月只取一个窗口，全市场训练时使用。
+    cap_weight：sqrt(总市值) 加权 MSE，让大盘股主导梯度；同时报告市值加权 IC。
     """
     device_name = _device()
     device = torch.device(device_name)
     symbols = sorted(per_stock_dfs.keys())
     if sample_stocks is not None:
         symbols = symbols[:sample_stocks]
-    logger.info("深度因子：%d 只股票, device=%s", len(symbols), device_name)
+    logger.info(
+        "深度因子：%d 只股票, device=%s, month_end=%s, cap_weight=%s",
+        len(symbols), device_name, month_end, cap_weight,
+    )
 
     x_all: list[np.ndarray] = []
     y_all: list[np.ndarray] = []
     date_all: list[pd.Timestamp] = []
     sym_all: list[str] = []
-    for sym in symbols:
+    cap_all: list[np.ndarray] = []
+    for i, sym in enumerate(symbols):
         df = per_stock_dfs[sym].reset_index(drop=True)
         try:
-            x, y, dates, _ = build_tensor_data(df, seq_len=seq_len, horizon=horizon)
+            x, y, dates, _ = build_tensor_data(
+                df, seq_len=seq_len, horizon=horizon, month_end=month_end
+            )
         except ValueError:
             continue
         x_all.append(x)
         y_all.append(y)
         date_all.extend(dates)
         sym_all.extend([sym] * len(y))
+        cap_all.append(_lookup_caps(df, dates))
+        if (i + 1) % 500 == 0:
+            logger.info("窗口构建 %d/%d", i + 1, len(symbols))
     if not x_all:
         raise ValueError("无可用股票样本")
     x = np.concatenate(x_all)
     y = np.concatenate(y_all)
+    caps = np.concatenate(cap_all)
     # 缩尾防 NaN：fwd_ret 极端值（涨跌停/异常 bar）会让 MSE 爆炸 → 梯度 NaN。
     # 1%/99% 分位缩尾，保留截面排序信息但去掉尾部异常。
     lo, hi = np.percentile(y, [1.0, 99.0])
     y = np.clip(y, lo, hi)
     dates = pd.DatetimeIndex(date_all)
+    weights = _sqrt_cap_weights(caps) if cap_weight else None
 
     # walk-forward 划分：按日期全局排序取前 train_frac 期为训练段
     all_dates = np.sort(dates.unique())
@@ -276,21 +392,25 @@ def train_deep_factor(
     if train_mask.sum() < 1000 or test_mask.sum() < 500:
         raise ValueError("训练/测试样本不足")
 
-    x_t = torch.tensor(x[train_mask], dtype=torch.float32, device=device)
-    y_t = torch.tensor(y[train_mask], dtype=torch.float32, device=device)
+    x_train, y_train = x[train_mask], y[train_mask]
+    w_train = weights[train_mask] if weights is not None else None
+    x_test = x[test_mask]
     model = _DeepFactorNet(x.shape[-1], hidden=hidden).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
     for ep in range(epochs):
-        loss = _train_epoch(model, x_t, y_t, opt)
-        if (ep + 1) % 4 == 0:
+        loss = _train_epoch(
+            model, x_train, y_train, opt, device, batch=batch, weights=w_train
+        )
+        if (ep + 1) % 4 == 0 or ep == 0:
             logger.info("epoch %d/%d loss=%.4f", ep + 1, epochs, loss)
 
-    pred = _predict(model, torch.tensor(x[test_mask], dtype=torch.float32, device=device))
+    pred = _predict(model, x_test, device)
     actual = y[test_mask]
     test_dates = dates[test_mask]
-    report = _monthly_ic_report(pred, actual, test_dates)
+    w_test = weights[test_mask] if weights is not None else None
+    report = _monthly_ic_report(pred, actual, test_dates, weights=w_test)
 
-    gbm_ic = _gbm_baseline(x, y, train_mask, test_mask)
+    gbm_ic = _gbm_baseline(x, y, train_mask, test_mask, sample_weight=weights)
     train_months = len(np.unique(dates[train_mask].to_period("M")))
     n_test_months = len(np.unique(test_dates.to_period("M")))
 
@@ -315,7 +435,9 @@ def train_deep_factor(
         train_months=train_months,
         test_months=n_test_months,
         device=device_name,
+        test_ic_vw=round(float(report.get("ic_vw") or 0.0), 4) if cap_weight else None,
+        cap_weight=cap_weight,
         predictions=predictions[:: max(1, len(pred) // 500)],
-        model=model,
+        model=model.cpu(),
         scores=scores,
     )

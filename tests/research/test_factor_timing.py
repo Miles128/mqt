@@ -114,3 +114,24 @@ def test_factor_timing_icir_and_vote_modes() -> None:
     base_active = max(len(row["active_factors"]) for row in base["monthly"])
     vote_active = max(len(row["active_factors"]) for row in vote["monthly"])
     assert vote_active <= base_active
+
+
+def test_factor_timing_hold_months_cuts_turnover() -> None:
+    panel = _panel()
+    monthly = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20, fee=0.0, hold_months=1
+    )
+    quarterly = factor_timing(
+        panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20, fee=0.0, hold_months=3
+    )
+    assert quarterly["metrics"]["avg_turnover"] < monthly["metrics"]["avg_turnover"]
+    held_months = sum(1 for row in quarterly["monthly"] if row["turnover"] == 0.0)
+    assert held_months >= quarterly["months"] // 2
+
+
+def test_factor_timing_exposes_last_window_ic() -> None:
+    result = factor_timing(
+        _panel(), ["a", "b"], window=6, min_abs_ic=0.1, top_k=20, fee=0.0
+    )
+    assert set(result["last_window_ic"]) == {"a", "b"}
+    assert abs(result["last_window_ic"]["a"]) <= 1.0 + 1e-9
