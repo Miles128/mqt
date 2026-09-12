@@ -40,7 +40,7 @@ def test_combo_weights_normalize() -> None:
 def test_monthly_rebalance_picks_top() -> None:
     panel = _panel()
     result = monthly_rebalance(
-        panel, ["mom"], {"mom": 1.0}, top_k=2, fee=0.0, slippage=0.0
+        panel, ["mom"], {"mom": 1.0}, top_k=2, fee=0.0, slippage=0.0, stamp=0.0
     )
     # 每月选 mom 最高的 2 只（S5/S6），月度收益 = (0.05+0.06)/2 = 0.055
     for row in result["monthly"]:

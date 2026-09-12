@@ -33,11 +33,19 @@ export function ComboResultPanel({
           </div>
         </div>
         <div className="metric">
-          <div className="metric-label">超额年化</div>
+          <div className="metric-label">超额年化（对池）</div>
           <div className={`metric-value ${view.metrics.excess_annual >= 0 ? "up" : "down"}`}>
             {(view.metrics.excess_annual * 100).toFixed(1)}%
           </div>
         </div>
+        {view.metrics.excess_vs_index != null && (
+          <div className="metric">
+            <div className="metric-label">超额年化（沪深300）</div>
+            <div className={`metric-value ${view.metrics.excess_vs_index >= 0 ? "up" : "down"}`}>
+              {(view.metrics.excess_vs_index * 100).toFixed(1)}%
+            </div>
+          </div>
+        )}
         <div className="metric">
           <div className="metric-label">最大回撤</div>
           <div className={`metric-value ${view.metrics.max_drawdown <= 0 ? "down" : ""}`}>

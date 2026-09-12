@@ -502,6 +502,8 @@ export interface ComboResult {
     win_rate: number;
     beat_ratio: number;
     avg_turnover: number;
+    index_annual?: number;
+    excess_vs_index?: number;
   };
   equity: { time: string; value: number }[];
   benchmark_equity: { time: string; value: number }[];

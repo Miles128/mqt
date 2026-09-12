@@ -184,6 +184,25 @@ def _download_one(symbol: str, start: str = _DEFAULT_BARS_START) -> tuple[str, i
         session.close()
 
 
+def _pick_valuation_targets(
+    universe: list[UniverseStock],
+    val_last: dict[str, object],
+    bar_last: dict[str, object],
+) -> list[str]:
+    """估值目标：无估值，或估值末日早于该票日线末日。港股不走 A 股估值源。"""
+    targets: list[str] = []
+    for stock in universe:
+        if getattr(stock, "market", "A") == "HK":
+            continue
+        last_val = val_last.get(stock.symbol)
+        last_bar = bar_last.get(stock.symbol) or stock.last_bar_date
+        if last_val is None:
+            targets.append(stock.symbol)
+        elif last_bar is not None and last_val < last_bar:
+            targets.append(stock.symbol)
+    return targets
+
+
 def _pick_targets(
     universe: list[UniverseStock], symbols: list[str] | None, mode: str
 ) -> list[str]:
@@ -402,12 +421,12 @@ def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
 def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     """后台线程批量下载全市场估值数据（进程内单任务，进度写 market_tasks）。
 
-    targets 只选无估值数据的股票（增量续传）；看门狗：10 分钟无进展
-    判定 worker 死亡（数据源限流等）→ 任务标记 failed，已下载部分保留。
+    目标：无估值，或估值末日落后于该票日线（续尾巴）。港股跳过。
+    看门狗：10 分钟无进展判定 worker 死亡 → 任务标记 failed，已下载部分保留。
     """
-    from sqlalchemy import update
+    from sqlalchemy import func, update
 
-    from mqt.db.models import ValuationBar
+    from mqt.db.models import Bar, ValuationBar
 
     db.execute(
         update(MarketTask)
@@ -419,12 +438,13 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     if task:
         raise RuntimeError("已有下载任务进行中，请稍后再试")
     universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
-    with_vals = set(
-        db.scalars(select(ValuationBar.symbol).distinct()).all()
+    val_last = dict(
+        db.execute(select(ValuationBar.symbol, func.max(ValuationBar.date)).group_by(ValuationBar.symbol)).all()
     )
-    targets = [s.symbol for s in universe if s.symbol not in with_vals]
+    bar_last = dict(db.execute(select(Bar.symbol, func.max(Bar.date)).group_by(Bar.symbol)).all())
+    targets = _pick_valuation_targets(universe, val_last, bar_last)
     if not targets:
-        raise RuntimeError("股票池为空或估值数据已全部下载")
+        raise RuntimeError("股票池为空或估值已与日线对齐")
     task = MarketTask(kind="valuation", total=len(targets), status="running")
     db.add(task)
     db.commit()

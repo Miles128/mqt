@@ -14,10 +14,11 @@ from sqlalchemy.orm import Session
 
 from mqt.data.fundamental import enrich_fundamental_columns
 from mqt.data.warehouse import get_bars
-from mqt.db.models import UniverseStock
+from mqt.db.models import UniverseStock, ValuationBar
 from mqt.expressions.engine import FactorDef
 from mqt.expressions.registry import all_factor_defs
 from mqt.research.cross_section import build_panel_cached
+from mqt.research.tradable import is_st_name, stride_sample
 
 
 def get_symbol_panel(db: Session, symbol: str, limit: int = 5000) -> pd.DataFrame:
@@ -31,27 +32,89 @@ def get_symbol_panel(db: Session, symbol: str, limit: int = 5000) -> pd.DataFram
     return enrich_fundamental_columns(db, df, symbol)
 
 
+def select_research_universe(
+    stocks: list[tuple[str, str]],
+    max_stocks: int,
+    market_values: dict[str, float] | None = None,
+) -> list[str]:
+    """剔 ST 后按市值分层（无市值则等距）抽样，避免代码序截断偏深市。"""
+    live = [(sym, name) for sym, name in stocks if not is_st_name(name)]
+    if len(live) <= max_stocks:
+        return [sym for sym, _ in live]
+    if market_values:
+        valued = [(sym, market_values[sym]) for sym, _ in live if sym in market_values]
+        if len(valued) >= max_stocks:
+            return _stratify_by_value(valued, max_stocks)
+    return stride_sample([sym for sym, _ in live], max_stocks)
+
+
+def _stratify_by_value(pairs: list[tuple[str, float]], n: int) -> list[str]:
+    ordered = sorted(pairs, key=lambda item: item[1])
+    buckets = 5
+    per = max(1, n // buckets)
+    picked: list[str] = []
+    size = len(ordered)
+    for b in range(buckets):
+        lo = int(b * size / buckets)
+        hi = int((b + 1) * size / buckets)
+        chunk = [sym for sym, _ in ordered[lo:hi]]
+        take = per if b < buckets - 1 else n - len(picked)
+        picked.extend(stride_sample(chunk, min(take, len(chunk))))
+    return picked[:n]
+
+
+def _latest_market_values(db: Session, symbols: list[str]) -> dict[str, float]:
+    from sqlalchemy import func
+
+    if not symbols:
+        return {}
+    latest = (
+        select(ValuationBar.symbol, func.max(ValuationBar.date).label("d"))
+        .where(ValuationBar.symbol.in_(symbols))
+        .group_by(ValuationBar.symbol)
+        .subquery()
+    )
+    rows = db.execute(
+        select(ValuationBar.symbol, ValuationBar.circ_mv, ValuationBar.total_mv)
+        .join(
+            latest,
+            (ValuationBar.symbol == latest.c.symbol) & (ValuationBar.date == latest.c.d),
+        )
+    ).all()
+    out: dict[str, float] = {}
+    for symbol, circ, total in rows:
+        value = circ if circ is not None else total
+        if value is not None and value == value and float(value) > 0:
+            out[str(symbol)] = float(value)
+    return out
+
+
 def universe_symbols(
     db: Session,
     max_stocks: int,
     symbols: list[str] | None,
     market: str = "A",
 ) -> list[str]:
-    """挖掘标的集合：显式列表优先，否则按市场 + 代码序取前 max_stocks。
+    """挖掘标的集合：显式列表优先，否则按市场剔 ST 后市值分层 / 等距抽样。
 
     默认只要 A 股，避免港股混进已验证的 A 股研究池。
     """
     if symbols:
-        return symbols
-    return [
-        s.symbol
-        for s in db.scalars(
-            select(UniverseStock)
-            .where(UniverseStock.market == market)
-            .order_by(UniverseStock.symbol)
-            .limit(max_stocks)
+        named = {
+            s.symbol: s.name
+            for s in db.scalars(select(UniverseStock).where(UniverseStock.symbol.in_(symbols)))
+        }
+        return select_research_universe(
+            [(sym, named.get(sym, "")) for sym in symbols],
+            max_stocks=len(symbols),
         )
-    ]
+    rows = list(
+        db.scalars(select(UniverseStock).where(UniverseStock.market == market))
+    )
+    stocks = [(s.symbol, s.name) for s in rows]
+    mv = _latest_market_values(db, [s for s, _ in stocks]) if market == "A" else {}
+    return select_research_universe(stocks, max_stocks, mv)
+
 
 
 def resolve_factors(

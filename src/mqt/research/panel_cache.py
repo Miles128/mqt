@@ -22,7 +22,7 @@ from mqt.research.panel_builder import (
 )
 
 # 面板构建语义版本：结构变化（如月截面完整性过滤）时递增，使旧缓存自动失效
-_PANEL_VERSION = "v2"
+_PANEL_VERSION = "v3"
 
 
 def _params_fp(start: str, horizon: int, specs: list[str], extra: str = "") -> str:

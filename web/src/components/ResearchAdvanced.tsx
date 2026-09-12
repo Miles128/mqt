@@ -253,12 +253,12 @@ function OrthoTable({ result }: { result: OrthoResult }) {
 
 export function TimingTab({ onError }: { onError: (msg: string) => void }) {
   const [maxStocks, setMaxStocks] = useState("5000");
-  const [horizon, setHorizon] = useState("20");
+  const [horizon, setHorizon] = useState("60");
   const [start, setStart] = useState("20080101");
-  const [topK, setTopK] = useState("30");
+  const [topK, setTopK] = useState("50");
   const [fee, setFee] = useState("0.0003");
   const [windowN, setWindowN] = useState("12");
-  const [holdMonths, setHoldMonths] = useState("1");
+  const [holdMonths, setHoldMonths] = useState("3");
   const [oos, setOos] = useState(true);
   const [threeState, setThreeState] = useState(true);
   const [market, setMarket] = useState<"A" | "HK">("A");
@@ -268,9 +268,9 @@ export function TimingTab({ onError }: { onError: (msg: string) => void }) {
 
   const panel = {
     max_stocks: Number(maxStocks) || 5000,
-    horizon: Number(horizon) || 20,
+    horizon: Number(horizon) || 60,
     start: start.trim() || undefined,
-    top_k: Number(topK) || 30,
+    top_k: Number(topK) || 50,
     fee: Number(fee) || 0,
     train_frac: oos ? 0.6 : null,
     market,
@@ -284,7 +284,7 @@ export function TimingTab({ onError }: { onError: (msg: string) => void }) {
           ...panel,
           window: Number(windowN) || 12,
           mode: "ic",
-          hold_months: Number(holdMonths) || 1,
+          hold_months: Number(holdMonths) || 3,
         }),
       onError,
     );
@@ -314,9 +314,9 @@ export function TimingTab({ onError }: { onError: (msg: string) => void }) {
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          因子级择时：每月用过去窗口的截面 IC 决定每个因子启用与方向，失效归零（风格切换时自动关掉）。
-          已保存的 ml_gbm / deep_lstm 会自动并入。Regime：沪深300 相对 MA200 切换进攻/防御因子集。
-          需日线 + 估值（PB）+ 龙虎榜。港股自动去掉龙虎榜/PB，只用量价因子。
+          实盘档默认：季频调仓 / Top50 / 60 个交易日标签 / 样本外 60/40。打分对市值与波动中性化，并丢掉流动性最低
+          20%。超额同时对照研究池等权和沪深300。IC 仍按月计算；加密调仓不会更准。
+          已保存的 ml_gbm / deep_lstm 会自动并入。需日线 + 估值（PB/市值）+ 龙虎榜。
         </div>
         <div className="form-row">
           <label className="field">

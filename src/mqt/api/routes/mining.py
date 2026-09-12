@@ -26,6 +26,7 @@ from mqt.research.factor_service import (
     resolve_factors,
     universe_symbols,
 )
+from mqt.research.factor_timing import LIVE_HOLD_MONTHS, LIVE_HORIZON, LIVE_TOP_K
 from mqt.research.learned_factors import upsert_learned_factor
 
 logger = logging.getLogger(__name__)
@@ -734,20 +735,44 @@ _DEFAULT_TIMING_KEYS = [
 class TimingComboRequest(BaseModel):
     factor_keys: list[str] | None = Field(default=None, max_length=20)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(default=LIVE_HORIZON, ge=5, le=120)
     start: str = Field(default="20210701", pattern=r"^\d{8}$")
-    top_k: int = Field(default=30, ge=5, le=100)
+    top_k: int = Field(default=LIVE_TOP_K, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
     window: int = Field(default=12, ge=6, le=24)
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
     mode: Literal["ic", "icir"] = Field(default="ic")
     vote: bool = Field(default=False)
-    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
+    train_frac: float | None = Field(default=0.6, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
-    hold_months: int = Field(default=1, ge=1, le=6)
+    hold_months: int = Field(default=LIVE_HOLD_MONTHS, ge=1, le=6)
     market: Literal["A", "HK"] = Field(default="A")
+
+
+def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
+    """沪深300 在面板截面日的交易日前瞻收益，供超额对照。"""
+    import pandas as pd
+
+    from mqt.data.warehouse import get_bars
+    from mqt.research.tradable import trading_day_forward
+
+    bars = get_bars(db, "000300", limit=8000)
+    if not bars:
+        return None
+    frame = pd.DataFrame(bars)
+    frame["date"] = pd.to_datetime(frame["date"])
+    close = frame.set_index("date")["close"].astype(float)
+    out: dict = {}
+    for day in panel["date"].unique():
+        ts = pd.Timestamp(str(day)[:10])
+        ret = trading_day_forward(close, ts, horizon)
+        if ret is None:
+            continue
+        out[ts] = ret
+        out[day] = ret
+    return out or None
 
 
 def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
@@ -757,9 +782,12 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     symbols = universe_symbols(db, req.max_stocks, None, market=req.market)
     all_factors, _ = resolve_factors(db)
     hk = req.market == "HK"
-    fund = () if hk else ("pb",)
+    fund = () if hk else ("pb", "total_mv")
     # 价值 pb 为基本面列：启用 pb 需把面板带 fundamental 列构建
     factors, _excluded = _split_fundamental_factors(all_factors, fund)
+    risk_needed = {f.key for f in all_factors if f.key in ("market_cap", "vol20")}
+    have = {f.key for f in factors}
+    factors = list(factors) + [f for f in all_factors if f.key in risk_needed and f.key not in have]
     panel = get_cross_panel(
         db, symbols, factors, start=req.start, horizon=req.horizon,
         refresh=req.refresh, fundamental_cols=fund,
@@ -802,6 +830,11 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         slippage=req.slippage,
         train_frac=req.train_frac,
         hold_months=req.hold_months,
+        stamp=0.0 if hk else 0.0005,
+        neutralize=True,
+        liquidity_col="liquidity" if "liquidity" in panel.columns else None,
+        liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,
+        index_fwd=_index_section_returns(db, panel, req.horizon),
     )
     result["factor_keys"] = factor_keys
     result["learned_keys"] = learned_keys

@@ -229,6 +229,42 @@ def _spearman_from_arrays(xv: np.ndarray, yv: np.ndarray) -> float:
     return float((xm * ym).sum() / denom) if denom > 0 else float("nan")
 
 
+DEFAULT_RISK_KEYS = ("market_cap", "vol20", "vol")
+
+
+def neutralize_cross_section(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    risk_keys: list[str] | None = None,
+) -> pd.DataFrame:
+    """每期截面：因子对风险列（默认市值/波动）OLS 残差，写回因子列。"""
+    risks = [k for k in (risk_keys or list(DEFAULT_RISK_KEYS)) if k in panel.columns]
+    keys = [k for k in factor_keys if k in panel.columns]
+    if not keys or not risks:
+        return panel
+    out = panel.copy()
+    for _day, idx in panel.groupby("date", sort=False).groups.items():
+        loc = list(idx)
+        group = out.loc[loc]
+        risk_df = group[risks].rank(pct=True)
+        if risk_df.isna().all().all():
+            continue
+        risk_df = risk_df.fillna(0.5)
+        risk_matrix = risk_df.to_numpy(dtype=float)
+        for key in keys:
+            xv = group[key].to_numpy(dtype=float)
+            mask = np.isfinite(xv)
+            if mask.sum() < 8:
+                continue
+            resid = _orthogonalize_residual(xv[mask], risk_matrix[mask])
+            if resid is None:
+                continue
+            values = np.full(len(xv), np.nan)
+            values[mask] = resid
+            out.loc[loc, key] = values
+    return out
+
+
 def _orthogonalize_residual(xv: np.ndarray, risk_matrix: np.ndarray) -> np.ndarray | None:
     """xv 对风险矩阵 OLS 回归取残差（常数项 + 全风险列）。"""
     design = np.column_stack([np.ones(len(xv)), risk_matrix])

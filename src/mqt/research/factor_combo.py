@@ -9,6 +9,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from mqt.research.costs import STAMP_DUTY_A, turnover_cost
+from mqt.research.factor_refine import DEFAULT_RISK_KEYS, neutralize_cross_section
+
 
 def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
     """IC 报告 → 因子权重（ic_ir 含符号：负 ICIR 自动反向做空侧信息）。"""
@@ -19,10 +22,20 @@ def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
 
 
 def _monthly_score(
-    panel: pd.DataFrame, factor_keys: list[str], weights: dict[str, float]
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    weights: dict[str, float],
+    *,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
 ) -> pd.Series:
     """截面 rank(pct) 标准化 → 加权打分（与 panel 同索引）。"""
-    ranked = panel.groupby("date", sort=False)[factor_keys].rank(pct=True)
+    work = (
+        neutralize_cross_section(panel, factor_keys, risk_keys or list(DEFAULT_RISK_KEYS))
+        if neutralize
+        else panel
+    )
+    ranked = work.groupby("date", sort=False)[factor_keys].rank(pct=True)
     score = pd.Series(np.nan, index=panel.index)
     for key, weight in weights.items():
         if key not in ranked.columns:
@@ -39,6 +52,12 @@ def monthly_rebalance(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
+    liquidity_col: str | None = None,
+    liquidity_floor: float = 0.0,
+    index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """月度调仓组合回测（无机器学习，纯打分排序）。
 
@@ -53,7 +72,9 @@ def monthly_rebalance(
     if missing:
         raise ValueError(f"面板缺少因子列: {missing}")
 
-    score = _monthly_score(wide, factor_keys, weights)
+    score = _monthly_score(
+        wide, factor_keys, weights, neutralize=neutralize, risk_keys=risk_keys
+    )
     wide = wide.assign(score=score)
     wide = wide.dropna(subset=["score"])
     max_per_cross = int(wide.groupby("date")["score"].count().max())
@@ -67,6 +88,7 @@ def monthly_rebalance(
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
+    index_rets: list[float] = []
     turnover_total = 0.0
     skipped = 0
 
@@ -77,8 +99,9 @@ def monthly_rebalance(
             skipped += 1
             continue
         bench = float(group["fwd_ret"].mean()) if group["fwd_ret"].notna().any() else np.nan
+        tradable = _apply_liquidity_floor(group, liquidity_col, liquidity_floor)
         picked = (
-            group.sort_values("score", ascending=False)
+            tradable.sort_values("score", ascending=False)
             .dropna(subset=["fwd_ret"])
             .head(top_k)
         )
@@ -92,24 +115,28 @@ def monthly_rebalance(
         turnover_total += turnover
 
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover * 2 * (fee + slippage)
+        cost = turnover_cost(turnover, fee, slippage, stamp)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
-        monthly_rows.append(
-            {
-                "date": str(day)[:10],
-                "combo": round(combo - cost, 6),
-                "benchmark": round(bench, 6),
-                "turnover": round(turnover, 4),
-                "top": [str(s) for s in picked["symbol"].head(10)],
-            }
-        )
+        idx_ret = _index_ret(index_fwd, day)
+        if idx_ret is not None:
+            index_rets.append(idx_ret)
+        row: dict[str, object] = {
+            "date": str(day)[:10],
+            "combo": round(combo - cost, 6),
+            "benchmark": round(bench, 6),
+            "turnover": round(turnover, 4),
+            "top": [str(s) for s in picked["symbol"].head(10)],
+        }
+        if idx_ret is not None:
+            row["index"] = round(idx_ret, 6)
+        monthly_rows.append(row)
 
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     if not combo_rets:
         raise ValueError("无可回测期：面板截面均不足（请先下载完整月度数据）")
-    metrics = _metrics(combo_rets, bench_rets)
+    metrics = _metrics(combo_rets, bench_rets, index_rets or None)
     metrics["avg_turnover"] = round(turnover_total / max(len(combo_rets), 1), 4)
     return {
         "months": len(combo_rets),
@@ -127,7 +154,30 @@ def monthly_rebalance(
     }
 
 
-def _metrics(combo_rets: list[float], bench_rets: list[float]) -> dict[str, float | None]:
+def _apply_liquidity_floor(group: pd.DataFrame, col: str | None, floor: float) -> pd.DataFrame:
+    if not col or col not in group.columns or floor <= 0:
+        return group
+    cutoff = group[col].quantile(floor)
+    return group.loc[group[col] >= cutoff]
+
+
+def _index_ret(index_fwd: dict | None, day: object) -> float | None:
+    if not index_fwd:
+        return None
+    if day in index_fwd:
+        value = index_fwd[day]
+    else:
+        value = index_fwd.get(pd.Timestamp(str(day)[:10]))
+    if value is None or value != value:
+        return None
+    return float(value)
+
+
+def _metrics(
+    combo_rets: list[float],
+    bench_rets: list[float],
+    index_rets: list[float] | None = None,
+) -> dict[str, float | None]:
     """月度收益序列 → 年化/回撤/夏普/胜率/超额。"""
     combo = pd.Series(combo_rets)
     bench = pd.Series(bench_rets)
@@ -143,7 +193,7 @@ def _metrics(combo_rets: list[float], bench_rets: list[float]) -> dict[str, floa
     win = float((combo > 0).mean())
     beat = float((combo > bench).mean())
     excess = ann - bench_ann
-    return {
+    out: dict[str, float | None] = {
         "annual_return": round(ann, 4),
         "benchmark_annual": round(bench_ann, 4),
         "excess_annual": round(excess, 4),
@@ -154,6 +204,13 @@ def _metrics(combo_rets: list[float], bench_rets: list[float]) -> dict[str, floa
         "win_rate": round(win, 4),
         "beat_ratio": round(beat, 4),
     }
+    if index_rets and len(index_rets) == len(combo):
+        idx = pd.Series(index_rets, dtype=float)
+        if idx.notna().sum() >= 2:
+            idx_ann = float((1 + idx).prod() ** (12 / len(idx)) - 1)
+            out["index_annual"] = round(idx_ann, 4)
+            out["excess_vs_index"] = round(ann - idx_ann, 4)
+    return out
 
 
 def run_combo(
@@ -164,6 +221,7 @@ def run_combo(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
     train_frac: float | None = None,
 ) -> dict[str, object]:
     """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。
@@ -188,6 +246,7 @@ def run_combo(
             top_k=top_k,
             fee=fee,
             slippage=slippage,
+            stamp=stamp,
         )
         result = {"out_of_sample": out, "train_months": len(sorted(train["date"].unique()))}
         result["weights"] = {
@@ -206,6 +265,7 @@ def run_combo(
         top_k=top_k,
         fee=fee,
         slippage=slippage,
+        stamp=stamp,
     )
     result["weights"] = {
         k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)

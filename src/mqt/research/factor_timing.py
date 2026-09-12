@@ -13,9 +13,25 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mqt.research.factor_combo import _metrics, _monthly_score
+from mqt.research.costs import STAMP_DUTY_A, turnover_cost
+from mqt.research.factor_combo import (
+    _apply_liquidity_floor,
+    _index_ret,
+    _metrics,
+    _monthly_score,
+)
 
 _MIN_STOCKS_PER_CROSS = 50
+LIVE_HOLD_MONTHS = 3
+LIVE_TOP_K = 50
+LIVE_HORIZON = 60
+
+
+def hold_aligned_horizon(hold_months: int, explicit: int | None = None) -> int:
+    """季频持有应对齐约 60 个交易日标签；调用方显式传入则尊重。"""
+    if explicit is not None:
+        return int(explicit)
+    return 20 * max(1, int(hold_months))
 
 
 def ic_matrix(panel: pd.DataFrame, factor_keys: list[str]) -> pd.DataFrame:
@@ -110,8 +126,14 @@ def factor_timing(
     top_k: int = 30,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
     train_frac: float | None = None,
     hold_months: int = 1,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
+    liquidity_col: str | None = "liquidity",
+    liquidity_floor: float = 0.0,
+    index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """滚动 IC 因子级择时组合回测。
 
@@ -151,6 +173,7 @@ def factor_timing(
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
+    index_rets: list[float] = []
     turnover_total = 0.0
     inactive_months = 0
     months_since_rebalance = hold_months
@@ -176,6 +199,8 @@ def factor_timing(
             )
             combo_rets.append(bench)
             bench_rets.append(bench)
+            if index_fwd is not None:
+                index_rets.append(_index_ret(index_fwd, day) or float("nan"))
             continue
 
         do_rebalance = months_since_rebalance >= hold_months or not prev_held
@@ -195,12 +220,20 @@ def factor_timing(
                 )
                 combo_rets.append(combo)
                 bench_rets.append(bench)
+                if index_fwd is not None:
+                    index_rets.append(_index_ret(index_fwd, day) or float("nan"))
                 months_since_rebalance += 1
                 continue
             do_rebalance = True
 
-        score = _monthly_score(group, active_keys, weights)
-        scored = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
+        score = _monthly_score(
+            group, active_keys, weights, neutralize=neutralize, risk_keys=risk_keys
+        )
+        scored = _apply_liquidity_floor(
+            group.assign(score=score).dropna(subset=["score", "fwd_ret"]),
+            liquidity_col,
+            liquidity_floor,
+        )
         if len(scored) < top_k:
             continue
         picked = scored.sort_values("score", ascending=False).head(top_k)
@@ -213,9 +246,12 @@ def factor_timing(
         months_since_rebalance = 1
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover * 2 * (fee + slippage)
+        cost = turnover_cost(turnover, fee, slippage, stamp)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
+        idx_ret = _index_ret(index_fwd, day)
+        if index_fwd is not None:
+            index_rets.append(idx_ret if idx_ret is not None else float("nan"))
         monthly_rows.append(
             {
                 "date": str(day)[:10],
@@ -224,6 +260,7 @@ def factor_timing(
                 "turnover": round(turnover, 4),
                 "active_factors": active_keys,
                 "top": last_top,
+                **({"index": round(idx_ret, 6)} if idx_ret is not None else {}),
             }
         )
 
@@ -231,7 +268,7 @@ def factor_timing(
         raise ValueError("无可回测期：截面不足或窗口覆盖全部日期")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets)
+    metrics = _metrics(combo_rets, bench_rets, index_rets or None)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
 
     usage: dict[str, int] = {}

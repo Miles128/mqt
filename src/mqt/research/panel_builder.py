@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from mqt.expressions.engine import FactorDef, eval_factor
+from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
 logger = logging.getLogger(__name__)
 
@@ -114,21 +115,21 @@ def _compute_panel(
         section = section[section.index >= pd.Timestamp(start)]
         if len(section) < 6:
             return None
-    section_ts = list(section.index)
+    section_ts = [
+        ts
+        for ts in section.index
+        if is_tradable_bar(
+            symbol,
+            volume=section.loc[ts, "volume"] if "volume" in section.columns else None,
+            change_pct=section.loc[ts, "change_pct"] if "change_pct" in section.columns else None,
+        )
+    ]
+    if len(section_ts) < 6:
+        return None
 
     forward: list[float | None] = []
     for ts in section_ts:
-        idx = df.index.searchsorted(ts)
-        future_idx = df.index.searchsorted(ts + pd.Timedelta(days=horizon * 2))
-        if future_idx >= len(close):
-            forward.append(None)
-            continue
-        cur = float(close.iloc[idx])
-        fut = float(close.iloc[future_idx])
-        if cur > 0:
-            forward.append(fut / cur - 1)
-        else:
-            forward.append(None)
+        forward.append(trading_day_forward(close, ts, horizon))
 
     factor_values: dict[str, list[float | None]] = {}
     from mqt.expressions.evaluator import _base_namespace
@@ -466,7 +467,9 @@ def build_panel(
     宽表行数 = Σ 各股票月末 ≈ 5539×30，远小于长表（×因子数）。
     """
     if len(symbols) > max_stocks:
-        symbols = symbols[:max_stocks]
+        from mqt.research.tradable import stride_sample
+
+        symbols = stride_sample(symbols, max_stocks)
     rows = _compute_rows(
         symbols, factors, start=start, horizon=horizon, workers=workers,
         fundamental_cols=fundamental_cols, freq=freq,
