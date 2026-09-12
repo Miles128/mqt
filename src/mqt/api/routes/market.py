@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.data.auto_sync import auto_sync_status
 from mqt.data.universe import (
     current_task,
     refresh_universe,
@@ -50,6 +51,7 @@ def refresh(
 def status(db: Session = Depends(get_session)) -> dict[str, object]:
     payload = universe_status(db)
     payload["task"] = current_task(db)
+    payload["auto_sync"] = auto_sync_status()
     return payload
 
 

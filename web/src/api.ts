@@ -413,6 +413,11 @@ export interface MarketStatus {
     total: number;
     message: string;
   } | null;
+  auto_sync?: {
+    enabled: boolean;
+    last_success: string | null;
+    last_error: string | null;
+  };
 }
 
 export interface CrossIcRow {

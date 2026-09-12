@@ -162,7 +162,9 @@ def test_cross_ml_unknown_factor(client: TestClient) -> None:
 def test_market_status_empty(client: TestClient) -> None:
     resp = client.get("/api/v1/market/status")
     assert resp.status_code == 200
-    assert resp.json()["total"] == 0
+    body = resp.json()
+    assert body["total"] == 0
+    assert body["auto_sync"]["enabled"] is False
 
 
 def test_factor_refine_empty_universe(client: TestClient) -> None:

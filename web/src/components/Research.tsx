@@ -226,6 +226,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
             A 股：{status?.with_bars ?? 0}/{status?.total ?? 0}
             {` · 港股：${status?.hk_with_bars ?? 0}/${status?.hk_total ?? 0}`}
             {taskRunning && ` · 下载中 ${taskPct}%（${task.done}/${task.total}）`}
+            {status?.auto_sync?.enabled && !taskRunning && " · 自动同步开"}
           </span>
           <div className="form-row">
             <label className="field">

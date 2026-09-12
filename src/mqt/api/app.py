@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    from mqt.data.auto_sync import start_auto_sync_loop
+
+    start_auto_sync_loop()
     logger.info("QuantTrade API ready (SQLite warehouse initialized)")
     yield
 
