@@ -170,6 +170,7 @@ def build_panel_cached(
     refresh: bool = False,
     stats: dict[str, object] | None = None,
     fundamental_cols: tuple[str, ...] = (),
+    freq: str = "M",
 ) -> pd.DataFrame | None:
     """缓存版面板构建：命中直接读库，过期/缺失增量重算。
 
@@ -191,7 +192,9 @@ def build_panel_cached(
     factor_specs = [f"{f.key}={f.render()}" for f in factors]
     params_fp = _params_fp(
         start, horizon, factor_specs,
-        extra=_PANEL_VERSION + ("," + ",".join(fundamental_cols) if fundamental_cols else ""),
+        extra=_PANEL_VERSION
+        + ("," + ",".join(fundamental_cols) if fundamental_cols else "")
+        + ("" if freq == "M" else f",freq={freq}"),
     )
 
     session = SessionLocal()
@@ -233,7 +236,7 @@ def build_panel_cached(
         if stale:
             rows = _compute_rows(
                 stale, factors, start=start, horizon=horizon, workers=workers,
-                fundamental_cols=fundamental_cols,
+                fundamental_cols=fundamental_cols, freq=freq,
             )
             _cache_store(session, rows, factor_keys, start=start, horizon=horizon, params_fp=params_fp)
         else:

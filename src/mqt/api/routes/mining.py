@@ -43,6 +43,7 @@ class CrossIcRequest(BaseModel):
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
     recent_periods: int = Field(default=12, ge=6, le=36)
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 class CrossMlRequest(BaseModel):
@@ -57,6 +58,7 @@ class CrossMlRequest(BaseModel):
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
     save: bool = Field(default=True, description="保存测试段得分与模型权重")
     key: str = Field(default="ml_gbm", min_length=1, max_length=64)
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 def _validate_fundamental_cols(cols: list[str]) -> tuple[str, ...]:
@@ -153,7 +155,7 @@ def _split_fundamental_factors(
 
 
 def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
-    symbols = universe_symbols(db, req.max_stocks, req.symbols)
+    symbols = universe_symbols(db, req.max_stocks, req.symbols, market=req.market)
     all_factors, _ = resolve_factors(db)
     fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
     factors, excluded = _split_fundamental_factors(all_factors, fundamental_cols)
@@ -206,7 +208,7 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
 
 
 def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
-    symbols = universe_symbols(db, req.max_stocks, req.symbols)
+    symbols = universe_symbols(db, req.max_stocks, req.symbols, market=req.market)
     features, missing = resolve_factors(db, req.features)
     if missing:
         raise ValueError(f"未知因子: {missing}")
@@ -569,13 +571,13 @@ _DEFAULT_BEAR_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "a158_cord5", "
 _DEFAULT_CHOP_KEYS = ["a158_corr10", "a158_vstd10", "liquidity", "pb", "reversal20"]
 
 
-def _merge_lhb_to_panel(db: Session, panel, start: str):
-    """面板 merge 龙虎榜月度因子列（lhb_count/lhb_net_log），月末对齐。"""
+def _merge_lhb_to_panel(db: Session, panel, start: str, freq: str = "M"):
+    """面板 merge 龙虎榜周期因子列（lhb_count/lhb_net_log），对齐到面板截面日。"""
     import pandas as pd
 
     from mqt.data.lhb import lhb_monthly_factors
 
-    lhb = lhb_monthly_factors(db, start)
+    lhb = lhb_monthly_factors(db, start, freq=freq)
     if lhb.empty:
         return panel
     panel_ts = pd.to_datetime(sorted(panel["date"].unique()))
@@ -745,28 +747,34 @@ class TimingComboRequest(BaseModel):
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
     hold_months: int = Field(default=1, ge=1, le=6)
+    market: Literal["A", "HK"] = Field(default="A")
 
 
 def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
     from mqt.research.factor_timing import factor_timing
     from mqt.research.learned_factors import attach_learned, list_learned
 
-    symbols = universe_symbols(db, req.max_stocks, None)
+    symbols = universe_symbols(db, req.max_stocks, None, market=req.market)
     all_factors, _ = resolve_factors(db)
+    hk = req.market == "HK"
+    fund = () if hk else ("pb",)
     # 价值 pb 为基本面列：启用 pb 需把面板带 fundamental 列构建
-    factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
+    factors, _excluded = _split_fundamental_factors(all_factors, fund)
     panel = get_cross_panel(
         db, symbols, factors, start=req.start, horizon=req.horizon,
-        refresh=req.refresh, fundamental_cols=("pb",),
+        refresh=req.refresh, fundamental_cols=fund,
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    panel = _merge_lhb_to_panel(db, panel, req.start)
-    if "lhb_net_log" not in panel.columns:
-        raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
+    if not hk:
+        panel = _merge_lhb_to_panel(db, panel, req.start)
+        if "lhb_net_log" not in panel.columns:
+            raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
 
     learned = {r.key for r in list_learned(db)}
     factor_keys = list(req.factor_keys or _DEFAULT_TIMING_KEYS)
+    if hk:
+        factor_keys = [k for k in factor_keys if k not in ("lhb_net_log", "pb")]
     learned_keys = [k for k in factor_keys if k in learned]
     if req.factor_keys is None:
         extra = [k for k in ("ml_gbm", "deep_lstm") if k in learned and k not in factor_keys]

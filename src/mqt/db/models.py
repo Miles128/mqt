@@ -251,6 +251,7 @@ class UniverseStock(Base):
 
     symbol: Mapped[str] = mapped_column(String(12), primary_key=True)
     name: Mapped[str] = mapped_column(String(64), default="")
+    market: Mapped[str] = mapped_column(String(8), default="A")
     added_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     last_bar_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
@@ -258,6 +259,7 @@ class UniverseStock(Base):
         return {
             "symbol": self.symbol,
             "name": self.name,
+            "market": self.market,
             "last_bar_date": self.last_bar_date.isoformat() if self.last_bar_date else None,
         }
 

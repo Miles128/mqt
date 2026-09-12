@@ -31,14 +31,25 @@ def get_symbol_panel(db: Session, symbol: str, limit: int = 5000) -> pd.DataFram
     return enrich_fundamental_columns(db, df, symbol)
 
 
-def universe_symbols(db: Session, max_stocks: int, symbols: list[str] | None) -> list[str]:
-    """挖掘标的集合：显式列表优先，否则按代码序取前 max_stocks。"""
+def universe_symbols(
+    db: Session,
+    max_stocks: int,
+    symbols: list[str] | None,
+    market: str = "A",
+) -> list[str]:
+    """挖掘标的集合：显式列表优先，否则按市场 + 代码序取前 max_stocks。
+
+    默认只要 A 股，避免港股混进已验证的 A 股研究池。
+    """
     if symbols:
         return symbols
     return [
         s.symbol
         for s in db.scalars(
-            select(UniverseStock).order_by(UniverseStock.symbol).limit(max_stocks)
+            select(UniverseStock)
+            .where(UniverseStock.market == market)
+            .order_by(UniverseStock.symbol)
+            .limit(max_stocks)
         )
     ]
 
@@ -72,6 +83,7 @@ def get_cross_panel(
     refresh: bool = False,
     stats: dict[str, object] | None = None,
     fundamental_cols: tuple[str, ...] = (),
+    freq: str = "M",
 ) -> pd.DataFrame | None:
     """全市场截面面板：命中缓存秒回，数据更新自动增量重算。
 
@@ -87,4 +99,5 @@ def get_cross_panel(
         refresh=refresh,
         stats=stats,
         fundamental_cols=fundamental_cols,
+        freq=freq,
     )

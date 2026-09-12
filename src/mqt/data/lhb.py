@@ -114,11 +114,11 @@ def _trading_days(start: str, end: str) -> list[date_type]:
         return [d.date() for d in days]
 
 
-def lhb_monthly_factors(db: Session, start: str) -> pd.DataFrame:
-    """月度龙虎榜因子：每 (月末截面日, symbol) 一行。
+def lhb_monthly_factors(db: Session, start: str, freq: str = "M") -> pd.DataFrame:
+    """周期龙虎榜因子：每 (截面日, symbol) 一行。
 
-    月末日按当月最后一个龙虎榜有数据的日期近似（与面板月末截面匹配：
-    面板日期为当月最后交易日，龙虎榜日数据按月归集到该月）。
+    freq=M：按月归集（与月末面板对齐）；freq=W：按 W-FRI 周归集。
+    组合/IC 按面板 date 再映射一次，这里先输出周期末日。
     """
     rows = db.scalars(
         select(LhbDetail).where(LhbDetail.date >= date_type.fromisoformat(start)).order_by(LhbDetail.date)
@@ -127,10 +127,11 @@ def lhb_monthly_factors(db: Session, start: str) -> pd.DataFrame:
         return pd.DataFrame(columns=["date", "symbol", "lhb_count", "lhb_net_log", "lhb_buy_pct"])
     df = pd.DataFrame([r.to_dict() for r in rows])
     df["date"] = pd.to_datetime(df["date"])
-    df["month"] = df["date"].dt.to_period("M")
+    period = "W-FRI" if freq == "W" else "M"
+    df["period"] = df["date"].dt.to_period(period)
 
     grouped = (
-        df.groupby(["month", "symbol"], as_index=False)
+        df.groupby(["period", "symbol"], as_index=False)
         .agg(
             lhb_count=("date", "count"),
             net_buy_sum=("net_buy", lambda s: s.dropna().sum()),
@@ -139,8 +140,6 @@ def lhb_monthly_factors(db: Session, start: str) -> pd.DataFrame:
     grouped["lhb_net_log"] = np.log1p(grouped["net_buy_sum"] / 1e4).replace(0.0, np.nan)
     grouped = grouped.drop(columns=["net_buy_sum"])
 
-    # 月末截面日对齐：面板 date 为当月最后交易日；近似用该股票当月最后一次上榜日
-    # 作为截面日（组合/IC 按面板 date 对齐时会重映射，这里先输出月末）
-    grouped["date"] = grouped["month"].dt.end_time.dt.normalize()
-    grouped = grouped.drop(columns=["month"])
+    grouped["date"] = grouped["period"].dt.end_time.dt.normalize()
+    grouped = grouped.drop(columns=["period"])
     return grouped[["date", "symbol", "lhb_count", "lhb_net_log"]]

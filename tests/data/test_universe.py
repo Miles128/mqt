@@ -33,3 +33,12 @@ def test_pick_targets_symbols_filter() -> None:
 def test_pick_targets_unknown_mode() -> None:
     with pytest.raises(ValueError, match="未知下载模式"):
         _pick_targets([], None, "bogus")
+
+
+def test_hk_row_code_name_normalizes() -> None:
+    import pandas as pd
+
+    from mqt.data.universe import _hk_row_code_name
+
+    row = pd.Series({"代码": "700", "名称": "腾讯控股"})
+    assert _hk_row_code_name(row) == ("hk00700", "腾讯控股")

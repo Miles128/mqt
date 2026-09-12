@@ -403,6 +403,8 @@ export function sectorRotation(horizon = 20): Promise<{
 export interface MarketStatus {
   total: number;
   with_bars: number;
+  hk_total?: number;
+  hk_with_bars?: number;
   task: {
     id: number;
     kind?: string;
@@ -618,6 +620,7 @@ export function crossIc(req: {
   fundamental_cols?: string[];
   async_run?: boolean;
   recent_periods?: number;
+  market?: "A" | "HK";
 }): Promise<{ task_id: number }> {
   return request("/api/v1/research/cross-ic", {
     method: "POST",
@@ -635,6 +638,7 @@ export function crossMl(req: {
   refresh?: boolean;
   fundamental_cols?: string[];
   async_run?: boolean;
+  market?: "A" | "HK";
 }): Promise<{ task_id: number }> {
   return request("/api/v1/research/cross-ml", {
     method: "POST",
@@ -647,18 +651,25 @@ export function getMarketStatus(): Promise<MarketStatus> {
   return request("/api/v1/market/status");
 }
 
-export function refreshUniverse(): Promise<{ added: number; total: number; renamed: number; delisted: string[] }> {
-  return request("/api/v1/market/universe/refresh", { method: "POST" });
+export function refreshUniverse(
+  market: "A" | "HK" = "A",
+): Promise<{ added: number; total: number; renamed: number; delisted: string[]; market?: string }> {
+  return request("/api/v1/market/universe/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ market }),
+  });
 }
 
 export function startMarketDownload(
   workers = 6,
   mode: "missing" | "update" = "missing",
+  market: "A" | "HK" = "A",
 ): Promise<{ task: MarketStatus["task"] }> {
   return request("/api/v1/market/download", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workers, mode }),
+    body: JSON.stringify({ workers, mode, market }),
   });
 }
 
@@ -739,6 +750,7 @@ export function timingCombo(req: {
   train_frac?: number | null;
   refresh?: boolean;
   hold_months?: number;
+  market?: "A" | "HK";
 }): Promise<{ task_id: number }> {
   return postTask("/api/v1/research/timing-combo", req);
 }

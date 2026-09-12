@@ -43,6 +43,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
   const [topNFactors, setTopNFactors] = useState("10");
   const [topK, setTopK] = useState("20");
   const [fee, setFee] = useState("0.0003");
+  const [market, setMarket] = useState<"A" | "HK">("A");
   const [busy, setBusy] = useState<"universe" | "download" | "ic" | "ml" | "combo" | null>(null);
 
   const loadStatus = async () => {
@@ -53,12 +54,13 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
     }
   };
 
-  const doRefreshUniverse = async () => {
+  const doRefreshUniverse = async (target: "A" | "HK" = market) => {
     setBusy("universe");
     try {
-      const r = await refreshUniverse();
+      const r = await refreshUniverse(target);
       const extra = r.delisted.length > 0 ? `，疑似退市 ${r.delisted.length} 只` : "";
-      onError(`股票池刷新完成：共 ${r.total} 只（新增 ${r.added}，改名 ${r.renamed}${extra}）`);
+      const label = target === "HK" ? "港股" : "A 股";
+      onError(`${label}股票池刷新完成：共 ${r.total} 只（新增 ${r.added}，改名 ${r.renamed}${extra}）`);
       await loadStatus();
     } catch (e) {
       onError((e as Error).message);
@@ -67,14 +69,15 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
     }
   };
 
-  const doDownload = async (mode: "missing" | "update" = "missing") => {
+  const doDownload = async (mode: "missing" | "update" = "missing", target: "A" | "HK" = market) => {
     setBusy("download");
     try {
-      const r = await startMarketDownload(6, mode);
+      const r = await startMarketDownload(6, mode, target);
+      const label = target === "HK" ? "港股" : "A 股";
       onError(
         mode === "update"
-          ? `增量更新已启动（${r.task?.total ?? "?"} 只，补最新行情）`
-          : `全市场下载已启动（${r.task?.total ?? "?"} 只，约 7-10 分钟，可在本页查看进度）`,
+          ? `${label}增量更新已启动（${r.task?.total ?? "?"} 只，补最新行情）`
+          : `${label}日线下载已启动（${r.task?.total ?? "?"} 只）`,
       );
       await loadStatus();
       window.setTimeout(() => void loadStatus(), 3000);
@@ -94,6 +97,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         start: start.trim() || undefined,
         refresh,
         fundamental_cols: parseCols(fundamentalCols),
+        market,
       });
       const task = await pollMiningTask(task_id, onError);
       if (task.status === "failed") {
@@ -140,6 +144,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
         start: start.trim() || undefined,
         top_k: 20,
         fundamental_cols: parseCols(fundamentalCols),
+        market,
       });
       const task = await pollMiningTask(task_id, onError);
       if (task.status === "failed") {
@@ -218,18 +223,26 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
       <div className="card-form form">
         <div className="list-head">
           <span className="muted">
-            全市场：{status?.with_bars ?? 0}/{status?.total ?? 0} 只有数据
+            A 股：{status?.with_bars ?? 0}/{status?.total ?? 0}
+            {` · 港股：${status?.hk_with_bars ?? 0}/${status?.hk_total ?? 0}`}
             {taskRunning && ` · 下载中 ${taskPct}%（${task.done}/${task.total}）`}
           </span>
           <div className="form-row">
+            <label className="field">
+              <span className="field-label">市场</span>
+              <select value={market} onChange={(e) => setMarket(e.target.value as "A" | "HK")}>
+                <option value="A">A 股</option>
+                <option value="HK">港股</option>
+              </select>
+            </label>
             <button className="btn btn-ghost" disabled={busy !== null} onClick={() => void doRefreshUniverse()}>
-              {busy === "universe" ? "刷新中…" : "刷新股票池"}
+              {busy === "universe" ? "刷新中…" : market === "HK" ? "刷新港股池" : "刷新股票池"}
             </button>
             <button className="btn btn-ghost" disabled={busy !== null || taskRunning} onClick={() => void doDownload("update")}>
               增量更新行情
             </button>
             <button className="btn" disabled={busy !== null || taskRunning} onClick={() => void doDownload("missing")}>
-              {taskRunning ? "下载中…" : "下载全市场日线"}
+              {taskRunning ? "下载中…" : market === "HK" ? "下载港股日线" : "下载全市场日线"}
             </button>
           </div>
         </div>
