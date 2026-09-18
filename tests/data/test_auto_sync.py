@@ -70,9 +70,16 @@ def test_lhb_auto_start_lookback_when_empty() -> None:
     assert lhb_auto_start(None, date(2026, 9, 13), lookback_days=30) == "20260814"
 
 
-def test_auto_download_enabled_default_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_auto_download_enabled_default_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 默认关闭（避免 API 进程内联网轮询争抢写锁/限流）
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.delenv("MQT_AUTO_DOWNLOAD", raising=False)
+    assert auto_download_enabled() is False
+
+
+def test_auto_download_enabled_explicit_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("MQT_AUTO_DOWNLOAD", "1")
     assert auto_download_enabled() is True
 
 
