@@ -70,8 +70,16 @@ def refresh_universe(db: Session, market: str = "A") -> dict[str, object]:
         elif name and stock.name != name:
             stock.name = name
             renamed += 1
-    db.commit()
+    # 状态落库：不在最新列表 → delisted；重新出现 → active（复牌/更名恢复）
     delisted = sorted(set(existing) - listed)
+    for code in delisted:
+        if getattr(existing[code], "status", "active") != "delisted":
+            existing[code].status = "delisted"
+    for code in listed:
+        stock = existing.get(code)
+        if stock is not None and getattr(stock, "status", "active") != "active":
+            stock.status = "active"
+    db.commit()
     total = db.scalar(
         select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "A")
     )

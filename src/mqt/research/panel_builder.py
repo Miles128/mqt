@@ -21,7 +21,18 @@ from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
 logger = logging.getLogger(__name__)
 
-_WORKERS = 1
+def panel_workers() -> int:
+    """面板构建并发度：默认 1（进程池在后台线程/forkserver 下有兼容坑），
+    可用 MQT_PANEL_WORKERS 覆盖。"""
+    import os
+
+    try:
+        return max(1, min(16, int(os.environ.get("MQT_PANEL_WORKERS", "1"))))
+    except ValueError:
+        return 1
+
+
+_WORKERS = panel_workers()
 
 _BAR_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct",
