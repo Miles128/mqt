@@ -44,10 +44,7 @@ def bars(
 
 @router.post("/bars/refresh")
 def refresh(req: RefreshRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        result = refill_symbol(db, req.symbol, start=req.start)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    result = refill_symbol(db, req.symbol, start=req.start)
     return result
 
 

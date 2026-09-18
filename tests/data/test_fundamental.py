@@ -12,21 +12,22 @@ from mqt.data.fundamental import (
     enrich_fundamental_columns,
 )
 from mqt.db.models import Financial, ValuationBar
-from mqt.db.session import SessionLocal, init_db
 
 
 @pytest.fixture
-def db():
-    init_db()
-    session = SessionLocal()
-    from mqt.db.models import Bar
+def db(tmp_path):
+    """隔离临时库（不再读写真实 mqt.db，可并行、无污染）。"""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
 
-    session.query(Bar).filter(Bar.symbol == "TESTF").delete()
-    session.query(ValuationBar).filter(ValuationBar.symbol == "TESTF").delete()
-    session.query(Financial).filter(Financial.symbol == "TESTF").delete()
-    session.commit()
+    from mqt.db.models import Base
+
+    engine = create_engine(f"sqlite:///{tmp_path/'fund.db'}")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
     yield session
     session.close()
+    engine.dispose()
 
 
 def test_default_announce_dates() -> None:

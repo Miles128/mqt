@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -34,15 +33,10 @@ _stop = threading.Event()
 
 
 def auto_download_enabled() -> bool:
-    """自动补数默认关闭（显式设 MQT_AUTO_DOWNLOAD=1 才启用）。
+    """自动补数默认关闭（见 mqt.config.auto_download_enabled）。"""
+    from mqt.config import auto_download_enabled as _enabled
 
-    默认关闭原因：API 进程内联网轮询会与显式下载任务争抢 SQLite 写锁、
-    触发数据源限流，且后台线程不可控；需要时显式开启或走独立 worker。
-    """
-    if os.environ.get("PYTEST_CURRENT_TEST"):
-        return False
-    raw = os.environ.get("MQT_AUTO_DOWNLOAD", "0").strip().lower()
-    return raw in {"1", "true", "yes", "on"}
+    return _enabled()
 
 
 def _today_sh() -> date:

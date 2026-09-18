@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -78,11 +78,8 @@ def _build_screen_panel(db: Session, req: ScreenRequest):
 
 @router.post("/screener/run")
 def run_screener(req: ScreenRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        panel, cache = _build_screen_panel(db, req)
-        snap = screen_snapshot(panel, [c.model_dump() for c in req.conditions])
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    panel, cache = _build_screen_panel(db, req)
+    snap = screen_snapshot(panel, [c.model_dump() for c in req.conditions])
     show_cols = ["symbol", "date", *[c.key for c in req.conditions]]
     rows = snap[[c for c in show_cols if c in snap.columns]].to_dict(orient="records")
     for row in rows:
@@ -119,10 +116,7 @@ def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_session)
             name=symbol,
         )
         closes[symbol] = series
-    try:
-        result = optimize_portfolio(closes, method=req.method, max_weight=req.max_weight)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = optimize_portfolio(closes, method=req.method, max_weight=req.max_weight)
     return result
 
 
@@ -139,10 +133,7 @@ class PaperRebalanceRequest(BaseModel):
 
 @router.post("/paper/rebalance")
 def paper_rebalance(req: PaperRebalanceRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        return rebalance(db, req.weights, as_of=req.as_of)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return rebalance(db, req.weights, as_of=req.as_of)
 
 
 @router.post("/paper/settle")

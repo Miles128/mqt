@@ -57,19 +57,13 @@ def boards(db: Session = Depends(get_session)) -> dict[str, object]:
 
 @router.post("/boards/refresh")
 def refresh_boards(db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        result = refresh_all_boards(db)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    result = refresh_all_boards(db)
     return result
 
 
 @router.post("/boards/refresh_one")
 def refresh_one_board(req: BoardRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        return refresh_board(db, req.board, start=req.start)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return refresh_board(db, req.board, start=req.start)
 
 
 @router.get("/boards/bars")

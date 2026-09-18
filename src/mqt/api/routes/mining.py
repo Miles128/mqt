@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -178,10 +178,7 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
 @router.post("/research/cross-ic")
 def cross_ic(req: CrossIcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_cross_ic(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     # 后台线程不能创建 forkserver 进程池（macOS 会挂起）：任务模式强制串行；
     # 串行全市场 ~2-3 分钟，可接受。
     task_req = req.model_copy(update={"workers": 1})
@@ -191,10 +188,7 @@ def cross_ic(req: CrossIcRequest, db: Session = Depends(get_session)) -> dict[st
 @router.post("/research/cross-ml")
 def cross_ml(req: CrossMlRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_cross_ml(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "cross_ml", lambda s: _compute_cross_ml(s, req))}
 
 
@@ -310,10 +304,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
 @router.post("/research/combo-backtest")
 def combo_backtest(req: ComboRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_combo(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "combo", lambda s: _compute_combo(s, req))}
 
 
@@ -363,10 +354,7 @@ def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
 @router.post("/research/factor-refine")
 def factor_refine(req: RefineRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_refine(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "refine", lambda s: _compute_refine(s, req))}
 
 
@@ -412,10 +400,7 @@ def _compute_ortho(db: Session, req: OrthoRequest) -> dict[str, object]:
 @router.post("/research/factor-ortho")
 def factor_ortho(req: OrthoRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_ortho(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}
 
 

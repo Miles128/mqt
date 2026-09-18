@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-import os
-
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from mqt.config import database_url as _database_url
 from mqt.db.models import Base
 
-_DATABASE_URL = os.environ.get(
-    "QUANTTRADE_DATABASE_URL",
-    "sqlite:///./mqt.db",
-)
+_DATABASE_URL = _database_url()
 
 _IS_SQLITE = _DATABASE_URL.startswith("sqlite")
 

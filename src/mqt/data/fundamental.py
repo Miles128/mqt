@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from mqt.db.models import BoardBar, Financial, ValuationBar
+from mqt.errors import InvalidError, NotFoundError, UpstreamError
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def fetch_valuation_history(symbol: str) -> list[dict[str, object]]:
             value = row["value"]
             entry[col] = float(value) if value == value else None
     if not merged:
-        raise RuntimeError(f"估值数据获取失败 {symbol}: {'; '.join(errors) or '全部指标为空'}")
+        raise UpstreamError(f"估值数据获取失败 {symbol}: {'; '.join(errors) or '全部指标为空'}")
     rows = [merged[day] for day in sorted(merged)]
     for entry in rows:
         for col in dict(_VALUATION_INDICATORS).values():
@@ -60,7 +61,7 @@ def fetch_valuation_history(symbol: str) -> list[dict[str, object]]:
 def refresh_valuation(db: Session, symbol: str) -> dict[str, object]:
     rows = fetch_valuation_history(symbol)
     if not rows:
-        raise RuntimeError(f"{symbol} 估值数据为空")
+        raise NotFoundError(f"{symbol} 估值数据为空")
     existing = set(db.scalars(select(ValuationBar.date).where(ValuationBar.symbol == symbol)).all())
     inserted = 0
     for raw in rows:
@@ -124,7 +125,7 @@ def fetch_financial_history(symbol: str) -> list[dict[str, object]]:
     try:
         df = ak.stock_financial_analysis_indicator(symbol=symbol)
     except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"财务数据获取失败 {symbol}: {exc}") from exc
+        raise UpstreamError(f"财务数据获取失败 {symbol}: {exc}") from exc
     if df is None or df.empty:
         return []
     rows: list[dict[str, object]] = []
@@ -159,7 +160,7 @@ def fetch_financial_history(symbol: str) -> list[dict[str, object]]:
 def refresh_financial(db: Session, symbol: str) -> dict[str, object]:
     rows = fetch_financial_history(symbol)
     if not rows:
-        raise RuntimeError(f"{symbol} 财务数据为空")
+        raise NotFoundError(f"{symbol} 财务数据为空")
     existing = {
         r.report_date: r
         for r in db.scalars(select(Financial).where(Financial.symbol == symbol)).all()
@@ -219,12 +220,12 @@ def fetch_financial_quarter(report_date: str) -> list[dict[str, object]]:
     try:
         df = ak.stock_yjbb_em(date=report_date)
     except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"财务季报获取失败 {report_date}: {exc}") from exc
+        raise UpstreamError(f"财务季报获取失败 {report_date}: {exc}") from exc
     if df is None or df.empty:
         return []
     report = _parse_date(report_date)
     if report is None:
-        raise RuntimeError(f"非法报告期: {report_date}")
+        raise InvalidError(f"非法报告期: {report_date}")
     rows: list[dict[str, object]] = []
     for _, src in df.iterrows():
         symbol = str(src.get("股票代码", "")).strip().zfill(6)
@@ -330,7 +331,7 @@ def fetch_board_list() -> tuple[str, list[str]]:
             return "ths", [str(name) for name in df["name"].tolist()]
     except Exception as exc:  # noqa: BLE001
         logger.warning("同花顺板块列表失败: %s", exc)
-    raise RuntimeError("行业板块列表获取失败（东财/同花顺均不可用）")
+    raise UpstreamError("行业板块列表获取失败（东财/同花顺均不可用）")
 
 
 def fetch_board_bars(
@@ -356,10 +357,10 @@ def fetch_board_bars(
                         "成交额": "amount",
                     },
                 )
-            raise RuntimeError("东财返回空")
+            raise UpstreamError("东财返回空")
         except Exception as exc:  # noqa: BLE001
             if source == "em":
-                raise RuntimeError(f"行业板块行情获取失败 {board}: {exc}") from exc
+                raise UpstreamError(f"行业板块行情获取失败 {board}: {exc}") from exc
             logger.warning("东财板块行情失败 %s，降级同花顺: %s", board, exc)
     if source in (None, "ths"):
         try:
@@ -381,7 +382,7 @@ def fetch_board_bars(
                 )
         except Exception as exc:  # noqa: BLE001
             logger.warning("同花顺板块行情失败 %s: %s", board, exc)
-    raise RuntimeError(f"行业板块行情获取失败 {board}（东财/同花顺均不可用）")
+    raise UpstreamError(f"行业板块行情获取失败 {board}（东财/同花顺均不可用）")
 
 
 def refresh_board(
@@ -389,7 +390,7 @@ def refresh_board(
 ) -> dict[str, object]:
     rows = fetch_board_bars(board, start=start, source=source)
     if not rows:
-        raise RuntimeError(f"{board} 行情为空")
+        raise NotFoundError(f"{board} 行情为空")
     existing = set(db.scalars(select(BoardBar.date).where(BoardBar.symbol == board)).all())
     inserted = 0
     for raw in rows:
