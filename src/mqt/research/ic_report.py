@@ -7,7 +7,6 @@ import pandas as pd
 
 from mqt.expressions.engine import FactorDef
 
-_MIN_STOCKS_PER_CROSS = 50
 
 def _as_wide(panel: pd.DataFrame, features: list[str] | None = None) -> pd.DataFrame:
     """长表 → 宽表（宽表直接返回）。
@@ -31,40 +30,23 @@ def cross_sectional_ic_report(
     *,
     min_abs_ic: float = 0.02,
 ) -> list[dict[str, object]]:
-    """面板 → 每因子截面 IC 序列 → 统计报告（按 |平均 IC| 排序）。
+    """面板 → 每因子截面 IC 统计报告（按 |平均 IC| 排序）。
 
-    向量化：宽表按日期分组，整列 rank 后矩阵化算 Spearman，
-    避免长表逐行展开（4100 万行）与逐因子过滤的巨额开销。
+    IC 计算委托唯一内核 kernels.cross_sectional_ic；本函数只做
+    "因子元信息拼装 + 筛选 + 排序"。
     """
+    from mqt.research.kernels import cross_sectional_ic, ic_stats
+
     wide = _as_wide(panel)
     factor_keys = [f.key for f in factors if f.key in wide.columns]
     if "fwd_ret" not in wide.columns:
         raise ValueError("面板缺少 fwd_ret 列")
-    series_by_factor: dict[str, list[float]] = {k: [] for k in factor_keys}
-    for _date, group in wide.groupby("date", sort=True):
-        if len(group) < _MIN_STOCKS_PER_CROSS:
-            continue
-        fwd_rank = group["fwd_ret"].rank()
-        for key in factor_keys:
-            x = group[key].rank()
-            mask = x.notna() & fwd_rank.notna()
-            if mask.sum() < _MIN_STOCKS_PER_CROSS:
-                continue
-            xv = x[mask].to_numpy(dtype=float)
-            yv = fwd_rank[mask].to_numpy(dtype=float)
-            xm = xv - xv.mean()
-            ym = yv - yv.mean()
-            denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
-            if denom > 0:
-                series_by_factor[key].append(float((xm * ym).sum() / denom))
-    report: list[dict[str, object]] = []
+    if not factor_keys:
+        return []
+    stats = ic_stats(cross_sectional_ic(wide, factor_keys))
     by_key = {f.key: f for f in factors}
-    for key, ics in series_by_factor.items():
-        if len(ics) < 4:
-            continue
-        ics_arr = np.array(ics)
-        mean_ic = float(ics_arr.mean())
-        std_ic = float(ics_arr.std(ddof=1))
+    report: list[dict[str, object]] = []
+    for key, st in stats.items():
         factor = by_key[key]
         report.append(
             {
@@ -72,10 +54,10 @@ def cross_sectional_ic_report(
                 "name": factor.name,
                 "group": factor.group,
                 "category": factor.category,
-                "ic_mean": round(mean_ic, 4),
-                "ic_ir": round(mean_ic / std_ic, 4) if std_ic > 0 else 0.0,
-                "ic_positive_ratio": round(float((ics_arr > 0).mean()), 4),
-                "samples": int(len(ics)),
+                "ic_mean": round(st["ic_mean"], 4),
+                "ic_ir": round(st["ic_ir"], 4),
+                "ic_positive_ratio": round(st["ic_positive_ratio"], 4),
+                "samples": int(st["samples"]),
             }
         )
     report.sort(key=lambda r: abs(r["ic_mean"]), reverse=True)

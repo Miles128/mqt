@@ -21,7 +21,6 @@ from mqt.research.factor_combo import (
     _monthly_score,
 )
 
-_MIN_STOCKS_PER_CROSS = 50
 LIVE_HOLD_MONTHS = 3
 LIVE_TOP_K = 50
 LIVE_HORIZON = 60
@@ -35,37 +34,10 @@ def hold_aligned_horizon(hold_months: int, explicit: int | None = None) -> int:
 
 
 def ic_matrix(panel: pd.DataFrame, factor_keys: list[str]) -> pd.DataFrame:
-    """面板 → 每截面日的因子 Spearman IC 矩阵（index=date，columns=factor_keys）。
+    """面板 → 每截面日的因子 Spearman IC 矩阵（**唯一实现见 kernels**）。"""
+    from mqt.research.kernels import cross_sectional_ic
 
-    与 cross_sectional_ic_report 相同的向量化 spearman，但保留逐期序列
-    供滚动窗口使用（每期因子需 ≥50 只有效股票，否则该期置 NaN）。
-    """
-    if "fwd_ret" not in panel.columns or "date" not in panel.columns:
-        raise ValueError("面板缺少 date/fwd_ret 列")
-    missing = [k for k in factor_keys if k not in panel.columns]
-    if missing:
-        raise ValueError(f"面板缺少因子列: {missing}")
-    wide = panel[["date", "fwd_ret", *factor_keys]].copy()
-    rows: dict[pd.Timestamp, dict[str, float]] = {}
-    for day, group in wide.groupby("date", sort=True):
-        if len(group) < _MIN_STOCKS_PER_CROSS:
-            continue
-        fwd_rank = group["fwd_ret"].rank()
-        out: dict[str, float] = {}
-        for key in factor_keys:
-            x = group[key].rank()
-            mask = x.notna() & fwd_rank.notna()
-            if mask.sum() < _MIN_STOCKS_PER_CROSS:
-                continue
-            xv = x[mask].to_numpy(dtype=float)
-            yv = fwd_rank[mask].to_numpy(dtype=float)
-            xm = xv - xv.mean()
-            ym = yv - yv.mean()
-            denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
-            if denom > 0:
-                out[key] = float((xm * ym).sum() / denom)
-        rows[day] = out
-    return pd.DataFrame.from_dict(rows, orient="index").sort_index()
+    return cross_sectional_ic(panel, factor_keys)
 
 
 def _rolling_weights(
@@ -76,18 +48,17 @@ def _rolling_weights(
     mode: str = "ic",
     vote_ic: pd.DataFrame | None = None,
 ) -> list[dict[str, float]]:
-    """滚动窗口 IC → 每期因子权重（启用达标才启用，权重=ICIR/Σ|ICIR|）。
+    """滚动窗口 IC → 每期因子权重（内核口径：ICIR 归一化 + 阈值过滤）。
 
-    mode：ic=裸滚动 IC 阈值（稳健，默认）；icir=ICIR 阈值（滚动 12 期
-    分母噪声大，调优实测弱于 ic，保留为可选）。vote_ic：传入更长窗口
-    IC 矩阵时启用"双窗口投票"——长窗口 IC 也需达标才启用（降低单窗口
-    偶然性，实测与默认相当但略稳）。调优实测：指数平滑权重大幅变差
-    （近端加权放大噪声），故不支持。
+    mode：ic=裸滚动 IC 阈值（默认，稳健）；icir=ICIR 阈值（滚动 12 期分母
+    噪声大，实测弱于 ic）。vote_ic：双窗口投票（长窗口 IC 也需达标）。
     """
+    from mqt.research.kernels import icir, normalise_icir
+
     periods: list[dict[str, float]] = []
     for i in range(window, len(ic)):
         win = ic.iloc[i - window : i]
-        weights: dict[str, float] = {}
+        scores: dict[str, float] = {}
         for key in ic.columns:
             valid = win[key].dropna()
             if len(valid) < max(4, window // 3):
@@ -107,11 +78,8 @@ def _rolling_weights(
                 slow_mean = float(slow_valid.mean())
                 if abs(slow_mean) < min_abs_ic * 0.7:
                     continue
-            weights[key] = mean_ic / std_ic
-        total = float(sum(abs(v) for v in weights.values()))
-        if total > 0:
-            weights = {k: v / total for k, v in weights.items()}
-        periods.append(weights)
+            scores[key] = icir(mean_ic, std_ic)
+        periods.append(normalise_icir(scores) if scores else {})
     return periods
 
 
