@@ -117,7 +117,7 @@ def _trading_days(start: str, end: str) -> list[date_type]:
 def lhb_monthly_factors(db: Session, start: str, freq: str = "M") -> pd.DataFrame:
     """周期龙虎榜因子：每 (截面日, symbol) 一行。
 
-    freq=M：按月归集（与月末面板对齐）；freq=W：按 W-FRI 周归集。
+    freq=M：按月归集；freq=W：按 W-FRI 周归集；freq=D：按自然日归集（日频面板）。
     组合/IC 按面板 date 再映射一次，这里先输出周期末日。
     """
     rows = db.scalars(
@@ -127,7 +127,7 @@ def lhb_monthly_factors(db: Session, start: str, freq: str = "M") -> pd.DataFram
         return pd.DataFrame(columns=["date", "symbol", "lhb_count", "lhb_net_log", "lhb_buy_pct"])
     df = pd.DataFrame([r.to_dict() for r in rows])
     df["date"] = pd.to_datetime(df["date"])
-    period = "W-FRI" if freq == "W" else "M"
+    period = {"W": "W-FRI", "D": "D"}.get(freq, "M")
     df["period"] = df["date"].dt.to_period(period)
 
     grouped = (

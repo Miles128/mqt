@@ -54,6 +54,7 @@ def monthly_rebalance(
     stamp: float = STAMP_DUTY_A,
     neutralize: bool = True,
     risk_keys: list[str] | None = None,
+    periods_per_year: int = 12,
     liquidity_col: str | None = None,
     liquidity_floor: float = 0.0,
     index_fwd: dict | None = None,
@@ -135,7 +136,7 @@ def monthly_rebalance(
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     if not combo_rets:
         raise ValueError("无可回测期：面板截面均不足（请先下载完整月度数据）")
-    metrics = _metrics(combo_rets, bench_rets, index_rets or None)
+    metrics = _metrics(combo_rets, bench_rets, index_rets or None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / max(len(combo_rets), 1), 4)
     return {
         "months": len(combo_rets),
@@ -176,19 +177,26 @@ def _metrics(
     combo_rets: list[float],
     bench_rets: list[float],
     index_rets: list[float] | None = None,
+    *,
+    periods_per_year: int = 12,
 ) -> dict[str, float | None]:
-    """月度收益序列 → 年化/回撤/夏普/胜率/超额。"""
+    """收益序列 → 年化/回撤/夏普/胜率/超额。
+
+    periods_per_year：年化与夏普的换算基数（M=12 / W=52 / D=252）。
+    非月频必须传对，否则年化会被按"月"错误放大/缩小。
+    """
+    ppy = max(1, int(periods_per_year))
     combo = pd.Series(combo_rets)
     bench = pd.Series(bench_rets)
     if len(combo) < 2:
         return {}
-    ann = float((1 + combo).prod() ** (12 / len(combo)) - 1)
-    bench_ann = float((1 + bench).prod() ** (12 / len(bench)) - 1)
+    ann = float((1 + combo).prod() ** (ppy / len(combo)) - 1)
+    bench_ann = float((1 + bench).prod() ** (ppy / len(bench)) - 1)
     cum = float((1 + combo).prod() - 1)
     equity = (1 + combo).cumprod()
     mdd = float((equity / equity.cummax() - 1).min())
-    vol = float(combo.std() * np.sqrt(12))
-    sharpe = float(combo.mean() / combo.std() * np.sqrt(12)) if combo.std() > 0 else 0.0
+    vol = float(combo.std() * np.sqrt(ppy))
+    sharpe = float(combo.mean() / combo.std() * np.sqrt(ppy)) if combo.std() > 0 else 0.0
     win = float((combo > 0).mean())
     beat = float((combo > bench).mean())
     excess = ann - bench_ann
@@ -222,6 +230,7 @@ def run_combo(
     slippage: float = 0.0,
     stamp: float = STAMP_DUTY_A,
     train_frac: float | None = None,
+    periods_per_year: int = 12,
 ) -> dict[str, object]:
     """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。
 
@@ -246,6 +255,7 @@ def run_combo(
             fee=fee,
             slippage=slippage,
             stamp=stamp,
+            periods_per_year=periods_per_year,
         )
         result = {"out_of_sample": out, "train_months": len(sorted(train["date"].unique()))}
         result["weights"] = {
@@ -265,6 +275,7 @@ def run_combo(
         fee=fee,
         slippage=slippage,
         stamp=stamp,
+        periods_per_year=periods_per_year,
     )
     result["weights"] = {
         k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)

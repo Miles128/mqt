@@ -102,6 +102,7 @@ def factor_timing(
     liquidity_col: str | None = "liquidity",
     liquidity_floor: float = 0.0,
     index_fwd: dict | None = None,
+    periods_per_year: int = 12,
 ) -> dict[str, object]:
     """滚动 IC 因子级择时组合回测。
 
@@ -236,7 +237,7 @@ def factor_timing(
         raise ValueError("无可回测期：截面不足或窗口覆盖全部日期")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets, index_rets or None)
+    metrics = _metrics(combo_rets, bench_rets, index_rets or None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
 
     usage: dict[str, int] = {}

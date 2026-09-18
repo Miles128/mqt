@@ -44,6 +44,7 @@ router.include_router(_signals_router)
 
 
 class CrossIcRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
@@ -58,6 +59,7 @@ class CrossIcRequest(BaseModel):
 
 
 class CrossMlRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     features: list[str] = Field(min_length=3, max_length=30)
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
@@ -85,7 +87,7 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
         start=req.start,
         horizon=req.horizon,
         workers=req.workers,
-        refresh=req.refresh,
+        refresh=req.refresh, freq=req.freq,
         stats=cache,
         fundamental_cols=fundamental_cols,
     )
@@ -141,7 +143,7 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
         features,
         start=req.start,
         horizon=req.horizon,
-        refresh=req.refresh,
+        refresh=req.refresh, freq=req.freq,
         stats=cache,
         fundamental_cols=fundamental_cols,
     )
@@ -192,6 +194,7 @@ def cross_ml(req: CrossMlRequest, db: Session = Depends(get_session)) -> dict[st
 
 
 class ComboRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     factor_keys: list[str] | None = Field(default=None, max_length=30)
     top_n_factors: int = Field(default=10, ge=3, le=30)
     symbols: list[str] | None = None
@@ -212,6 +215,7 @@ class ComboRequest(BaseModel):
 
 def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     from mqt.research.factor_combo import run_combo
+    from mqt.research.kernels import periods_per_year
 
     symbols = universe_symbols(db, req.max_stocks, req.symbols)
     all_factors, _ = resolve_factors(db)
@@ -224,7 +228,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         factors,
         start=req.start,
         horizon=req.horizon,
-        refresh=req.refresh,
+        refresh=req.refresh, freq=req.freq,
         stats=cache,
         fundamental_cols=fundamental_cols,
     )
@@ -288,6 +292,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         fee=req.fee,
         slippage=req.slippage,
         train_frac=req.train_frac,
+        periods_per_year=periods_per_year(req.freq),
     )
     result["factor_keys"] = factor_keys
     result["cache"] = cache
@@ -308,6 +313,7 @@ def combo_backtest(req: ComboRequest, db: Session = Depends(get_session)) -> dic
 
 
 class RefineRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
@@ -331,7 +337,7 @@ def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
         factors,
         start=req.start,
         horizon=req.horizon,
-        refresh=req.refresh,
+        refresh=req.refresh, freq=req.freq,
         stats=cache,
     )
     if panel is None or panel.empty:
@@ -358,6 +364,7 @@ def factor_refine(req: RefineRequest, db: Session = Depends(get_session)) -> dic
 
 
 class OrthoRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     factor_keys: list[str] = Field(min_length=1, max_length=30)
     risk_keys: list[str] = Field(default_factory=lambda: ["vol20"])
     max_stocks: int = Field(default=600, ge=50, le=5000)
@@ -385,7 +392,7 @@ def _compute_ortho(db: Session, req: OrthoRequest) -> dict[str, object]:
         factors,
         start=req.start,
         horizon=req.horizon,
-        refresh=req.refresh,
+        refresh=req.refresh, freq=req.freq,
         fundamental_cols=fundamental_cols,
     )
     if panel is None or panel.empty:
