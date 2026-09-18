@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -47,9 +47,20 @@ class FactorPreview(BaseModel):
 
 
 @router.get("/factors")
-def factors(db: Session = Depends(get_session)) -> dict[str, object]:
+def factors(
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_session),
+) -> dict[str, object]:
     rows = _all_factors(db)
-    return {"count": len(rows), "factors": [f.to_dict() for f in rows]}
+    page = rows[offset : offset + limit]
+    return {
+        "count": len(page),
+        "total": len(rows),
+        "limit": limit,
+        "offset": offset,
+        "factors": [f.to_dict() for f in page],
+    }
 
 
 @router.post("/factors", status_code=201)

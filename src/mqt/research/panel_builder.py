@@ -16,6 +16,7 @@ import pandas as pd
 
 from mqt.config import DATA_START
 from mqt.data.parquet_store import bars_source_sql
+from mqt.db.sqlsafe import idents, read_source
 from mqt.expressions.engine import FactorDef, eval_factor
 from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
@@ -236,10 +237,12 @@ def _read_bars_duckdb(
             ).fetchone()[0]
         except Exception:  # noqa: BLE001
             current_max = None
-        source = bars_source_sql(db_path, current_max=current_max)
+        source = read_source(bars_source_sql(db_path, current_max=current_max))
         from_sqlite = "sqlite_scan" in source
 
-        cols = "symbol, date, open, high, low, close, volume, amount, change_pct"
+        cols = idents(
+            ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct"]
+        )
         where: list[str] = []
         params: list[object] = []
         if from_sqlite:

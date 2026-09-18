@@ -77,9 +77,10 @@ def test_strategies_rejects_invalid_expr(client: TestClient) -> None:
 
 
 def test_factors_roundtrip(client: TestClient) -> None:
-    resp = client.get("/api/v1/factors")
+    resp = client.get("/api/v1/factors", params={"limit": 1000})
     assert resp.status_code == 200
-    assert resp.json()["count"] >= 200
+    # 内置因子库 200+（total 为全量，count 为当前页）
+    assert resp.json()["total"] >= 200
 
     resp = client.post(
         "/api/v1/factors",
@@ -92,7 +93,7 @@ def test_factors_roundtrip(client: TestClient) -> None:
     assert resp.status_code == 201, resp.text
     assert resp.json()["key"] == "my_mom"
 
-    resp = client.get("/api/v1/factors")
+    resp = client.get("/api/v1/factors", params={"limit": 1000})
     assert any(f["key"] == "my_mom" for f in resp.json()["factors"])
 
 
@@ -107,13 +108,17 @@ def test_factors_rejects_bad_name(client: TestClient) -> None:
 def test_ml_models_empty(client: TestClient) -> None:
     resp = client.get("/api/v1/research/ml-models")
     assert resp.status_code == 200
-    assert resp.json() == {"count": 0, "models": []}
+    body = resp.json()
+    assert body["count"] == 0 and body["models"] == []
+    assert {"total", "limit", "offset"} <= set(body)
 
 
 def test_learned_factors_empty(client: TestClient) -> None:
     resp = client.get("/api/v1/research/learned-factors")
     assert resp.status_code == 200
-    assert resp.json() == {"count": 0, "factors": []}
+    body = resp.json()
+    assert body["count"] == 0 and body["factors"] == []
+    assert {"total", "limit", "offset"} <= set(body)
 
 
 def test_cross_ic_empty_universe(client: TestClient) -> None:

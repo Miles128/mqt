@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from mqt.api.logging import RequestContextMiddleware, install
 from mqt.api.routes import (
     backtests,
     bars,
@@ -23,7 +24,7 @@ from mqt.api.routes import (
 from mqt.db.session import init_db
 from mqt.errors import DomainError
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-5s %(name)s | %(message)s")
+install(logging.INFO)  # 统一日志格式：含 [req=] [sid=] 归因
 logger = logging.getLogger(__name__)
 
 
@@ -57,6 +58,8 @@ def _cors_origins() -> list[str]:
 
     return cors_origins()
 
+
+app.add_middleware(RequestContextMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
