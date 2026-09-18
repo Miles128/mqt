@@ -66,3 +66,31 @@ def test_routes_do_not_import_session_directly() -> None:
         if any(i.endswith("SessionLocal") for i in _imports(p))
     ]
     assert not offenders, f"路由层不应直接导入 SessionLocal：{offenders}"
+
+
+def test_no_duplicate_ic_implementations() -> None:
+    """截面 IC 只在 kernels 实现一次：其他模块不得内联 Spearman 计算。
+
+    否则会重现"4 份 IC 副本、口径可能漂移"的历史问题。
+    """
+    markers = ("x - x.mean()", "xm * xm", "xv - xv.mean()")
+    offenders = []
+    for path in sorted((_SRC / "research").rglob("*.py")):
+        if path.name == "kernels.py":
+            continue
+        text = path.read_text()
+        if any(m in text for m in markers):
+            offenders.append(str(path.relative_to(_SRC)))
+    assert not offenders, f"截面 IC 出现重复内联实现（应走 kernels）：{offenders}"
+
+
+def test_ic_consumers_use_kernel() -> None:
+    """IC 消费方必须引用内核，而非各自实现。"""
+    consumers = {
+        "research/ic_report.py": "cross_sectional_ic",
+        "research/factor_timing.py": "cross_sectional_ic",
+        "research/factor_refine.py": "cross_sectional_ic",
+    }
+    for rel, symbol in consumers.items():
+        text = (_SRC / rel).read_text()
+        assert symbol in text, f"{rel} 未使用内核 {symbol}"

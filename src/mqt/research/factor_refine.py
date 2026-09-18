@@ -16,40 +16,24 @@ import pandas as pd
 
 from mqt.expressions.engine import FactorDef
 from mqt.research.cross_section import cross_sectional_ic_report
-
-_MIN_STOCKS_PER_CROSS = 50
+from mqt.research.kernels import MIN_STOCKS_PER_CROSS as _MIN_STOCKS_PER_CROSS  # noqa: E402
 
 
 def factor_ic_series(
     panel: pd.DataFrame, factor_keys: list[str]
 ) -> dict[str, np.ndarray]:
-    """每因子的截面 IC 序列（日期对齐为 dict key → ndarray，与 IC 报告同口径）。"""
-    series: dict[str, list[float]] = {k: [] for k in factor_keys}
-    dates: list[object] = []
-    for day, group in panel.groupby("date", sort=True):
-        if len(group) < _MIN_STOCKS_PER_CROSS:
-            continue
-        fwd_rank = group["fwd_ret"].rank()
-        for key in factor_keys:
-            if key not in group.columns:
-                continue
-            x = group[key].rank()
-            mask = x.notna() & fwd_rank.notna()
-            if mask.sum() < _MIN_STOCKS_PER_CROSS:
-                continue
-            xv = x[mask].to_numpy(dtype=float)
-            yv = fwd_rank[mask].to_numpy(dtype=float)
-            xm = xv - xv.mean()
-            ym = yv - yv.mean()
-            denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
-            if denom > 0:
-                series[key].append(float((xm * ym).sum() / denom))
-        dates.append(day)
+    """每因子的截面 IC 序列（口径由 kernels 统一）。"""
+    from mqt.research.kernels import cross_sectional_ic
+
+    keys = [k for k in factor_keys if k in panel.columns]
+    if not keys:
+        return {}
+    ic = cross_sectional_ic(panel, keys)
     out: dict[str, np.ndarray] = {}
-    for key, values in series.items():
-        arr = np.array(values)
+    for key in ic.columns:
+        arr = ic[key].dropna().to_numpy(dtype=float)
         if len(arr) >= 2:
-            out[key] = arr
+            out[str(key)] = arr
     return out
 
 
@@ -121,11 +105,9 @@ def noise_ic_distribution(
             mask = fwd_rank.notna()
             xv = x[mask].to_numpy(dtype=float)
             yv = fwd_rank[mask].to_numpy(dtype=float)
-            xm = xv - xv.mean()
-            ym = yv - yv.mean()
-            denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
-            if denom > 0:
-                values.append(float((xm * ym).sum() / denom))
+            value = _spearman_from_arrays(xv, yv)
+            if value == value:  # 非 NaN（方差为 0 的退化期剔除）
+                values.append(value)
     return np.array(values)
 
 
@@ -223,10 +205,10 @@ def orthogonalize_ic_report(
 
 
 def _spearman_from_arrays(xv: np.ndarray, yv: np.ndarray) -> float:
-    xm = xv - xv.mean()
-    ym = yv - yv.mean()
-    denom = float(np.sqrt((xm * xm).sum() * (ym * ym).sum()))
-    return float((xm * ym).sum() / denom) if denom > 0 else float("nan")
+    """（薄封装）已 rank 数组的 Spearman——唯一实现见 kernels。"""
+    from mqt.research.kernels import spearman_from_arrays
+
+    return spearman_from_arrays(xv, yv)
 
 
 DEFAULT_RISK_KEYS = ("market_cap", "vol20", "vol")

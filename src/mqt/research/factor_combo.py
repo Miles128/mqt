@@ -14,11 +14,10 @@ from mqt.research.factor_refine import DEFAULT_RISK_KEYS, neutralize_cross_secti
 
 
 def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
-    """IC 报告 → 因子权重（ic_ir 含符号：负 ICIR 自动反向做空侧信息）。"""
-    total = float(sum(abs(r["ic_ir"]) for r in report))
-    if total <= 0:
-        return {str(r["factor"]): 1.0 / len(report) for r in report}
-    return {str(r["factor"]): r["ic_ir"] / total for r in report}
+    """IC 报告 → 因子权重（ic_ir 含符号：负 ICIR 自动反向；口径见 kernels）。"""
+    from mqt.research.kernels import normalise_icir
+
+    return normalise_icir({str(r["factor"]): float(r["ic_ir"]) for r in report})
 
 
 def _monthly_score(
