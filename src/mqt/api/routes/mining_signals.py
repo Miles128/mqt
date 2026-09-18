@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api.routes.mining_common import (  # noqa: F401  共享符号
-    _reap_stale_tasks,
     _save_learned,
     _spawn_task,
     _split_fundamental_factors,

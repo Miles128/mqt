@@ -5,10 +5,8 @@
 from __future__ import annotations
 
 import logging
-import threading
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from mqt.db.models import MiningTask
@@ -114,65 +112,18 @@ def _split_fundamental_factors(
 
 
 
-def _reap_stale_tasks(db: Session) -> None:
-    """回收进程中断残留任务：仅回收超时（>30 分钟）非终态任务。
-
-    不能回收全部 pending/running——并行提交的新任务会被误杀。
-    """
-    from datetime import UTC, datetime, timedelta
-
-    cutoff = datetime.now(UTC) - timedelta(minutes=30)
-    db.execute(
-        update(MiningTask)
-        .where(
-            MiningTask.status.in_(["pending", "running"]),
-            MiningTask.started_at < cutoff,
-        )
-        .values(status="failed", message="任务超时或进程中断，已回收")
-    )
-    db.commit()
-
-
 def _spawn_task(db: Session, kind: str, runner) -> int:
-    _reap_stale_tasks(db)
-    task = MiningTask(kind=kind, status="pending")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
+    """研究任务：生命周期委托 mqt.tasks.run_async（统一实现，含回收/终态/异常）。"""
+    from mqt.db.session import SessionLocal
+    from mqt.tasks import MiningTaskStore, run_async
 
-    def _run() -> None:
-        from datetime import UTC, datetime
-
-        from mqt.db.session import SessionLocal
-
-        session = SessionLocal()
-        try:
-            row = session.get(MiningTask, task_id)
-            row.status = "running"
-            row.message = "面板计算中…"
-            session.commit()
-            result = runner(session)
-            row = session.get(MiningTask, task_id)
-            row.status = "done"
-            row.result = result
-            row.message = ""
-            row.finished_at = datetime.now(UTC)
-            session.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("挖掘任务 %s 失败", task_id)
-            session.rollback()
-            row = session.get(MiningTask, task_id)
-            if row:
-                row.status = "failed"
-                row.message = str(exc)[:400]
-                row.finished_at = datetime.now(UTC)
-                session.commit()
-        finally:
-            session.close()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return task_id
+    return run_async(
+        MiningTaskStore(initial_message="面板计算中…"),
+        kind=kind,
+        total=1,
+        body=lambda session, _report: runner(session),
+        db_factory=SessionLocal,
+    )
 
 
 @router.get("/research/task/{task_id}")

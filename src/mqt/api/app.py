@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from mqt.api.logging import RequestContextMiddleware, install
 from mqt.api.routes import (
@@ -36,6 +37,11 @@ async def lifespan(_app: FastAPI):
     start_auto_sync_loop()
     logger.info("QuantTrade API ready (SQLite warehouse initialized)")
     yield
+
+
+class HealthOut(BaseModel):
+    status: str
+    service: str
 
 
 app = FastAPI(title="QuantTrade API", version="0.1.0", lifespan=lifespan)
@@ -80,6 +86,6 @@ app.include_router(mining.router, prefix="/api/v1")
 app.include_router(trading.router, prefix="/api/v1")
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthOut)
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "mqt"}

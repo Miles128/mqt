@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:api": "openapi-typescript openapi.json -o src/api-types.ts",
+    "check:api": "npm run gen:api && git diff --exit-code -- src/api-types.ts"
   },
   "dependencies": {
     "lightweight-charts": "^4.2.3",
@@ -19,6 +21,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "happy-dom": "^20.14.5",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.9"

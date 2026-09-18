@@ -1,20 +1,9 @@
-export interface Bar {
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  amount: number | null;
-  change_pct: number | null;
-}
+import type { components } from "./api-types";
 
-export interface SymbolStatus {
-  symbol: string;
-  first_date: string;
-  last_date: string;
-  bar_count: number;
-}
+// 契约类型直接取自后端 OpenAPI（npm run gen:api），避免前后端字段漂移。
+// 注：Bar 是行情接口返回的元素（含 symbol/adjust/source），保留历史命名。
+export type Bar = components["schemas"]["BarOut"];
+export type SymbolStatus = components["schemas"]["SymbolStatusOut"];
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, init);
