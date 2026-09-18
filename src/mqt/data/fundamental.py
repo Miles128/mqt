@@ -196,6 +196,123 @@ def refresh_financial(db: Session, symbol: str) -> dict[str, object]:
     return {"symbol": symbol, "downloaded": len(rows), "inserted": inserted, "updated": updated}
 
 
+# 东财业绩报表（stock_yjbb_em）列 → 统一财务指标键。
+# 单次请求返回一个报告期的全市场（~5900 只），含真实公告日期；
+# 相比逐股新浪接口（5539 次请求、易限流）是数量级改进。
+_EM_BULK_METRICS = {
+    "eps": "每股收益",
+    "revenue_yoy": "营业总收入-同比增长",
+    "profit_yoy": "净利润-同比增长",
+    "bvps": "每股净资产",
+    "roe": "净资产收益率",
+    "ocf_per_share": "每股经营现金流量",
+    "gross_margin": "销售毛利率",
+}
+
+
+def fetch_financial_quarter(report_date: str) -> list[dict[str, object]]:
+    """东财业绩报表：单个报告期全市场财务（YYYYMMDD）→ 统一行 schema。
+
+    返回 [{symbol, report_date, announce_date, metrics}]，公告日期用接口的
+    「最新公告日期」（真实值），缺失时按披露规则保守近似（防前视）。
+    """
+    try:
+        df = ak.stock_yjbb_em(date=report_date)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"财务季报获取失败 {report_date}: {exc}") from exc
+    if df is None or df.empty:
+        return []
+    report = _parse_date(report_date)
+    if report is None:
+        raise RuntimeError(f"非法报告期: {report_date}")
+    rows: list[dict[str, object]] = []
+    for _, src in df.iterrows():
+        symbol = str(src.get("股票代码", "")).strip().zfill(6)
+        if len(symbol) != 6:
+            continue
+        # 占位/异常报告期（东财偶发 1900-01-01 等 Excel 纪元戳）跳过
+        if report.year < 1990:
+            continue
+        announce = _parse_date(src.get("最新公告日期")) or _default_announce_date(report)
+        metrics: dict[str, object] = {}
+        for dst, col in _EM_BULK_METRICS.items():
+            value = src.get(col)
+            metrics[dst] = float(value) if value is not None and value == value else None
+        # 全空行（无任何指标）跳过
+        if all(v is None for v in metrics.values()):
+            continue
+        rows.append(
+            {
+                "symbol": symbol,
+                "report_date": report.isoformat(),
+                "announce_date": announce.isoformat(),
+                "metrics": metrics,
+            }
+        )
+    return rows
+
+
+def upsert_financial_rows(db: Session, rows: list[dict[str, object]]) -> int:
+    """按 (symbol, report_date) 幂等 upsert（合并指标，保留旧键），返回插入数。"""
+    if not rows:
+        return 0
+    symbols = {str(r["symbol"]) for r in rows}
+    existing = {
+        (r.symbol, r.report_date): r
+        for r in db.scalars(select(Financial).where(Financial.symbol.in_(symbols))).all()
+    }
+    inserted = 0
+    for raw in rows:
+        report = _parse_date(raw["report_date"])
+        if report is None:
+            continue
+        symbol = str(raw["symbol"])
+        row = existing.get((symbol, report))
+        if row is None:
+            db.add(
+                Financial(
+                    symbol=symbol,
+                    report_date=report,
+                    announce_date=_parse_date(raw["announce_date"]),
+                    metrics=raw["metrics"],
+                )
+            )
+            inserted += 1
+            continue
+        merged = dict(row.metrics or {})
+        for key, value in (raw["metrics"] or {}).items():
+            if value is not None:
+                merged[key] = value
+        row.metrics = merged
+    db.commit()
+    return inserted
+
+
+def backfill_eps_yoy(db: Session) -> int:
+    """按相邻 4 个报告期回填 eps_yoy（东财批量源不直接给）。返回更新行数。"""
+    rows = db.scalars(select(Financial).order_by(Financial.symbol, Financial.report_date)).all()
+    by_symbol: dict[str, list[Any]] = {}
+    for r in rows:
+        by_symbol.setdefault(r.symbol, []).append(r)
+    updated = 0
+    for series in by_symbol.values():
+        for i, row in enumerate(series):
+            if i < 4:
+                continue
+            eps = (row.metrics or {}).get("eps")
+            prev = (series[i - 4].metrics or {}).get("eps")
+            if eps is not None and prev:
+                new_yoy = round((eps - prev) / prev, 4)
+                if (row.metrics or {}).get("eps_yoy") != new_yoy:
+                    metrics = dict(row.metrics or {})
+                    metrics["eps_yoy"] = new_yoy
+                    row.metrics = metrics
+                    updated += 1
+    if updated:
+        db.commit()
+    return updated
+
+
 # ── 行业板块 ──
 
 

@@ -82,3 +82,90 @@ def test_enrich_no_data(db) -> None:
     out = enrich_fundamental_columns(db, bars, "NO_SUCH_SYMBOL")
     assert "close" in out.columns
     assert "pe_ttm" not in out.columns
+
+
+def test_fetch_financial_quarter_maps_bulk_columns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """东财业绩报表列名 → 统一 metrics 键（防列名漂移）。"""
+    from mqt.data import fundamental as fm
+
+    raw = pd.DataFrame(
+        [
+            {
+                "股票代码": "600519",
+                "每股收益": 1.23,
+                "营业总收入-同比增长": 10.5,
+                "净利润-同比增长": -3.2,
+                "每股净资产": 15.6,
+                "净资产收益率": 8.8,
+                "每股经营现金流量": 0.7,
+                "销售毛利率": 45.1,
+                "最新公告日期": "2026-04-25",
+            }
+        ]
+    )
+    monkeypatch.setattr(fm.ak, "stock_yjbb_em", lambda date: raw)
+    rows = fm.fetch_financial_quarter("20260331")
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["symbol"] == "600519"
+    assert row["report_date"] == "2026-03-31"
+    assert row["announce_date"] == "2026-04-25"
+    m = row["metrics"]
+    assert m["eps"] == 1.23
+    assert m["roe"] == 8.8
+    assert m["gross_margin"] == 45.1
+    assert m["revenue_yoy"] == 10.5
+    assert m["profit_yoy"] == -3.2
+    assert m["bvps"] == 15.6
+    assert m["ocf_per_share"] == 0.7
+
+
+def test_fetch_financial_quarter_falls_back_announce_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mqt.data import fundamental as fm
+
+    raw = pd.DataFrame([{"股票代码": "000001", "每股收益": 0.5, "最新公告日期": None}])
+    monkeypatch.setattr(fm.ak, "stock_yjbb_em", lambda date: raw)
+    rows = fm.fetch_financial_quarter("20260331")
+    # 无公告日期 → 披露规则近似（一季报 4/30）
+    assert rows[0]["announce_date"] == "2026-04-30"
+
+
+def test_upsert_financial_rows_idempotent(db) -> None:
+    from mqt.data.fundamental import upsert_financial_rows
+
+    rows = [
+        {
+            "symbol": "TESTF",
+            "report_date": "2026-03-31",
+            "announce_date": "2026-04-25",
+            "metrics": {"eps": 1.0, "roe": 8.0},
+        }
+    ]
+    assert upsert_financial_rows(db, rows) == 1
+    # 再 upsert 同键 → 不重复插入，合并指标
+    rows[0]["metrics"] = {"eps": 1.1, "gross_margin": 45.0}
+    assert upsert_financial_rows(db, rows) == 0
+    got = db.query(Financial).filter(Financial.symbol == "TESTF").all()
+    assert len(got) == 1
+    assert got[0].metrics["eps"] == 1.1
+    assert got[0].metrics["roe"] == 8.0  # 旧键保留
+
+
+def test_fetch_financial_quarter_skips_placeholder_and_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """占位报告期（1900）与全空指标行应被丢弃。"""
+    from mqt.data import fundamental as fm
+
+    raw = pd.DataFrame(
+        [
+            {"股票代码": "600519", "每股收益": 1.0, "最新公告日期": "2026-04-25"},
+            {"股票代码": "000012", "每股收益": None, "最新公告日期": "1900-04-30"},
+            {"股票代码": "000013", "每股收益": None, "最新公告日期": "2026-04-25"},
+        ]
+    )
+    monkeypatch.setattr(fm.ak, "stock_yjbb_em", lambda date: raw)
+    rows = fm.fetch_financial_quarter("20260331")
+    assert [r["symbol"] for r in rows] == ["600519"]

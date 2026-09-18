@@ -37,3 +37,21 @@ def test_pick_valuation_targets_empty_when_all_fresh() -> None:
         {"600519": date(2026, 9, 2)},
     )
     assert got == []
+
+
+def test_financial_quarters_expands_to_quarter_ends() -> None:
+    from datetime import date
+
+    from mqt.data.universe import _financial_quarters
+
+    got = _financial_quarters(2024, date(2025, 6, 15))
+    assert got == ["20240331", "20240630", "20240930", "20241231", "20250331"]
+
+
+def test_financial_quarters_excludes_future() -> None:
+    from datetime import date
+
+    from mqt.data.universe import _financial_quarters
+
+    got = _financial_quarters(2026, date(2026, 5, 1))
+    assert got == ["20260331"]

@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from mqt.data.markets import to_internal
-from mqt.db.models import MarketTask, UniverseStock
+from mqt.db.models import Bar, MarketTask, UniverseStock
 from mqt.db.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,6 @@ def _refresh_hk_universe(db: Session) -> dict[str, object]:
 
 
 def universe_status(db: Session) -> dict[str, object]:
-    from mqt.db.models import Bar
 
     a_total = db.scalar(
         select(func.count()).select_from(UniverseStock).where(UniverseStock.market == "A")
@@ -426,7 +425,7 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     """
     from sqlalchemy import func, update
 
-    from mqt.db.models import Bar, ValuationBar
+    from mqt.db.models import ValuationBar
 
     db.execute(
         update(MarketTask)
@@ -490,6 +489,103 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
                 db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.exception("估值下载任务异常")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                if task:
+                    task.status = "failed"
+                    task.message = str(exc)[:400]
+                    task.finished_at = datetime.now(UTC)
+                    db.commit()
+        finally:
+            db.close()
+
+    threading.Thread(target=_run, daemon=False).start()
+    return task
+
+
+def _financial_quarters(start_year: int, end: object) -> list[str]:
+    """起始年份至 end 的已到期报告期（YYYYMMDD，季末四期）。"""
+    from datetime import date as date_type
+
+    assert isinstance(end, date_type)
+    out: list[str] = []
+    for year in range(start_year, end.year + 1):
+        for month, day in ((3, 31), (6, 30), (9, 30), (12, 31)):
+            if date_type(year, month, day) <= end:
+                out.append(f"{year}{month:02d}{day:02d}")
+    return out
+
+
+def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTask:
+    """后台线程批量下载全市场财务（季频，东财业绩报表 bulk，一次一季全市场）。
+
+    数据源 ak.stock_yjbb_em(date=报告期)：单次请求返回该季度全部股票
+    （~5900 行），含 EPS/ROE/毛利率/营收增速/净利增速/每股净资产/经营现金流
+    与真实公告日期——远优于逐股新浪接口（5539 次请求、易触发限流）。
+
+    幂等：按 (symbol, report_date) upsert，可重复续跑；结束后回填 eps_yoy。
+    """
+    from sqlalchemy import update
+
+    from mqt.data.fundamental import (
+        backfill_eps_yoy,
+        fetch_financial_quarter,
+        upsert_financial_rows,
+    )
+
+    db.execute(
+        update(MarketTask)
+        .where(MarketTask.status == "running")
+        .values(status="failed", message="进程中断，任务已回收")
+    )
+    db.commit()
+    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
+    if task:
+        raise RuntimeError("已有下载任务进行中，请稍后再试")
+    quarters = _financial_quarters(start_year, datetime.now(UTC).date())
+    if not quarters:
+        raise RuntimeError("无报告期区间")
+    task = MarketTask(kind="financial", total=len(quarters), status="running")
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    task_id = task.id
+
+    def _run() -> None:
+        db = SessionLocal()
+        done = 0
+        inserted_total = 0
+        try:
+            # 东财业绩报表含北交所/新三板/B 股（83xx/87xx/9xxxx 等，单季逾万行）：
+            # 研究池为沪深 A 股 → 只保留池内代码，避免无关数据入库膨胀
+            allowed = {
+                row[0]
+                for row in db.execute(
+                    select(UniverseStock.symbol).where(UniverseStock.market != "HK")
+                ).all()
+            }
+            for quarter in quarters:
+                rows = [r for r in fetch_financial_quarter(quarter) if r["symbol"] in allowed]
+                inserted_total += upsert_financial_rows(db, rows)
+                done += 1
+                with _task_lock:
+                    task = db.get(MarketTask, task_id)
+                    task.done = done
+                    task.message = f"{quarter}: {len(rows)} 只，累计新增 {inserted_total}"
+                    db.commit()
+                logger.info("财务下载 %d/%d（%s）", done, len(quarters), quarter)
+            updated = backfill_eps_yoy(db)
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                task.status = "done"
+                task.finished_at = datetime.now(UTC)
+                task.message = (
+                    f"完成 {done}/{len(quarters)} 报告期，新增 {inserted_total} 行，"
+                    f"eps_yoy {updated} 行"
+                )
+                db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("财务下载任务异常")
             with _task_lock:
                 task = db.get(MarketTask, task_id)
                 if task:

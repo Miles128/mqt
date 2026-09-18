@@ -13,6 +13,7 @@ from mqt.data.auto_sync import auto_sync_status
 from mqt.data.universe import (
     current_task,
     refresh_universe,
+    start_financial_download,
     start_lhb_download,
     start_market_download,
     start_valuation_download,
@@ -77,6 +78,15 @@ def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[s
 def download_valuation(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     try:
         task = start_valuation_download(db, workers=req.workers)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"task": task.to_dict()}
+
+
+@router.post("/market/download/financial")
+def download_financial(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+    try:
+        task = start_financial_download(db, start_year=int(req.start[:4]))
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"task": task.to_dict()}
