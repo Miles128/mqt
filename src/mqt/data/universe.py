@@ -20,6 +20,13 @@ logger = logging.getLogger(__name__)
 
 _task_lock = threading.Lock()
 
+# 下载任务线程用 daemon=True：进程可干净退出（否则 Ctrl-C / uvicorn --reload
+# 会被下载阻塞到跑完）。安全性由三点保证：
+# 1) 任务状态持久化在 market_tasks；
+# 2) 下载幂等/可续跑（bars=update 增量、估值=只补落后标的、龙虎榜=逐日、
+#    财务=按报告期 upsert）；
+# 3) 启动新任务时回收残留 running（进程中断会被标记 failed）。
+
 
 def _fetch_universe_df(timeout: int = 60) -> Any:
     """股票代码列表（东财 code_name 分页接口，加超时）。"""
@@ -304,7 +311,7 @@ def start_market_download(
         finally:
             db.close()
 
-    threading.Thread(target=_run, daemon=False).start()
+    threading.Thread(target=_run, daemon=True).start()
     return task
 
 
@@ -429,7 +436,7 @@ def start_lhb_download(db: Session, *, start: str = "20210101", workers: int = 2
         finally:
             db.close()
 
-    threading.Thread(target=_run, daemon=False).start()
+    threading.Thread(target=_run, daemon=True).start()
     return task
 
 
@@ -532,7 +539,7 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
         finally:
             db.close()
 
-    threading.Thread(target=_run, daemon=False).start()
+    threading.Thread(target=_run, daemon=True).start()
     return task
 
 
@@ -629,5 +636,5 @@ def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTa
         finally:
             db.close()
 
-    threading.Thread(target=_run, daemon=False).start()
+    threading.Thread(target=_run, daemon=True).start()
     return task
