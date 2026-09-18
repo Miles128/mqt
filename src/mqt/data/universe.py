@@ -11,6 +11,7 @@ import akshare as ak
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.data.markets import to_internal
 from mqt.db.models import Bar, MarketTask, UniverseStock
 from mqt.db.session import SessionLocal
@@ -153,7 +154,7 @@ def universe_status(db: Session) -> dict[str, object]:
     }
 
 
-_DEFAULT_BARS_START = "20200101"  # 全市场默认近 5 年（长样本回测/研究用）
+_DEFAULT_BARS_START = DATA_START  # PRD：仅保留 2014 年以来数据
 
 
 def _download_one(symbol: str, start: str = _DEFAULT_BARS_START) -> tuple[str, int, int, Any, str | None]:

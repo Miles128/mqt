@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.data.auto_sync import auto_sync_status
 from mqt.data.universe import (
     current_task,
@@ -29,7 +30,7 @@ class DownloadRequest(BaseModel):
     symbols: list[str] | None = None
     workers: int = Field(default=6, ge=1, le=12)
     mode: str = Field(default="missing", pattern=r"^(missing|update)$")
-    start: str = Field(default="20200101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     market: Literal["A", "HK"] = Field(default="A")
 
 

@@ -12,6 +12,7 @@ import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.data.fundamental import enrich_fundamental_columns
 from mqt.data.warehouse import get_bars
 from mqt.db.models import UniverseStock, ValuationBar
@@ -140,7 +141,7 @@ def get_cross_panel(
     symbols: list[str],
     factors: list[FactorDef],
     *,
-    start: str = "20230101",
+    start: str = DATA_START,
     horizon: int = 20,
     workers: int = 1,
     refresh: bool = False,

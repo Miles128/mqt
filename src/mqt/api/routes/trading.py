@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_session
 from mqt.research.factor_service import get_cross_panel, resolve_factors, universe_symbols
@@ -33,7 +34,7 @@ class ScreenRequest(BaseModel):
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     refresh: bool = False
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
 
