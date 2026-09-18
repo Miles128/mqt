@@ -151,3 +151,21 @@ def test_upsert_financial_rows_idempotent(db) -> None:
     assert len(got) == 1
     assert got[0].metrics["eps"] == 1.1
     assert got[0].metrics["roe"] == 8.0  # 旧键保留
+
+
+def test_fetch_financial_quarter_skips_placeholder_and_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """占位报告期（1900）与全空指标行应被丢弃。"""
+    from mqt.data import fundamental as fm
+
+    raw = pd.DataFrame(
+        [
+            {"股票代码": "600519", "每股收益": 1.0, "最新公告日期": "2026-04-25"},
+            {"股票代码": "000012", "每股收益": None, "最新公告日期": "1900-04-30"},
+            {"股票代码": "000013", "每股收益": None, "最新公告日期": "2026-04-25"},
+        ]
+    )
+    monkeypatch.setattr(fm.ak, "stock_yjbb_em", lambda date: raw)
+    rows = fm.fetch_financial_quarter("20260331")
+    assert [r["symbol"] for r in rows] == ["600519"]

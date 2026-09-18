@@ -230,11 +230,17 @@ def fetch_financial_quarter(report_date: str) -> list[dict[str, object]]:
         symbol = str(src.get("股票代码", "")).strip().zfill(6)
         if len(symbol) != 6:
             continue
+        # 占位/异常报告期（东财偶发 1900-01-01 等 Excel 纪元戳）跳过
+        if report.year < 1990:
+            continue
         announce = _parse_date(src.get("最新公告日期")) or _default_announce_date(report)
         metrics: dict[str, object] = {}
         for dst, col in _EM_BULK_METRICS.items():
             value = src.get(col)
             metrics[dst] = float(value) if value is not None and value == value else None
+        # 全空行（无任何指标）跳过
+        if all(v is None for v in metrics.values()):
+            continue
         rows.append(
             {
                 "symbol": symbol,

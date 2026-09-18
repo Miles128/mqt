@@ -556,8 +556,16 @@ def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTa
         done = 0
         inserted_total = 0
         try:
+            # 东财业绩报表含北交所/新三板/B 股（83xx/87xx/9xxxx 等，单季逾万行）：
+            # 研究池为沪深 A 股 → 只保留池内代码，避免无关数据入库膨胀
+            allowed = {
+                row[0]
+                for row in db.execute(
+                    select(UniverseStock.symbol).where(UniverseStock.market != "HK")
+                ).all()
+            }
             for quarter in quarters:
-                rows = fetch_financial_quarter(quarter)
+                rows = [r for r in fetch_financial_quarter(quarter) if r["symbol"] in allowed]
                 inserted_total += upsert_financial_rows(db, rows)
                 done += 1
                 with _task_lock:
