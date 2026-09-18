@@ -28,7 +28,7 @@ from mqt.research.factor_service import (
     resolve_factors,
     universe_symbols,
 )
-from mqt.research.factor_timing import LIVE_HOLD_MONTHS, LIVE_HORIZON, LIVE_TOP_K
+from mqt.research.factor_timing import LIVE_HOLD_MONTHS, LIVE_TOP_K
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ def _merge_lhb_to_panel(db: Session, panel, start: str, freq: str = "M"):
 
 
 class RegimeComboRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     bull_keys: list[str] | None = Field(default=None, max_length=15)
     bear_keys: list[str] | None = Field(default=None, max_length=15)
     chop_keys: list[str] | None = Field(default=None, max_length=15)
@@ -84,6 +85,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     from mqt.data.warehouse import get_bars
     from mqt.expressions.engine import FactorDef
     from mqt.research.factor_combo import combo_weights
+    from mqt.research.kernels import default_horizon, periods_per_year
     from mqt.research.regime_combo import (
         regime_combo,
         regime_combo3,
@@ -91,17 +93,18 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
         regime_labels3,
     )
 
+    horizon = req.horizon or default_horizon(req.freq)  # 未指定则与 freq 对齐
     symbols = universe_symbols(db, req.max_stocks, None)
     all_factors, _ = resolve_factors(db)
     # 震荡态含价值因子 pb → 面板带基本面列（pb 为内置因子，需启用其列）
     factors, _excluded = _split_fundamental_factors(all_factors, ("pb",))
     panel = get_cross_panel(
-        db, symbols, factors, start=req.start, horizon=req.horizon,
-        refresh=req.refresh, fundamental_cols=("pb",),
+        db, symbols, factors, start=req.start, horizon=horizon,
+        refresh=req.refresh, freq=req.freq, fundamental_cols=("pb",),
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    panel = _merge_lhb_to_panel(db, panel, req.start)
+    panel = _merge_lhb_to_panel(db, panel, req.start, freq=req.freq)
 
     if req.train_frac is not None:
         from mqt.research.factor_refine import split_panel
@@ -142,6 +145,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             top_k=req.top_k,
             fee=req.fee,
             slippage=req.slippage,
+            periods_per_year=periods_per_year(req.freq),
         )
         result["chop_keys"] = chop_keys
         result["chop_weights"] = {k: round(v, 4) for k, v in chop_weights.items()}
@@ -159,14 +163,16 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             top_k=req.top_k,
             fee=req.fee,
             slippage=req.slippage,
+            periods_per_year=periods_per_year(req.freq),
         )
     result["bull_keys"] = bull_keys
     result["bear_keys"] = bear_keys
     result["bull_weights"] = {k: round(v, 4) for k, v in bull_weights.items()}
     result["bear_weights"] = {k: round(v, 4) for k, v in bear_weights.items()}
     result["start"] = req.start
-    result["horizon"] = req.horizon
+    result["horizon"] = horizon
     result["top_k"] = req.top_k
+    result["freq"] = req.freq
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -199,14 +205,15 @@ _DEFAULT_TIMING_KEYS = [
 
 
 class TimingComboRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     factor_keys: list[str] | None = Field(default=None, max_length=20)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
-    horizon: int = Field(default=LIVE_HORIZON, ge=5, le=120)
+    horizon: int | None = Field(default=None, ge=1, le=120, description="预测跨度（交易日）；缺省按 freq 对齐：D=1/W=5/M=20")
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=LIVE_TOP_K, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
-    window: int = Field(default=12, ge=6, le=24)
+    window: int = Field(default=12, ge=4, le=250, description="滚动 IC 窗口（单位=截面期数，随 freq 变化：M 期≈1 月 / W≈1 周 / D≈1 日）")
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
     mode: Literal["ic", "icir"] = Field(default="ic")
     vote: bool = Field(default=False)
@@ -243,8 +250,15 @@ def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
 
 def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
     from mqt.research.factor_timing import factor_timing
+    from mqt.research.kernels import (
+        default_horizon,
+        hold_periods,
+        is_horizon_aligned,
+        periods_per_year,
+    )
     from mqt.research.learned_factors import attach_learned, list_learned
 
+    horizon = req.horizon or default_horizon(req.freq)  # 未指定则与 freq 对齐
     symbols = universe_symbols(db, req.max_stocks, None, market=req.market)
     all_factors, _ = resolve_factors(db)
     hk = req.market == "HK"
@@ -255,13 +269,13 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     have = {f.key for f in factors}
     factors = list(factors) + [f for f in all_factors if f.key in risk_needed and f.key not in have]
     panel = get_cross_panel(
-        db, symbols, factors, start=req.start, horizon=req.horizon,
-        refresh=req.refresh, fundamental_cols=fund,
+        db, symbols, factors, start=req.start, horizon=horizon,
+        refresh=req.refresh, freq=req.freq, fundamental_cols=fund,
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
     if not hk:
-        panel = _merge_lhb_to_panel(db, panel, req.start)
+        panel = _merge_lhb_to_panel(db, panel, req.start, freq=req.freq)
         if "lhb_net_log" not in panel.columns:
             raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
 
@@ -295,22 +309,26 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         fee=req.fee,
         slippage=req.slippage,
         train_frac=req.train_frac,
-        hold_months=req.hold_months,
+        hold_months=hold_periods(req.hold_months, req.freq),
+        periods_per_year=periods_per_year(req.freq),
         stamp=0.0 if hk else 0.0005,
         neutralize=True,
         liquidity_col="liquidity" if "liquidity" in panel.columns else None,
         liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,
-        index_fwd=_index_section_returns(db, panel, req.horizon),
+        index_fwd=_index_section_returns(db, panel, horizon),
     )
     result["factor_keys"] = factor_keys
     result["learned_keys"] = learned_keys
     result["start"] = req.start
-    result["horizon"] = req.horizon
+    result["horizon"] = horizon
+    result["horizon_aligned"] = is_horizon_aligned(horizon, req.freq)
     result["window"] = req.window
     result["min_abs_ic"] = req.min_abs_ic
     result["mode"] = req.mode
     result["vote"] = req.vote
     result["hold_months"] = req.hold_months
+    result["hold_periods"] = hold_periods(req.hold_months, req.freq)
+    result["freq"] = req.freq
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -326,6 +344,7 @@ def timing_combo_endpoint(
 
 
 class DeepFactorRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     max_stocks: int = Field(default=800, ge=100, le=5000)
     horizon: int = Field(default=20, ge=5, le=60)
     seq_len: int = Field(default=60, ge=20, le=120)
@@ -508,6 +527,7 @@ def deep_factor_endpoint(
 
 
 class LhbIcRequest(BaseModel):
+    freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
@@ -526,11 +546,11 @@ def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
     all_factors, _ = resolve_factors(db)
     factors, _excluded = _split_fundamental_factors(all_factors, ())
     panel = get_cross_panel(
-        db, symbols, factors, start=req.start, horizon=req.horizon, refresh=req.refresh
+        db, symbols, factors, start=req.start, horizon=req.horizon, refresh=req.refresh, freq=req.freq
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
-    lhb = lhb_monthly_factors(db, req.start)
+    lhb = lhb_monthly_factors(db, req.start, freq=req.freq)
     if lhb.empty:
         raise ValueError("龙虎榜数据为空：请先 POST /market/download/lhb")
 

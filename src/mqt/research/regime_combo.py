@@ -78,6 +78,7 @@ def regime_combo(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    periods_per_year: int = 12,
 ) -> dict[str, object]:
     """双因子集 regime 轮动组合：每月按该日 regime 选权重集打分调仓。
 
@@ -145,7 +146,7 @@ def regime_combo(
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets)
+    metrics = _metrics(combo_rets, bench_rets, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
     return {
         "months": len(combo_rets),
@@ -177,6 +178,7 @@ def regime_combo3(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    periods_per_year: int = 12,
 ) -> dict[str, object]:
     """三态 regime 轮动组合：bull/chop/bear 各用一套因子集。
 
@@ -243,7 +245,7 @@ def regime_combo3(
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets)
+    metrics = _metrics(combo_rets, bench_rets, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
     return {
         "months": len(combo_rets),

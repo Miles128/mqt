@@ -21,6 +21,43 @@ import numpy as np
 import pandas as pd
 
 MIN_STOCKS_PER_CROSS = 50
+
+# 截面频率 → 每年期数（年化/夏普换算用；勿再硬编码 12）
+PERIODS_PER_YEAR = {"D": 252, "W": 52, "M": 12}
+
+
+def periods_per_year(freq: str) -> int:
+    """频率 → 年化期数（未知频率按月频处理）。"""
+    return PERIODS_PER_YEAR.get(freq, 12)
+
+
+# 频率 → 默认预测/持有跨度（交易日）。须与截面间距一致，否则相邻期前向收益
+# 重叠、复利曲线不可交易（回撤/年化会被扭曲）。
+DEFAULT_HORIZON = {"D": 1, "W": 5, "M": 20}
+
+
+def default_horizon(freq: str) -> int:
+    """频率 → 对齐的默认 horizon（交易日）。"""
+    return DEFAULT_HORIZON.get(freq, 20)
+
+
+def is_horizon_aligned(horizon: int, freq: str) -> bool:
+    """horizon 是否与截面间距一致（不一致则复利含重叠收益）。"""
+    return int(horizon) == default_horizon(freq)
+
+
+# 频率 → 每个月约含多少个截面期（用于把"持有 N 个月"换算成期数）
+PERIODS_PER_MONTH = {"M": 1.0, "W": 4.0, "D": 21.0}
+
+
+def hold_periods(hold_months: int, freq: str) -> int:
+    """持有 N 个月 → 该频率下的截面期数（≥1）。
+
+    factor_timing 的调仓节奏以"期数"计，跨频率必须换算，否则"持有 3 个月"
+    在月频=3 个月、在日频=3 天，经济含义完全不同。
+    """
+    per_month = PERIODS_PER_MONTH.get(freq, 1.0)
+    return max(1, int(round(int(hold_months) * per_month)))
 MIN_IC_PERIODS = 4
 
 

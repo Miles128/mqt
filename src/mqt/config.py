@@ -64,6 +64,15 @@ def panel_workers() -> int:
     return _int_env("MQT_PANEL_WORKERS", 1, 1, 16)
 
 
+def panel_cache_budget_mb() -> int:
+    """研究面板缓存预算（MB）。超过则跳过缓存直接计算。
+
+    高截面频率 × 多因子的面板极大（日频×257 因子×3000 股 ≈ 9.5GB），
+    必须设护栏；可用 MQT_PANEL_CACHE_MB 覆盖。
+    """
+    return _int_env("MQT_PANEL_CACHE_MB", 2000, 0, 100_000)
+
+
 # ── 存储 ─────────────────────────────────────────────────
 def parquet_dir() -> Path:
     """Parquet 输出目录（可由 mqt export-parquet 重建）。"""

@@ -32,12 +32,15 @@ _WORKERS = panel_workers()
 def _section_dates(index: pd.DatetimeIndex, freq: str) -> pd.DatetimeIndex:
     """交易日索引 → 完整截面日。
 
-    freq=M：自然月末附近最后交易日（距月末 ≤5 天，与历史月末面板一致）。
+    freq=D：每个交易日都是截面（样本最多，成本最高）。
     freq=W：W-FRI 当周最后交易日；周三及更早收官视为当周未走完，丢弃。
+    freq=M：自然月末附近最后交易日（距月末 ≤5 天，与历史月末面板一致）。
     """
     if index.empty:
         return index
     dummy = pd.Series(True, index=index)
+    if freq == "D":
+        return index
     if freq == "W":
         last = dummy.groupby(index.to_period("W-FRI")).tail(1)
         last = last[last.index.weekday >= 3]

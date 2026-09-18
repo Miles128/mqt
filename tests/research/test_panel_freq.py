@@ -38,3 +38,95 @@ def test_weekly_cache_fingerprint_differs_from_monthly() -> None:
     monthly = _params_fp(5, specs, extra=_PANEL_VERSION)
     weekly = _params_fp(5, specs, extra=_PANEL_VERSION + ",freq=W")
     assert monthly != weekly
+
+
+def test_section_dates_daily_returns_all_trading_days() -> None:
+    import pandas as pd
+
+    from mqt.research.panel_builder import _section_dates
+
+    idx = pd.DatetimeIndex(pd.bdate_range("2024-01-01", periods=12))
+    assert list(_section_dates(idx, "D")) == list(idx)
+
+
+def test_section_dates_weekly_and_monthly_subset() -> None:
+    import pandas as pd
+
+    from mqt.research.panel_builder import _section_dates
+
+    idx = pd.DatetimeIndex(pd.bdate_range("2024-01-01", periods=60))
+    weekly = _section_dates(idx, "W")
+    monthly = _section_dates(idx, "M")
+    assert 0 < len(weekly) < len(idx)
+    assert 0 < len(monthly) < len(weekly)  # 月频截面更稀疏
+    assert all(d.weekday() >= 3 for d in weekly)
+
+
+def test_section_dates_rejects_unknown_freq() -> None:
+    import pandas as pd
+    import pytest
+
+    from mqt.research.panel_builder import _section_dates
+
+    with pytest.raises(ValueError, match="未知截面频率"):
+        _section_dates(pd.DatetimeIndex(pd.bdate_range("2024-01-01", periods=5)), "Q")
+
+
+def test_estimate_cache_mb_orders_by_frequency() -> None:
+    from mqt.research.panel_cache import estimate_cache_mb
+
+    m = estimate_cache_mb("20140101", "M", 257, 3000)
+    w = estimate_cache_mb("20140101", "W", 257, 3000)
+    d = estimate_cache_mb("20140101", "D", 257, 3000)
+    assert m < w < d
+    # 日频 × 257 因子远超默认 2GB 预算（应触发跳过缓存）
+    assert d > 2000
+    # 日频 × 11 因子在预算内
+    assert estimate_cache_mb("20140101", "D", 11, 3000) < 2000
+
+
+def test_periods_per_year_and_default_horizon() -> None:
+    from mqt.research.kernels import (
+        default_horizon,
+        is_horizon_aligned,
+        periods_per_year,
+    )
+
+    assert periods_per_year("M") == 12
+    assert periods_per_year("W") == 52
+    assert periods_per_year("D") == 252
+    assert default_horizon("M") == 20
+    assert default_horizon("W") == 5
+    assert default_horizon("D") == 1
+    assert is_horizon_aligned(1, "D") and not is_horizon_aligned(5, "D")
+
+
+def test_metrics_annualisation_depends_on_pyy() -> None:
+    """同一收益序列：按月年化 vs 按日年化必须不同（曾硬编码 12 导致周/日频算错）。"""
+    from mqt.research.factor_combo import _metrics
+
+    rets = [0.01] * 60
+    bench = [0.005] * 60
+    monthly = _metrics(rets, bench, periods_per_year=12)
+    daily = _metrics(rets, bench, periods_per_year=252)
+    assert daily["annual_return"] > monthly["annual_return"]
+    assert daily["sharpe"] > monthly["sharpe"]
+
+
+def test_monthly_rebalance_accepts_pyy() -> None:
+    import numpy as np
+    import pandas as pd
+
+    from mqt.research.factor_combo import monthly_rebalance
+
+    rng = np.random.default_rng(1)
+    rows = []
+    for d in range(6):
+        day = pd.Timestamp("2024-01-31") + pd.DateOffset(months=d)
+        x = rng.normal(size=80)
+        for i in range(80):
+            rows.append({"date": day, "symbol": f"S{i}", "factor_a": x[i],
+                         "fwd_ret": 0.01 * x[i] + rng.normal(scale=0.005)})
+    panel = pd.DataFrame(rows)
+    r = monthly_rebalance(panel, ["factor_a"], {"factor_a": 1.0}, top_k=10, fee=0.0, periods_per_year=52)
+    assert r["months"] == 6 and r["metrics"]["annual_return"] is not None

@@ -41,6 +41,19 @@ def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:
     return hashlib.sha1(canonical.encode()).hexdigest()[:16]
 
 
+def estimate_cache_mb(start: str, freq: str, n_factors: int, n_symbols: int) -> float:
+    """粗估缓存体积（MB）：截面数 × 因子数 × float32 × 股票数。
+
+    截面数按年均频率推算（D≈242 / W≈50 / M≈11），用于决定是否值得缓存。
+    """
+    from datetime import date as _date
+
+    years = max(0.1, (_date.today() - _date(int(start[:4]), int(start[4:6]), int(start[6:8]))).days / 365)
+    per_year = {"D": 242.0, "W": 50.0, "M": 11.0}.get(freq, 11.0)
+    sections = years * per_year
+    return sections * n_factors * 4.0 * n_symbols / 1e6
+
+
 def _slice_row(row: PanelRow, start: str) -> PanelRow:
     """按请求 start 截断（缓存存全量，读取时切片）。start 为空则原样返回。"""
     if not start:
@@ -218,6 +231,25 @@ def build_panel_cached(
     )
     # 缓存始终按全局起点计算全量历史，读取时按请求 start 切片（start-agnostic）
     compute_start = DATA_START
+
+    # 规模护栏：高截面频率 × 多因子面板可达数 GB，超预算则跳过缓存（直接计算）
+    from mqt.config import panel_cache_budget_mb
+
+    est_mb = estimate_cache_mb(compute_start, freq, len(factor_keys), len(symbols))
+    budget_mb = panel_cache_budget_mb()
+    if est_mb > budget_mb:
+        rows_nc = _compute_rows(
+            symbols, factors, start=compute_start, horizon=horizon, workers=workers,
+            fundamental_cols=fundamental_cols, freq=freq,
+        )
+        rows_nc = [_slice_row(r, start) for r in rows_nc]
+        if stats is not None:
+            stats.update({
+                "hit": 0, "computed": len(rows_nc), "params_fp": params_fp,
+                "cached_at": None,
+                "cache_skipped": f"预估 {est_mb:.0f}MB > 预算 {budget_mb}MB（freq={freq}）",
+            })
+        return _rows_to_frame(rows_nc)
 
     session = SessionLocal()
     cached: dict[str, object] = {}  # 提前绑定：查询抛错时 stats 块不会 NameError
