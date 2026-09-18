@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from mqt.data.markets import is_hk, to_vendor
 from mqt.db.models import Bar
+from mqt.errors import UpstreamError
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ def download_full_history(
     except Exception as exc:  # noqa: BLE001
         errors.append(f"sina 失败: {exc}")
     if not fallback:
-        raise RuntimeError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
+        raise UpstreamError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
     try:
         df = ak.stock_zh_a_hist(
             symbol=symbol, period="daily", start_date=start, end_date=end_date, adjust=adjust
@@ -150,7 +151,7 @@ def download_full_history(
         errors.append("eastmoney 返回空")
     except Exception as exc:  # noqa: BLE001
         errors.append(f"eastmoney 失败: {exc}")
-    raise RuntimeError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}")
+    raise UpstreamError(f"全量历史下载失败 {symbol}: {'; '.join(errors)}")
 
 
 def _download_hk_history(
@@ -176,7 +177,7 @@ def _download_hk_history(
     except Exception as exc:  # noqa: BLE001
         errors.append(f"sina 港股失败: {exc}")
     if not fallback:
-        raise RuntimeError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
+        raise UpstreamError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}（已禁用东财降级）")
     try:
         df = ak.stock_hk_hist(
             symbol=vendor, period="daily", start_date=start, end_date=end, adjust=adjust
@@ -188,7 +189,7 @@ def _download_hk_history(
         errors.append("eastmoney 港股返回空")
     except Exception as exc:  # noqa: BLE001
         errors.append(f"eastmoney 港股失败: {exc}")
-    raise RuntimeError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}")
+    raise UpstreamError(f"港股历史下载失败 {symbol}: {'; '.join(errors)}")
 
 
 def upsert_bars(

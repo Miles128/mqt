@@ -15,6 +15,7 @@ from mqt.config import DATA_START
 from mqt.data.markets import to_internal
 from mqt.db.models import Bar, MarketTask, UniverseStock
 from mqt.db.session import SessionLocal
+from mqt.errors import ConflictError, InvalidError, UpstreamError
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ def _fetch_universe_df(timeout: int = 60) -> Any:
         try:
             return future.result(timeout=timeout)
         except FutureTimeout:
-            raise RuntimeError("股票列表获取超时") from None
+            raise UpstreamError("股票列表获取超时") from None
 
 
 def refresh_universe(db: Session, market: str = "A") -> dict[str, object]:
@@ -50,7 +51,7 @@ def refresh_universe(db: Session, market: str = "A") -> dict[str, object]:
         return _refresh_hk_universe(db)
     df = _fetch_universe_df()
     if df is None or df.empty or "code" not in df.columns:
-        raise RuntimeError("股票列表为空")
+        raise UpstreamError("股票列表为空")
 
     existing = {
         s.symbol: s
@@ -115,7 +116,7 @@ def _fetch_hk_universe_df():
         logger.warning("港股东财列表失败，改用新浪: %s", exc)
     df = ak.stock_hk_spot()
     if df is None or df.empty:
-        raise RuntimeError("港股列表为空")
+        raise UpstreamError("港股列表为空")
     return df
 
 
@@ -259,7 +260,7 @@ def start_market_download(
     db.commit()
     task = db.query(MarketTask).filter(MarketTask.status == "running").first()
     if task:
-        raise RuntimeError("已有下载任务进行中，请稍后再试")
+        raise ConflictError("已有下载任务进行中，请稍后再试")
     universe = list(
         db.scalars(
             select(UniverseStock)
@@ -269,7 +270,7 @@ def start_market_download(
     )
     targets = _pick_targets(universe, symbols, mode)
     if not targets:
-        raise RuntimeError("股票池为空，请先刷新股票池")
+        raise ConflictError("股票池为空，请先刷新股票池")
     from functools import partial
 
     body = _pooled_body(
@@ -289,12 +290,9 @@ def _run_post_maintenance(label: str) -> None:
     开关 MQT_AUTO_MAINTENANCE（默认开）；pytest 环境跳过。VACUUM 不在此触发
     （需独占锁），仅做廉价的缓存清理与 Parquet 重导。
     """
-    import os
+    from mqt.config import auto_maintenance_enabled
 
-    if os.environ.get("PYTEST_CURRENT_TEST"):
-        return
-    raw = os.environ.get("MQT_AUTO_MAINTENANCE", "1").strip().lower()
-    if raw not in {"1", "true", "yes", "on"}:
+    if not auto_maintenance_enabled():
         return
     try:
         from mqt.config import DATA_START
@@ -339,7 +337,7 @@ def _new_download_task(
     )
     db.commit()
     if db.query(MarketTask).filter(MarketTask.status == "running").first():
-        raise RuntimeError("已有下载任务进行中，请稍后再试")
+        raise ConflictError("已有下载任务进行中，请稍后再试")
     task = MarketTask(kind=kind, total=len(targets), status="running")
     db.add(task)
     db.commit()
@@ -425,13 +423,10 @@ def _pooled_body(
 
 
 def _pool_workers() -> int:
-    """进程池并发度默认值（可用 MQT_DOWNLOAD_WORKERS 覆盖）。"""
-    import os
+    """进程池并发度（配置见 mqt.config.download_workers）。"""
+    from mqt.config import download_workers
 
-    try:
-        return max(1, min(12, int(os.environ.get("MQT_DOWNLOAD_WORKERS", "6"))))
-    except ValueError:
-        return 6
+    return download_workers()
 
 
 def current_task(db: Session) -> dict[str, object] | None:
@@ -468,12 +463,12 @@ def start_lhb_download(db: Session, *, start: str = "20210101", workers: int = 2
     db.commit()
     task = db.query(MarketTask).filter(MarketTask.status == "running").first()
     if task:
-        raise RuntimeError("已有下载任务进行中，请稍后再试")
+        raise ConflictError("已有下载任务进行中，请稍后再试")
     from mqt.data.lhb import _trading_days
 
     days = _trading_days(start, datetime.now(UTC).strftime("%Y%m%d"))
     if not days:
-        raise RuntimeError("无交易日区间")
+        raise InvalidError("无交易日区间")
     body = _pooled_body(
         _download_lhb_day,
         workers=workers, progress_every=50, watchdog_sec=1200,
@@ -516,7 +511,7 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     db.commit()
     task = db.query(MarketTask).filter(MarketTask.status == "running").first()
     if task:
-        raise RuntimeError("已有下载任务进行中，请稍后再试")
+        raise ConflictError("已有下载任务进行中，请稍后再试")
     universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
     val_last = dict(
         db.execute(select(ValuationBar.symbol, func.max(ValuationBar.date)).group_by(ValuationBar.symbol)).all()
@@ -573,10 +568,10 @@ def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTa
     db.commit()
     task = db.query(MarketTask).filter(MarketTask.status == "running").first()
     if task:
-        raise RuntimeError("已有下载任务进行中，请稍后再试")
+        raise ConflictError("已有下载任务进行中，请稍后再试")
     quarters = _financial_quarters(start_year, datetime.now(UTC).date())
     if not quarters:
-        raise RuntimeError("无报告期区间")
+        raise InvalidError("无报告期区间")
     def body(session, report, targets) -> str:
         # 东财业绩报表含北交所/新三板/B 股（83xx/87xx/9xxxx，单季逾万行）：
         # 研究池为沪深 A 股 → 只保留池内代码，避免无关数据入库膨胀

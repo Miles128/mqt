@@ -69,8 +69,7 @@ def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, o
             benchmark=req.benchmark,
         )
     except KeyError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ValueError as exc:
+        # ValueError 由全局处理器统一转 400
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         logger.exception("回测失败")

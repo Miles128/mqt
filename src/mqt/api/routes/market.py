@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -43,10 +43,7 @@ def refresh(
     req: UniverseRefreshRequest | None = None,
     db: Session = Depends(get_session),
 ) -> dict[str, object]:
-    try:
-        return refresh_universe(db, market=(req.market if req is not None else "A"))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return refresh_universe(db, market=(req.market if req is not None else "A"))
 
 
 @router.get("/market/status")
@@ -59,46 +56,32 @@ def status(db: Session = Depends(get_session)) -> dict[str, object]:
 
 @router.post("/market/download")
 def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        task = start_market_download(
-            db,
-            symbols=req.symbols,
-            workers=req.workers,
-            mode=req.mode,
-            start=req.start,
-            market=req.market,
-        )
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    task = start_market_download(
+        db,
+        symbols=req.symbols,
+        workers=req.workers,
+        mode=req.mode,
+        start=req.start,
+        market=req.market,
+    )
     return {"task": task.to_dict()}
 
 
 @router.post("/market/download/valuation")
 def download_valuation(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        task = start_valuation_download(db, workers=req.workers)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    task = start_valuation_download(db, workers=req.workers)
     return {"task": task.to_dict()}
 
 
 @router.post("/market/download/financial")
 def download_financial(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        task = start_financial_download(db, start_year=int(req.start[:4]))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    task = start_financial_download(db, start_year=int(req.start[:4]))
     return {"task": task.to_dict()}
 
 
 @router.post("/market/download/lhb")
 def download_lhb(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
-    try:
-        task = start_lhb_download(db, workers=min(req.workers, 3), start=req.start)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    task = start_lhb_download(db, workers=min(req.workers, 3), start=req.start)
     return {"task": task.to_dict()}
 
 

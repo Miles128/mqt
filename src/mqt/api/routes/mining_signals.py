@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -178,10 +178,7 @@ def regime_combo_endpoint(
     req: RegimeComboRequest, db: Session = Depends(get_session)
 ) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_regime_combo(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "regime", lambda s: _compute_regime_combo(s, req))}
 
 
@@ -325,10 +322,7 @@ def timing_combo_endpoint(
     req: TimingComboRequest, db: Session = Depends(get_session)
 ) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_timing_combo(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "timing", lambda s: _compute_timing_combo(s, req))}
 
 
@@ -510,10 +504,7 @@ def deep_factor_endpoint(
     req: DeepFactorRequest, db: Session = Depends(get_session)
 ) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_deep_factor(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "deep_factor", lambda s: _compute_deep_factor(s, req))}
 
 
@@ -570,9 +561,6 @@ def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
 @router.post("/research/lhb-ic")
 def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     if not req.async_run:
-        try:
             return _compute_lhb_ic(db, req)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"task_id": _spawn_task(db, "lhb_ic", lambda s: _compute_lhb_ic(s, req))}
 

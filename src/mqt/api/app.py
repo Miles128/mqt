@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from mqt.api.routes import (
     backtests,
@@ -20,6 +21,7 @@ from mqt.api.routes import (
     trading,
 )
 from mqt.db.session import init_db
+from mqt.errors import DomainError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-5s %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -37,14 +39,23 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="QuantTrade API", version="0.1.0", lifespan=lifespan)
 
-def _cors_origins() -> list[str]:
-    """允许的前端来源：MQT_CORS_ORIGINS 逗号分隔覆盖（默认 Vite 5175）。"""
-    import os
 
-    raw = os.environ.get("MQT_CORS_ORIGINS", "").strip()
-    if raw:
-        return [o.strip() for o in raw.split(",") if o.strip()]
-    return ["http://localhost:5175", "http://127.0.0.1:5175"]
+@app.exception_handler(DomainError)
+async def _domain_error_handler(_request, exc: DomainError):
+    """领域异常 → 统一 JSON {detail}，状态由异常类决定（400/404/409/502）。"""
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+
+
+@app.exception_handler(ValueError)
+async def _value_error_handler(_request, exc: ValueError):
+    """未包装的 ValueError（研究/数据层大量使用）统一按 400 返回。"""
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+def _cors_origins() -> list[str]:
+    """允许的前端来源（配置见 mqt.config.cors_origins）。"""
+    from mqt.config import cors_origins
+
+    return cors_origins()
 
 
 app.add_middleware(

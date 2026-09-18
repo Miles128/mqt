@@ -13,7 +13,6 @@ Parquet 列式 + DuckDB 并行扫描让 1400 万行 bars 的截面读取从分�
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +26,10 @@ _VALUATION_COLS = (
 
 
 def parquet_dir() -> Path:
-    """Parquet 目录（默认 ./data/parquet，可用 MQT_PARQUET_DIR 覆盖）。"""
-    p = Path(os.environ.get("MQT_PARQUET_DIR", "./data/parquet"))
-    p.mkdir(parents=True, exist_ok=True)
-    return p
+    """Parquet 目录（配置见 mqt.config.parquet_dir）。"""
+    from mqt.config import parquet_dir as _pd
+
+    return _pd()
 
 
 def bars_parquet() -> Path:

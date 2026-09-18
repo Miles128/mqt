@@ -57,15 +57,12 @@ class MlTrainRequest(BaseModel):
 @router.post("/research/factor-ic")
 def factor_ic(req: IcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
-    try:
-        report = analyze_factor(
-            df,
-            FactorDef(key="_ic", name="IC 分析", expression=req.expression),
-            horizon=req.horizon,
-            factors=_all_factors(db),
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    report = analyze_factor(
+        df,
+        FactorDef(key="_ic", name="IC 分析", expression=req.expression),
+        horizon=req.horizon,
+        factors=_all_factors(db),
+    )
     payload = report.to_dict()
     payload["expression"] = req.expression
     payload["symbol"] = req.symbol
@@ -75,30 +72,24 @@ def factor_ic(req: IcRequest, db: Session = Depends(get_session)) -> dict[str, o
 @router.post("/research/discover")
 def discover(req: DiscoverRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
-    try:
-        rows = discover_factors(
-            df,
-            horizon=req.horizon,
-            top_n=req.top_n,
-            factors=_all_factors(db),
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    rows = discover_factors(
+        df,
+        horizon=req.horizon,
+        top_n=req.top_n,
+        factors=_all_factors(db),
+    )
     return {"symbol": req.symbol, "horizon": req.horizon, "candidates": [r.to_dict() for r in rows]}
 
 
 @router.post("/research/ml-train")
 def ml_train(req: MlTrainRequest, db: Session = Depends(get_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
-    try:
-        report = train_ml(
-            df,
-            features=req.features,
-            horizon=req.horizon,
-            factors=_all_factors(db),
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    report = train_ml(
+        df,
+        features=req.features,
+        horizon=req.horizon,
+        factors=_all_factors(db),
+    )
     metrics = {
         "test_ic": report.test_ic,
         "lasso_test_ic": report.lasso_test_ic,
