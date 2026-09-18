@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from mqt.config import DATA_START
 from mqt.expressions.engine import FactorDef, eval_factor
 from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
@@ -215,21 +216,37 @@ def _duckdb_connection():
 def _read_bars_duckdb(
     db_path: str, symbols: list[str], start: str | None
 ) -> pd.DataFrame | None:
-    """duckdb 列式读 bars（失败回退原生 sqlite3 逐行读）。"""
+    """duckdb 列式读 bars（优先 Parquet 快照，失败/落后回退 sqlite_scan）。"""
     try:
+        from mqt.data.parquet_store import bars_source_sql
+
         con = _duckdb_connection()
-        sql = (
-            "SELECT symbol, date, open, high, low, close, volume, amount, change_pct "
-            "FROM sqlite_scan(?, 'bars') WHERE adjust='qfq'"
-        )
-        params: list[object] = [db_path]
+        # 仓库最新日线（universe 表很小，聚合快）→ 判断 Parquet 是否同步
+        try:
+            current_max = con.execute(
+                "SELECT MAX(last_bar_date) FROM sqlite_scan(?, 'universe')", [db_path]
+            ).fetchone()[0]
+        except Exception:  # noqa: BLE001
+            current_max = None
+        source = bars_source_sql(db_path, current_max=current_max)
+        from_sqlite = "sqlite_scan" in source
+
+        cols = "symbol, date, open, high, low, close, volume, amount, change_pct"
+        where: list[str] = []
+        params: list[object] = []
+        if from_sqlite:
+            params.append(db_path)  # sqlite_scan 的 ? 占位
+            where.append("adjust='qfq'")
         if symbols:
-            sql += " AND symbol IN ({})".format(",".join("?" * len(symbols)))
+            where.append("symbol IN ({})".format(",".join("?" * len(symbols))))
             params.extend(symbols)
         if start is not None:
             cutoff = (pd.Timestamp(start) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
-            sql += " AND date >= ?"
+            where.append("date >= ?")
             params.append(cutoff)
+        sql = f"SELECT {cols} FROM {source}"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY symbol, date"
         return con.execute(sql, params).df()
     except Exception as exc:  # noqa: BLE001
@@ -450,7 +467,7 @@ def build_panel(
     symbols: list[str],
     factors: list[FactorDef],
     *,
-    start: str = "20230101",
+    start: str = DATA_START,
     horizon: int = 20,
     max_stocks: int = 3000,
     workers: int = _WORKERS,

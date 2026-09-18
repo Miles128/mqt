@@ -18,3 +18,6 @@ web/dist/
 
 # 系统
 .DS_Store
+
+# Parquet 分析层（可由 mqt export-parquet 重建）
+data/

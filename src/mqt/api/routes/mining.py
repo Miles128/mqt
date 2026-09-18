@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.db.models import Bar, MiningTask, ValuationBar
 from mqt.db.session import get_session
 from mqt.research.cross_section import (
@@ -39,7 +40,7 @@ class CrossIcRequest(BaseModel):
     horizon: int = Field(default=20, ge=5, le=120)
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
     workers: int = Field(default=1, ge=1, le=16)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     refresh: bool = Field(default=False, description="强制全量重算并更新缓存")
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
@@ -53,7 +54,7 @@ class CrossMlRequest(BaseModel):
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
     top_k: int = Field(default=20, ge=5, le=100)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     refresh: bool = Field(default=False, description="强制全量重算并更新缓存")
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     async_run: bool = Field(default=True, description="后台任务化；False 为同步阻塞")
@@ -347,7 +348,7 @@ class ComboRequest(BaseModel):
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=20, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
@@ -463,7 +464,7 @@ def combo_backtest(req: ComboRequest, db: Session = Depends(get_session)) -> dic
 class RefineRequest(BaseModel):
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
     corr_threshold: float = Field(default=0.7, ge=0.3, le=0.95)
     refresh: bool = Field(default=False)
@@ -518,7 +519,7 @@ class OrthoRequest(BaseModel):
     risk_keys: list[str] = Field(default_factory=lambda: ["vol20"])
     max_stocks: int = Field(default=600, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20230101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
@@ -600,7 +601,7 @@ class RegimeComboRequest(BaseModel):
     three_state: bool = Field(default=False)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=30, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
@@ -736,7 +737,7 @@ class TimingComboRequest(BaseModel):
     factor_keys: list[str] | None = Field(default=None, max_length=20)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=LIVE_HORIZON, ge=5, le=120)
-    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=LIVE_TOP_K, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
@@ -868,7 +869,7 @@ class DeepFactorRequest(BaseModel):
     seq_len: int = Field(default=60, ge=20, le=120)
     train_frac: float = Field(default=0.6, ge=0.4, le=0.8)
     epochs: int = Field(default=15, ge=3, le=50)
-    start: str = Field(default="20180101", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     async_run: bool = Field(default=True)
     save: bool = Field(default=True)
     key: str = Field(default="deep_lstm", min_length=1, max_length=64)
@@ -1050,7 +1051,7 @@ def deep_factor_endpoint(
 class LhbIcRequest(BaseModel):
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=5, le=120)
-    start: str = Field(default="20210701", pattern=r"^\d{8}$")
+    start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
 

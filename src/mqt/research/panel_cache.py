@@ -1,6 +1,9 @@
 """因子面板持久化缓存：重复挖掘秒回 + 数据更新自动增量。
 
 缓存粒度 = (参数指纹, symbol)：月末截面序列，float32 BLOB 存储。
+**start-agnostic**：指纹不含 start，缓存始终按全局起点（DATA_START）计算
+全量历史，读取时按请求 start 切片——同一因子集只存一份，避免"每个 start
+各存一份"的重复膨胀（审计：#4 曾因此堆积 1.6GB / 11 个指纹）。
 命中 = 参数一致 + 数据仓库未推进（universe.last_bar_date ≤ 缓存时值）；
 过期 symbol 自动增量重算（qfq 复权更新亦随 last_bar_date 变化触发）。
 """
@@ -13,6 +16,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy.orm import Session
 
+from mqt.config import DATA_START
 from mqt.expressions.engine import FactorDef
 from mqt.research.panel_builder import (
     _WORKERS,
@@ -22,19 +26,35 @@ from mqt.research.panel_builder import (
 )
 
 # 面板构建语义版本：结构变化（如月截面完整性过滤）时递增，使旧缓存自动失效
-_PANEL_VERSION = "v3"
+_PANEL_VERSION = "v4"
 
 
-def _params_fp(start: str, horizon: int, specs: list[str], extra: str = "") -> str:
+def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:
     """参数指纹：specs 为 "因子key=渲染后表达式" 列表。
 
     表达式文本参与指纹 → 用户编辑自定义因子表达式后自动 miss 重算；
-    extra 附加额外维度（如基本面列集合）。
+    extra 附加额外维度（如基本面列集合）。**不含 start**（start-agnostic）。
     """
     import hashlib
 
-    canonical = f"{start}|{horizon}|{extra}|{','.join(sorted(specs))}"
+    canonical = f"{horizon}|{extra}|{','.join(sorted(specs))}"
     return hashlib.sha1(canonical.encode()).hexdigest()[:16]
+
+
+def _slice_row(row: PanelRow, start: str) -> PanelRow:
+    """按请求 start 截断（缓存存全量，读取时切片）。start 为空则原样返回。"""
+    if not start:
+        return row
+    iso = f"{start[:4]}-{start[4:6]}-{start[6:8]}"
+    keep = [i for i, d in enumerate(row.dates) if d >= iso]
+    if len(keep) == len(row.dates):
+        return row
+    return PanelRow(
+        symbol=row.symbol,
+        dates=[row.dates[i] for i in keep],
+        factor_values={k: [v[i] for i in keep] for k, v in row.factor_values.items()},
+        forward_returns=[row.forward_returns[i] for i in keep],
+    )
 
 
 def _fundamental_latest(
@@ -163,7 +183,7 @@ def build_panel_cached(
     symbols: list[str],
     factors: list[FactorDef],
     *,
-    start: str = "20230101",
+    start: str = DATA_START,
     horizon: int = 20,
     max_stocks: int = 3000,
     workers: int = _WORKERS,
@@ -191,11 +211,13 @@ def build_panel_cached(
     factor_keys = [f.key for f in factors]
     factor_specs = [f"{f.key}={f.render()}" for f in factors]
     params_fp = _params_fp(
-        start, horizon, factor_specs,
+        horizon, factor_specs,
         extra=_PANEL_VERSION
         + ("," + ",".join(fundamental_cols) if fundamental_cols else "")
         + ("" if freq == "M" else f",freq={freq}"),
     )
+    # 缓存始终按全局起点计算全量历史，读取时按请求 start 切片（start-agnostic）
+    compute_start = DATA_START
 
     session = SessionLocal()
     try:
@@ -235,23 +257,31 @@ def build_panel_cached(
             stale = symbols
         if stale:
             rows = _compute_rows(
-                stale, factors, start=start, horizon=horizon, workers=workers,
+                stale, factors, start=compute_start, horizon=horizon, workers=workers,
                 fundamental_cols=fundamental_cols, freq=freq,
             )
-            _cache_store(session, rows, factor_keys, start=start, horizon=horizon, params_fp=params_fp)
+            _cache_store(
+                session, rows, factor_keys,
+                start=compute_start, horizon=horizon, params_fp=params_fp,
+            )
         else:
             rows = []
         fresh = [
-            _panel_row_unpack(
-                s,
-                cached[s].dates_json,
-                cached[s].values_blob,
-                cached[s].forward_blob,
-                factor_keys,
+            _slice_row(
+                _panel_row_unpack(
+                    s,
+                    cached[s].dates_json,
+                    cached[s].values_blob,
+                    cached[s].forward_blob,
+                    factor_keys,
+                ),
+                start,
             )
             for s in symbols
             if s in cached and s not in stale
         ]
+        # 新算的行按请求 start 切片后再返回
+        rows = [_slice_row(r, start) for r in rows]
     finally:
         session.close()
     if stats is not None:

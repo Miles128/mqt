@@ -78,6 +78,55 @@ def _universe_download(workers: int, mode: str) -> None:
             break
 
 
+def _prune(before: str, yes: bool) -> None:
+    from mqt.config import DATA_START
+    from mqt.data.maintenance import cache_stats, prune_before
+
+    init_db()
+    db = get_session()
+    try:
+        if not yes:
+            ans = input(f"将删除 {before} 之前的全部行情/估值/财务数据，确认？[y/N] ")
+            if ans.strip().lower() not in ("y", "yes"):
+                print("已取消")
+                return
+        removed = prune_before(db, before)
+        for table, n in removed.items():
+            print(f"  {table}: 删除 {n:,} 行")
+        print(f"完成。建议执行 mqt compact 回收空间。当前默认起点 DATA_START={DATA_START}")
+        print("缓存概况:", cache_stats(db))
+    finally:
+        db.close()
+
+
+def _compact(vacuum: bool, keep_cache: int) -> None:
+    from mqt.data.maintenance import cache_stats, compact, prune_panel_cache
+
+    init_db()
+    db = get_session()
+    try:
+        before = cache_stats(db)
+        evicted = prune_panel_cache(db, keep=keep_cache)
+        result = compact(db, vacuum=vacuum)
+        after = cache_stats(db)
+        print(f"研究缓存: {before['fingerprints']} 指纹 → {after['fingerprints']}（{after['blob_mb']} MB）")
+        print(f"缓存淘汰: 删除 {evicted['removed_fingerprints']} 指纹 / {evicted['removed_rows']:,} 行")
+        print(f"空间回收: {result}")
+    finally:
+        db.close()
+
+
+def _export_parquet(start: str) -> None:
+    from mqt.data.parquet_store import export_all
+    from mqt.db.session import _DATABASE_URL
+
+    db_path = _DATABASE_URL.replace("sqlite:///", "")
+    result = export_all(db_path, start=start)
+    for t in result["tables"]:
+        print(f"  {t['table']}: {t['rows']:,} 行 → {t['path']}（{t['mb']} MB）")
+    print(f"meta: {result['meta']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="mqt", description="QuantTrade 数据仓库 CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -96,6 +145,17 @@ def main() -> int:
         help="missing=只下载无数据股票；update=全量增量更新",
     )
 
+    prune = sub.add_parser("prune", help="删除指定日期之前的数据（数据裁剪）")
+    prune.add_argument("--before", default="20140101", help="cutoff YYYYMMDD（默认 20140101）")
+    prune.add_argument("--yes", action="store_true", help="跳过确认")
+
+    compact_cmd = sub.add_parser("compact", help="WAL 截断 + VACUUM + 研究缓存淘汰")
+    compact_cmd.add_argument("--no-vacuum", action="store_true", help="只截断 WAL，不 VACUUM")
+    compact_cmd.add_argument("--keep-cache", type=int, default=4, help="保留最近 N 个缓存指纹")
+
+    parquet_cmd = sub.add_parser("export-parquet", help="导出 bars/valuation 为 Parquet（DuckDB 分析层）")
+    parquet_cmd.add_argument("--start", default="20140101", help="起始日期 YYYYMMDD")
+
     sub.add_parser("status", help="仓库状态")
 
     args = parser.parse_args()
@@ -107,6 +167,12 @@ def main() -> int:
                 _universe_refresh()
             else:
                 _universe_download(args.workers, args.mode)
+        elif args.cmd == "prune":
+            _prune(args.before, args.yes)
+        elif args.cmd == "compact":
+            _compact(not args.no_vacuum, args.keep_cache)
+        elif args.cmd == "export-parquet":
+            _export_parquet(args.start)
         else:
             _status()
     except Exception as exc:  # noqa: BLE001

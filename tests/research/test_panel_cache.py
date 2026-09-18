@@ -121,9 +121,9 @@ def test_pack_unpack_roundtrip() -> None:
 
 
 def test_params_fp_deterministic() -> None:
-    fp1 = cs._params_fp("20230101", 20, ["a", "b"])
-    fp2 = cs._params_fp("20230101", 20, ["b", "a"])
-    fp3 = cs._params_fp("20230101", 40, ["a", "b"])
+    fp1 = cs._params_fp(20, ["a", "b"])
+    fp2 = cs._params_fp(20, ["b", "a"])
+    fp3 = cs._params_fp(40, ["a", "b"])
     assert fp1 == fp2, "因子键顺序不应影响指纹"
     assert fp1 != fp3, "参数变化应改变指纹"
     assert len(fp1) == 16
@@ -131,6 +131,6 @@ def test_params_fp_deterministic() -> None:
 
 def test_params_fp_sensitive_to_expression() -> None:
     """用户编辑自定义因子表达式（key 不变）应改变指纹，避免命中旧缓存。"""
-    fp1 = cs._params_fp("20230101", 20, ["mom=rsi(close,14)"])
-    fp2 = cs._params_fp("20230101", 20, ["mom=rsi(close,7)"])
+    fp1 = cs._params_fp(20, ["mom=rsi(close,14)"])
+    fp2 = cs._params_fp(20, ["mom=rsi(close,7)"])
     assert fp1 != fp2

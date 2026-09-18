@@ -35,6 +35,6 @@ def test_month_section_still_requires_near_calendar_month_end() -> None:
 
 def test_weekly_cache_fingerprint_differs_from_monthly() -> None:
     specs = ["mom=close.shift(1)"]
-    monthly = _params_fp("20150101", 5, specs, extra=_PANEL_VERSION)
-    weekly = _params_fp("20150101", 5, specs, extra=_PANEL_VERSION + ",freq=W")
+    monthly = _params_fp(5, specs, extra=_PANEL_VERSION)
+    weekly = _params_fp(5, specs, extra=_PANEL_VERSION + ",freq=W")
     assert monthly != weekly
