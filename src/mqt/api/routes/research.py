@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from mqt.db.models import MlModel, MlPrediction
@@ -128,9 +128,19 @@ def ml_train(req: MlTrainRequest, db: Session = Depends(get_session)) -> dict[st
 
 
 @router.get("/research/ml-models")
-def ml_models(db: Session = Depends(get_session)) -> dict[str, object]:
-    rows = db.scalars(select(MlModel).order_by(MlModel.created_at.desc())).all()
-    return {"count": len(rows), "models": [r.to_dict() for r in rows]}
+def ml_models(
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_session),
+) -> dict[str, object]:
+    total = int(db.scalar(select(func.count()).select_from(MlModel)) or 0)
+    rows = db.scalars(
+        select(MlModel).order_by(MlModel.created_at.desc()).limit(limit).offset(offset)
+    ).all()
+    return {
+        "count": len(rows), "total": total, "limit": limit, "offset": offset,
+        "models": [r.to_dict() for r in rows],
+    }
 
 
 @router.delete("/research/ml-models/{model_id}", status_code=204)
@@ -141,11 +151,19 @@ def delete_ml_model(model_id: int, db: Session = Depends(get_session)) -> None:
 
 
 @router.get("/research/learned-factors")
-def learned_factors(db: Session = Depends(get_session)) -> dict[str, object]:
+def learned_factors(
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_session),
+) -> dict[str, object]:
     from mqt.research.learned_factors import learned_to_dict, list_learned
 
     rows = list_learned(db)
-    return {"count": len(rows), "factors": [learned_to_dict(db, r) for r in rows]}
+    page = rows[offset : offset + limit]
+    return {
+        "count": len(page), "total": len(rows), "limit": limit, "offset": offset,
+        "factors": [learned_to_dict(db, r) for r in page],
+    }
 
 
 @router.delete("/research/learned-factors/{factor_id}", status_code=204)

@@ -6,11 +6,11 @@ import logging
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from mqt.backtest.runner import list_runs, run_backtest, save_run
+from mqt.backtest.runner import count_runs, list_runs, run_backtest, save_run
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_session
 
@@ -96,9 +96,19 @@ def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, o
 
 
 @router.get("/backtests")
-def history(limit: int = 20, db: Session = Depends(get_session)) -> dict[str, object]:
-    runs = list_runs(db, limit=limit)
-    return {"count": len(runs), "runs": [r.to_dict() for r in runs]}
+def history(
+    limit: int = Query(default=20, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_session),
+) -> dict[str, object]:
+    runs = list_runs(db, limit=limit, offset=offset)
+    return {
+        "count": len(runs),
+        "total": count_runs(db),
+        "limit": limit,
+        "offset": offset,
+        "runs": [r.to_dict() for r in runs],
+    }
 
 
 class ScanRequest(BaseModel):

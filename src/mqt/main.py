@@ -137,6 +137,55 @@ def _export_parquet(start: str) -> None:
     print(f"meta: {result['meta']}")
 
 
+def _doctor(as_json: bool) -> int:
+    import json
+
+    from mqt.data.doctor import run_checks
+
+    init_db()
+    db = get_session()
+    try:
+        result = run_checks(db)
+    finally:
+        db.close()
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        mark = {"ok": "✓", "warn": "⚠", "error": "✗"}
+        print(f"仓库体检：{result['status'].upper()}（{result['checked_at']}）")
+        for f in result["findings"]:
+            detail = f" — {f['detail']}" if f["detail"] else ""
+            print(f"  {mark[f['level']]} {f['check']}: {f['count']}{detail}")
+    return 1 if result["status"] == "error" else 0
+
+
+def _backup(out: str | None) -> None:
+    from mqt.data.backup import backup
+
+    init_db()
+    db = get_session()
+    try:
+        r = backup(db, "mqt.db", out=out)
+    finally:
+        db.close()
+    print(f"备份完成：{r['path']}（{r['mb']} MB）")
+
+
+def _restore(src: str, yes: bool) -> None:
+    from mqt.data.backup import restore, verify
+
+    info = verify(src)
+    if info["missing"]:
+        print(f"错误：备份缺少必需表 {info['missing']}", file=sys.stderr)
+        raise SystemExit(1)
+    if not yes:
+        ans = input(f"将用 {src} 覆盖当前 mqt.db（会先自动留一份 pre-restore 备份），确认？[y/N] ")
+        if ans.strip().lower() not in ("y", "yes"):
+            print("已取消")
+            return
+    print("恢复结果:", restore("mqt.db", src))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="mqt", description="QuantTrade 数据仓库 CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -163,6 +212,16 @@ def main() -> int:
     compact_cmd.add_argument("--no-vacuum", action="store_true", help="只截断 WAL，不 VACUUM")
     compact_cmd.add_argument("--keep-cache", type=int, default=4, help="保留最近 N 个缓存指纹")
 
+    doctor = sub.add_parser("doctor", help="仓库体检（数据完整性巡检）")
+    doctor.add_argument("--json", action="store_true", help="输出 JSON")
+
+    backup_cmd = sub.add_parser("backup", help="一致性备份（VACUUM INTO）")
+    backup_cmd.add_argument("--out", default=None, help="输出路径（默认 backups/mqt-<时间戳>.db）")
+
+    restore_cmd = sub.add_parser("restore", help="从备份恢复（会先留 pre-restore 备份）")
+    restore_cmd.add_argument("src", help="备份文件路径")
+    restore_cmd.add_argument("--yes", action="store_true", help="跳过确认")
+
     parquet_cmd = sub.add_parser("export-parquet", help="导出 bars/valuation 为 Parquet（DuckDB 分析层）")
     parquet_cmd.add_argument("--start", default="20140101", help="起始日期 YYYYMMDD")
 
@@ -181,6 +240,12 @@ def main() -> int:
             _prune(args.before, args.yes)
         elif args.cmd == "compact":
             _compact(not args.no_vacuum, args.keep_cache)
+        elif args.cmd == "doctor":
+            return _doctor(args.json)
+        elif args.cmd == "backup":
+            _backup(args.out)
+        elif args.cmd == "restore":
+            _restore(args.src, args.yes)
         elif args.cmd == "export-parquet":
             _export_parquet(args.start)
         else:

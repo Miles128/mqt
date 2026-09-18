@@ -16,6 +16,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from mqt.db.sqlsafe import literal
+
 logger = logging.getLogger(__name__)
 
 # bars 研究读取所需列（与 panel_builder._BAR_COLUMNS 对齐）
@@ -59,7 +61,7 @@ def export_bars(db_path: str, *, start: str, out: Path | None = None) -> dict[st
         f"TO '{out}' (FORMAT PARQUET, COMPRESSION ZSTD)",
         [db_path, iso],
     )
-    n = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}')").fetchone()[0]
+    n = con.execute(f"SELECT COUNT(*) FROM read_parquet({literal(str(out))})").fetchone()[0]
     con.close()
     logger.info("导出 bars.parquet: %d 行 → %s", n, out)
     return {"table": "bars", "rows": int(n), "path": str(out), "mb": round(out.stat().st_size / 1e6, 1)}
@@ -78,7 +80,7 @@ def export_valuation(
         f"TO '{out}' (FORMAT PARQUET, COMPRESSION ZSTD)",
         [db_path, iso],
     )
-    n = con.execute(f"SELECT COUNT(*) FROM read_parquet('{out}')").fetchone()[0]
+    n = con.execute(f"SELECT COUNT(*) FROM read_parquet({literal(str(out))})").fetchone()[0]
     con.close()
     logger.info("导出 valuation_bars.parquet: %d 行 → %s", n, out)
     return {
@@ -101,9 +103,9 @@ def export_all(db_path: str, *, start: str) -> dict[str, Any]:
 
     con = _duckdb_con()
     meta = {
-        "bars": con.execute(f"SELECT MAX(date) FROM read_parquet('{bars_parquet()}')").fetchone()[0],
+        "bars": con.execute(f"SELECT MAX(date) FROM read_parquet({literal(str(bars_parquet()))})").fetchone()[0],
         "valuation_bars": con.execute(
-            f"SELECT MAX(date) FROM read_parquet('{valuation_parquet()}')"
+            f"SELECT MAX(date) FROM read_parquet({literal(str(valuation_parquet()))})"
         ).fetchone()[0],
     }
     con.close()

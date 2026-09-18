@@ -167,10 +167,20 @@ def save_run(
     return run
 
 
-def list_runs(db: Session, limit: int = 20) -> list[BacktestRun]:
+def list_runs(db: Session, limit: int = 20, offset: int = 0) -> list[BacktestRun]:
     from sqlalchemy import select
 
     rows = db.scalars(
-        select(BacktestRun).order_by(BacktestRun.updated_at.desc()).limit(limit)
+        select(BacktestRun)
+        .order_by(BacktestRun.updated_at.desc())
+        .limit(limit)
+        .offset(offset)
     ).all()
     return list(rows)
+
+
+def count_runs(db: Session) -> int:
+    """回测历史总数（分页用）。"""
+    from sqlalchemy import func, select
+
+    return int(db.scalar(select(func.count()).select_from(BacktestRun)) or 0)
