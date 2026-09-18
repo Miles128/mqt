@@ -135,6 +135,51 @@ def ic_stats(ic: pd.DataFrame, *, min_periods: int = MIN_IC_PERIODS) -> dict[str
     return out
 
 
+def to_monthly_grid(dates: list, rets: list[float]) -> list[float]:
+    """把任意频率的逐期收益按自然月复利 → 月度收益序列。
+
+    用途：跨频率对比必须回到共同网格。不同 freq 的期长不同（D=1/W=5/M=20 日），
+    在其原生网格上年化会把期长差异误算成收益差异（实测月频基准累计比日频
+    高一倍，纯属口径伪影）。按月复利后，年化/基准/夏普在同一尺度上可比。
+    """
+    import pandas as pd
+
+    if not dates or len(dates) != len(rets):
+        return []
+    frame = pd.DataFrame({"date": pd.to_datetime(list(dates)), "ret": list(rets)})
+    frame["month"] = frame["date"].dt.to_period("M")
+    out: list[float] = []
+    for _month, group in frame.groupby("month", sort=True):
+        prod = 1.0
+        for r in group["ret"].to_numpy(dtype=float):
+            prod *= 1.0 + float(r)
+        out.append(prod - 1.0)
+    return out
+
+
+def monthly_grid_metrics(rows: list[dict], *, key: str = "combo", bench_key: str = "benchmark") -> dict:
+    """逐期明细 → 月度网格指标（年化按 ppy=12，跨频率可比）。
+
+    rows：回测 monthly 明细（含 date 与收益列）。
+    """
+    from mqt.research.factor_combo import _metrics
+
+    dates = [r.get("date") for r in rows]
+    combo = [float(r.get(key, 0.0)) for r in rows]
+    bench = [float(r.get(bench_key, 0.0)) for r in rows]
+    combo_m = to_monthly_grid(dates, combo)
+    bench_m = to_monthly_grid(dates, bench)
+    if len(combo_m) < 2:
+        return {}
+    has_index = any(r.get("index") is not None for r in rows)
+    index_m = (
+        to_monthly_grid(dates, [float(r.get("index") or 0.0) for r in rows]) if has_index else None
+    )
+    metrics = _metrics(combo_m, bench_m, index_m, periods_per_year=12)
+    metrics["grid_months"] = len(combo_m)
+    return metrics
+
+
 def normalise_icir(scores: dict[str, float]) -> dict[str, float]:
     """ICIR 字典 → 归一化权重（Σ|w| = 1；全 0 时返回均权）。"""
     total = float(sum(abs(v) for v in scores.values()))

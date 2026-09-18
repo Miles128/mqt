@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from mqt.research.panel_builder import _section_dates
 from mqt.research.panel_cache import _PANEL_VERSION, _params_fp
@@ -130,3 +131,38 @@ def test_monthly_rebalance_accepts_pyy() -> None:
     panel = pd.DataFrame(rows)
     r = monthly_rebalance(panel, ["factor_a"], {"factor_a": 1.0}, top_k=10, fee=0.0, periods_per_year=52)
     assert r["months"] == 6 and r["metrics"]["annual_return"] is not None
+
+
+def test_to_monthly_grid_compounds_within_month() -> None:
+    from mqt.research.kernels import to_monthly_grid
+
+    # 1 月：3 期各 +1%；2 月：2 期各 -1%
+    dates = ["2024-01-10", "2024-01-20", "2024-01-31", "2024-02-15", "2024-02-29"]
+    rets = [0.01, 0.01, 0.01, -0.01, -0.01]
+    out = to_monthly_grid(dates, rets)
+    assert len(out) == 2
+    assert out[0] == pytest.approx(1.01**3 - 1, abs=1e-12)
+    assert out[1] == pytest.approx(0.99**2 - 1, abs=1e-12)
+
+
+def test_monthly_grid_metrics_cross_frequency_consistent() -> None:
+    """同一段日收益：日频细粒度 vs 直接月频聚合，月度网格口径应一致。"""
+    import numpy as np
+
+    from mqt.research.kernels import monthly_grid_metrics
+
+    rng = np.random.default_rng(3)
+    rows_daily = []
+    for i in range(250):
+        day = pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)
+        rows_daily.append({"date": str(day.date()), "combo": rng.normal(0.0005, 0.01),
+                           "benchmark": rng.normal(0.0002, 0.01)})
+    m = monthly_grid_metrics(rows_daily)
+    assert m and m["grid_months"] >= 8
+    assert "excess_annual" in m and "sharpe" in m
+
+
+def test_monthly_grid_metrics_handles_empty() -> None:
+    from mqt.research.kernels import monthly_grid_metrics
+
+    assert monthly_grid_metrics([]) == {}

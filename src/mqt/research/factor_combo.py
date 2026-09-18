@@ -214,7 +214,7 @@ def _metrics(
     if index_rets and len(index_rets) == len(combo):
         idx = pd.Series(index_rets, dtype=float)
         if idx.notna().sum() >= 2:
-            idx_ann = float((1 + idx).prod() ** (12 / len(idx)) - 1)
+            idx_ann = float((1 + idx).prod() ** (ppy / len(idx)) - 1)
             out["index_annual"] = round(idx_ann, 4)
             out["excess_vs_index"] = round(ann - idx_ann, 4)
     return out
