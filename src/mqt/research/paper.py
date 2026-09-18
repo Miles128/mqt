@@ -72,14 +72,15 @@ def rebalance(
     as_of: date | None = None,
 ) -> dict[str, object]:
     account = get_or_create_account(db)
-    if not weights:
-        raise ValueError("权重为空")
+    # 空权重 = 清仓（全部转为现金）：下方会先平掉所有持仓、再按（空）权重买入
     total = sum(max(w, 0.0) for w in weights.values())
-    if total <= 0:
+    if weights and total <= 0:
         raise ValueError("权重和必须为正")
-    capped = {s: min(max(w, 0.0) / total, account.max_weight) for s, w in weights.items()}
-    cap_sum = sum(capped.values())
-    capped = {s: w / cap_sum for s, w in capped.items() if w > 0}
+    capped: dict[str, float] = {}
+    if weights:
+        capped = {s: min(max(w, 0.0) / total, account.max_weight) for s, w in weights.items()}
+        cap_sum = sum(capped.values())
+        capped = {s: w / cap_sum for s, w in capped.items() if w > 0}
 
     snap = snapshot(db, as_of)
     day = date.fromisoformat(str(snap["as_of"])) if snap["as_of"] else (as_of or date.today())

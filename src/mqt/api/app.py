@@ -37,9 +37,19 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="QuantTrade API", version="0.1.0", lifespan=lifespan)
 
+def _cors_origins() -> list[str]:
+    """允许的前端来源：MQT_CORS_ORIGINS 逗号分隔覆盖（默认 Vite 5175）。"""
+    import os
+
+    raw = os.environ.get("MQT_CORS_ORIGINS", "").strip()
+    if raw:
+        return [o.strip() for o in raw.split(",") if o.strip()]
+    return ["http://localhost:5175", "http://127.0.0.1:5175"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5175", "http://127.0.0.1:5175"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

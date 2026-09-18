@@ -220,6 +220,8 @@ def build_panel_cached(
     compute_start = DATA_START
 
     session = SessionLocal()
+    cached: dict[str, object] = {}  # 提前绑定：查询抛错时 stats 块不会 NameError
+    rows: list[PanelRow] = []
     try:
         cached = {
             c.symbol: c

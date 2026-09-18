@@ -15,12 +15,24 @@ import numpy as np
 import pandas as pd
 
 from mqt.config import DATA_START
+from mqt.data.parquet_store import bars_source_sql
 from mqt.expressions.engine import FactorDef, eval_factor
 from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
 logger = logging.getLogger(__name__)
 
-_WORKERS = 1
+def panel_workers() -> int:
+    """面板构建并发度：默认 1（进程池在后台线程/forkserver 下有兼容坑），
+    可用 MQT_PANEL_WORKERS 覆盖。"""
+    import os
+
+    try:
+        return max(1, min(16, int(os.environ.get("MQT_PANEL_WORKERS", "1"))))
+    except ValueError:
+        return 1
+
+
+_WORKERS = panel_workers()
 
 _BAR_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct",
@@ -218,8 +230,8 @@ def _read_bars_duckdb(
 ) -> pd.DataFrame | None:
     """duckdb 列式读 bars（优先 Parquet 快照，失败/落后回退 sqlite_scan）。"""
     try:
-        from mqt.data.parquet_store import bars_source_sql
-
+        # 模块级导入（自身模块缺失应显式失败，而不是被 except 吞掉降级——
+        # 曾因此掩盖 parquet_store.py 未入库的故障）
         con = _duckdb_connection()
         # 仓库最新日线（universe 表很小，聚合快）→ 判断 Parquet 是否同步
         try:
@@ -249,6 +261,8 @@ def _read_bars_duckdb(
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY symbol, date"
         return con.execute(sql, params).df()
+    except (ImportError, ModuleNotFoundError):
+        raise  # 自身模块缺失属致命错误，不得静默降级
     except Exception as exc:  # noqa: BLE001
         logger.warning("duckdb 读取失败，回退 sqlite3: %s", exc)
         return _read_bars_sqlite3(db_path, symbols, start)

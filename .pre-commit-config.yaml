@@ -1,0 +1,18 @@
+# 本地提交门禁（需一次性安装：pre-commit install）
+# 完整测试 + 前端构建在 CI 上强制；这里只放快速、廉价的检查。
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(src|tests)/.*\.py$
+
+  - repo: local
+    hooks:
+      - id: check-untracked-py
+        name: 检查 src/tests 下未跟踪的 Python 文件
+        entry: python scripts/check_untracked.py
+        language: system
+        pass_filenames: false
+        always_run: true

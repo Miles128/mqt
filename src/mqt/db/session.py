@@ -46,6 +46,10 @@ def _ensure_schema() -> None:
             conn.execute(text("ALTER TABLE universe ADD COLUMN market VARCHAR(8) DEFAULT 'A'"))
             conn.execute(text("UPDATE universe SET market='A' WHERE market IS NULL OR market=''"))
             conn.commit()
+        if cols and "status" not in cols:
+            conn.execute(text("ALTER TABLE universe ADD COLUMN status VARCHAR(16) DEFAULT 'active'"))
+            conn.execute(text("UPDATE universe SET status='active' WHERE status IS NULL OR status=''"))
+            conn.commit()
 
 
 def init_db() -> None:
