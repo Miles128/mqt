@@ -173,6 +173,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     result["horizon"] = horizon
     result["top_k"] = req.top_k
     result["freq"] = req.freq
+    _attach_monthly_grid(result)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -329,6 +330,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     result["hold_months"] = req.hold_months
     result["hold_periods"] = hold_periods(req.hold_months, req.freq)
     result["freq"] = req.freq
+    _attach_monthly_grid(result)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -362,6 +364,23 @@ class DeepFactorRequest(BaseModel):
         default=None,
         description="sqrt(总市值) 加权训练。None 时 max_stocks≥1500 自动开启",
     )
+
+
+def _attach_monthly_grid(result: dict[str, object]) -> None:
+    """给回测结果补「月度网格」指标（跨频率可比口径）。
+
+    各频率原生调仓不变，但把逐期收益按月复利后再算年化/夏普/超额——
+    否则期长差异（D=1/W=5/M=20 日）会被误当成收益差异。
+    """
+    from mqt.research.kernels import monthly_grid_metrics
+
+    target = result.get("out_of_sample") if isinstance(result.get("out_of_sample"), dict) else result
+    rows = target.get("monthly") if isinstance(target, dict) else None
+    if not rows:
+        return
+    grid = monthly_grid_metrics(rows)
+    if grid:
+        result["metrics_monthly"] = grid
 
 
 def _attach_total_mv(db: Session, dfs: dict, *, start: str) -> None:
