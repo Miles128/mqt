@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from mqt.data.markets import to_internal
-from mqt.db.models import MarketTask, UniverseStock
+from mqt.db.models import Bar, Financial, MarketTask, UniverseStock
 from mqt.db.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -490,6 +490,122 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
                 db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.exception("估值下载任务异常")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                if task:
+                    task.status = "failed"
+                    task.message = str(exc)[:400]
+                    task.finished_at = datetime.now(UTC)
+                    db.commit()
+        finally:
+            db.close()
+
+    threading.Thread(target=_run, daemon=False).start()
+    return task
+
+
+def _download_financial_one(symbol: str) -> tuple[str, int, str | None]:
+    """进程池 worker：单只股票财务（季频）下载入库（新浪财务分析）。"""
+    from mqt.data.fundamental import refresh_financial
+    from mqt.db.session import SessionLocal
+
+    session = SessionLocal()
+    try:
+        result = refresh_financial(session, symbol)
+        return symbol, int(result.get("inserted", 0)), None
+    except Exception as exc:  # noqa: BLE001
+        session.rollback()
+        return symbol, 0, str(exc)[:200]
+    finally:
+        session.close()
+
+
+def _pick_financial_targets(
+    universe: list[UniverseStock],
+    have_financials: set[str],
+    bar_last: dict[str, object],
+) -> list[str]:
+    """财务目标：有日线但无财务数据的沪深 A 股（港交所无该源；季频无需续尾）。"""
+    return [
+        s.symbol
+        for s in universe
+        if getattr(s, "market", "A") != "HK"
+        and s.symbol not in have_financials
+        and bar_last.get(s.symbol) is not None
+    ]
+
+
+def start_financial_download(db: Session, *, workers: int = 6) -> MarketTask:
+    """后台线程批量下载全市场财务（季频，新浪财务分析，逐股接口）。
+
+    目标：无财务数据的沪深 A 股（港股跳过）。财务为季频，无需续尾巴；
+    已入库的一次性补齐即可。看门狗：10 分钟无进展判定 worker 死亡。
+
+    注意：新浪逐股接口较慢（~1-2s/只），全市场首次补齐耗时较长
+    （5539 只 × 1-2s ÷ workers），已入库部分幂等保留，可分批续跑。
+    """
+    from sqlalchemy import update
+
+    db.execute(
+        update(MarketTask)
+        .where(MarketTask.status == "running")
+        .values(status="failed", message="进程中断，任务已回收")
+    )
+    db.commit()
+    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
+    if task:
+        raise RuntimeError("已有下载任务进行中，请稍后再试")
+    universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
+    have = {row[0] for row in db.execute(select(Financial.symbol).distinct()).all()}
+    bar_last = dict(db.execute(select(Bar.symbol, func.max(Bar.date)).group_by(Bar.symbol)).all())
+    targets = _pick_financial_targets(universe, have, bar_last)
+    if not targets:
+        raise RuntimeError("股票池为空或财务数据已齐全")
+    task = MarketTask(kind="financial", total=len(targets), status="running")
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    task_id = task.id
+
+    def _run() -> None:
+        import time
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+
+        db = SessionLocal()
+        done = 0
+        last_progress = time.time()
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                pending = {pool.submit(_download_financial_one, s): s for s in targets}
+                errors: list[str] = []
+                while pending:
+                    for future in as_completed(list(pending), timeout=120):
+                        symbol, inserted, error = future.result()
+                        done += 1
+                        last_progress = time.time()
+                        pending.pop(future, None)
+                        if error:
+                            errors.append(f"{symbol}: {error}")
+                        if done % 100 == 0:
+                            with _task_lock:
+                                task = db.get(MarketTask, task_id)
+                                task.done = done
+                                db.commit()
+                            logger.info("财务下载进度 %d/%d", done, len(targets))
+                    if time.time() - last_progress > 600:
+                        raise TimeoutError("财务下载 10 分钟无进展（worker 疑似死亡，限流？）")
+            with _task_lock:
+                task = db.get(MarketTask, task_id)
+                task.done = done
+                task.status = "done"
+                task.finished_at = datetime.now(UTC)
+                task.message = (
+                    f"完成 {done}/{len(targets)}，失败 {len(errors)}"
+                    + (f"：{'; '.join(errors[:5])}" if errors else "")
+                )
+                db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("财务下载任务异常")
             with _task_lock:
                 task = db.get(MarketTask, task_id)
                 if task:
