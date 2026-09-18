@@ -100,18 +100,28 @@ def _prune(before: str, yes: bool) -> None:
 
 
 def _compact(vacuum: bool, keep_cache: int) -> None:
-    from mqt.data.maintenance import cache_stats, compact, prune_panel_cache
+    from mqt.config import DATA_START
+    from mqt.data.maintenance import (
+        cache_stats,
+        compact,
+        freelist_ratio,
+        prune_legacy_cache,
+        prune_panel_cache,
+    )
 
     init_db()
     db = get_session()
     try:
         before = cache_stats(db)
+        legacy = prune_legacy_cache(db, current_start=DATA_START)
         evicted = prune_panel_cache(db, keep=keep_cache)
         result = compact(db, vacuum=vacuum)
         after = cache_stats(db)
-        print(f"研究缓存: {before['fingerprints']} 指纹 → {after['fingerprints']}（{after['blob_mb']} MB）")
-        print(f"缓存淘汰: 删除 {evicted['removed_fingerprints']} 指纹 / {evicted['removed_rows']:,} 行")
-        print(f"空间回收: {result}")
+        print(f"研究缓存: {before['fingerprints']} 指纹 / {before['blob_mb']} MB → "
+              f"{after['fingerprints']} 指纹 / {after['blob_mb']} MB")
+        print(f"死缓存清理(旧方案): 删除 {legacy['removed_rows']:,} 行")
+        print(f"LRU 淘汰: 删除 {evicted['removed_fingerprints']} 指纹 / {evicted['removed_rows']:,} 行")
+        print(f"空闲页占比: {freelist_ratio(db)} | 空间回收: {result}")
     finally:
         db.close()
 
