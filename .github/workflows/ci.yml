@@ -51,3 +51,7 @@ jobs:
       - name: Build (tsc + vite)
         working-directory: web
         run: npm run build
+
+      - name: Test (vitest)
+        working-directory: web
+        run: npm test
