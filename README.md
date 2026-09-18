@@ -45,6 +45,13 @@ uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckD
 **观测**：API 日志为结构化单行，含请求级归因 `[req=<id>] [sid=<会话>]`（可用请求头
 `X-Request-ID` / `X-Session-ID` 传入，否则自动生成并回写 `X-Request-ID`）。
 
+**API 契约同步**：后端契约变更后需重新生成前端类型（CI 会做双向漂移检查）：
+
+```bash
+uv run python scripts/export_openapi.py   # 导出 web/openapi.json
+cd web && npm run gen:api                 # 生成 src/api-types.ts
+```
+
 **列表端点分页**：`/backtests`、`/factors`、`/research/ml-models`、`/research/learned-factors`
 统一支持 `?limit=&offset=`，响应含 `count/total/limit/offset`。
 

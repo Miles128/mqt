@@ -8,15 +8,12 @@ from __future__ import annotations
 
 import logging
 import multiprocessing as mp
-import threading
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from mqt.config import DATA_START
-from mqt.data.parquet_store import bars_source_sql
-from mqt.db.sqlsafe import idents, read_source
 from mqt.expressions.engine import FactorDef, eval_factor
 from mqt.research.tradable import is_tradable_bar, trading_day_forward
 
@@ -31,9 +28,6 @@ def panel_workers() -> int:
 
 _WORKERS = panel_workers()
 
-_BAR_COLUMNS = [
-    "symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct",
-]
 
 def _section_dates(index: pd.DatetimeIndex, freq: str) -> pd.DatetimeIndex:
     """交易日索引 → 完整截面日。
@@ -203,98 +197,14 @@ def _preload_bars(
     return cache
 
 
-_DUCK_LOCAL = threading.local()
-
-
-def _duckdb_connection():
-    """duckdb 连接 thread-local 单例（INSTALL sqlite 扩展 ~2-3s，每线程只做一次）。
-
-    thread-local：API 线程池/后台任务线程各持独立连接，避免单连接跨线程
-    死锁（duckdb 连接非线程安全）。
-    """
-    con = getattr(_DUCK_LOCAL, "conn", None)
-    if con is None:
-        import duckdb
-
-        con = duckdb.connect()
-        con.execute("INSTALL sqlite; LOAD sqlite;")
-        _DUCK_LOCAL.conn = con
-    return con
-
-
 def _read_bars_duckdb(
     db_path: str, symbols: list[str], start: str | None
 ) -> pd.DataFrame | None:
-    """duckdb 列式读 bars（优先 Parquet 快照，失败/落后回退 sqlite_scan）。"""
-    try:
-        # 模块级导入（自身模块缺失应显式失败，而不是被 except 吞掉降级——
-        # 曾因此掩盖 parquet_store.py 未入库的故障）
-        con = _duckdb_connection()
-        # 仓库最新日线（universe 表很小，聚合快）→ 判断 Parquet 是否同步
-        try:
-            current_max = con.execute(
-                "SELECT MAX(last_bar_date) FROM sqlite_scan(?, 'universe')", [db_path]
-            ).fetchone()[0]
-        except Exception:  # noqa: BLE001
-            current_max = None
-        source = read_source(bars_source_sql(db_path, current_max=current_max))
-        from_sqlite = "sqlite_scan" in source
+    """批量读 bars —— 委托数据访问层（Parquet/DuckDB/sqlite3 选择与 dtype 归一见
+    mqt.data.repository；研究层不再持有 IO 细节）。"""
+    from mqt.data.repository import read_bars_bulk
 
-        cols = idents(
-            ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "change_pct"]
-        )
-        where: list[str] = []
-        params: list[object] = []
-        if from_sqlite:
-            params.append(db_path)  # sqlite_scan 的 ? 占位
-            where.append("adjust='qfq'")
-        if symbols:
-            where.append("symbol IN ({})".format(",".join("?" * len(symbols))))
-            params.extend(symbols)
-        if start is not None:
-            cutoff = (pd.Timestamp(start) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
-            where.append("date >= ?")
-            params.append(cutoff)
-        sql = f"SELECT {cols} FROM {source}"
-        if where:
-            sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY symbol, date"
-        return con.execute(sql, params).df()
-    except (ImportError, ModuleNotFoundError):
-        raise  # 自身模块缺失属致命错误，不得静默降级
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("duckdb 读取失败，回退 sqlite3: %s", exc)
-        return _read_bars_sqlite3(db_path, symbols, start)
-
-
-def _read_bars_sqlite3(
-    db_path: str, symbols: list[str], start: str | None, limit: int = 3000
-) -> pd.DataFrame | None:
-    import sqlite3
-
-    conn = sqlite3.connect(db_path)
-    try:
-        rows = []
-        for i in range(0, len(symbols), 500):
-            batch = symbols[i : i + 500]
-            placeholders = ",".join("?" * len(batch))
-            params: list[object] = [*batch]
-            where = f"adjust='qfq' AND symbol IN ({placeholders})"
-            if start is not None:
-                cutoff = (pd.Timestamp(start) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
-                where += " AND date >= ?"
-                params.append(cutoff)
-            sql = (
-                "SELECT symbol, date, open, high, low, close, volume, amount, change_pct "
-                "FROM (SELECT b.*, ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date DESC) AS rn "
-                f"FROM bars b WHERE {where}) WHERE rn <= {limit} ORDER BY symbol, date"
-            )
-            rows.extend(conn.execute(sql, params).fetchall())
-        if not rows:
-            return None
-        return pd.DataFrame(rows, columns=_BAR_COLUMNS)
-    finally:
-        conn.close()
+    return read_bars_bulk(db_path, symbols, start)
 
 
 def _merge_fundamental_batch(

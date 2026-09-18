@@ -1,0 +1,3611 @@
+{
+  "components": {
+    "schemas": {
+      "BacktestRequest": {
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "000300",
+            "title": "Benchmark"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "fee": {
+            "default": 0.0003,
+            "title": "Fee",
+            "type": "number"
+          },
+          "init_cash": {
+            "default": 100000.0,
+            "title": "Init Cash",
+            "type": "number"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "save": {
+            "default": true,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "slippage": {
+            "default": 0.0,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "kind"
+        ],
+        "title": "BacktestRequest",
+        "type": "object"
+      },
+      "BarOut": {
+        "properties": {
+          "adjust": {
+            "title": "Adjust",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "open": {
+            "title": "Open",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "volume": {
+            "title": "Volume",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "adjust",
+          "source"
+        ],
+        "title": "BarOut",
+        "type": "object"
+      },
+      "BarsOut": {
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/BarOut"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "count",
+          "bars"
+        ],
+        "title": "BarsOut",
+        "type": "object"
+      },
+      "BoardRequest": {
+        "properties": {
+          "board": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Board",
+            "type": "string"
+          },
+          "start": {
+            "default": "20200101",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "board"
+        ],
+        "title": "BoardRequest",
+        "type": "object"
+      },
+      "ComboRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "factor_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Keys"
+          },
+          "fee": {
+            "default": 0.0003,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Fee",
+            "type": "number"
+          },
+          "fundamental_cols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fundamental Cols",
+            "type": "array"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "min_abs_ic": {
+            "default": 0.02,
+            "maximum": 0.2,
+            "minimum": 0.0,
+            "title": "Min Abs Ic",
+            "type": "number"
+          },
+          "recent_periods": {
+            "default": 12,
+            "maximum": 36.0,
+            "minimum": 6.0,
+            "title": "Recent Periods",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "require_recent": {
+            "default": true,
+            "title": "Require Recent",
+            "type": "boolean"
+          },
+          "slippage": {
+            "default": 0.0,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "top_k": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "top_n_factors": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 3.0,
+            "title": "Top N Factors",
+            "type": "integer"
+          },
+          "train_frac": {
+            "anyOf": [
+              {
+                "maximum": 0.8,
+                "minimum": 0.4,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Frac"
+          }
+        },
+        "title": "ComboRequest",
+        "type": "object"
+      },
+      "CrossIcRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "description": "后台任务化；False 为同步阻塞",
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "fundamental_cols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fundamental Cols",
+            "type": "array"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "market": {
+            "default": "A",
+            "enum": [
+              "A",
+              "HK"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "min_abs_ic": {
+            "default": 0.02,
+            "maximum": 0.2,
+            "minimum": 0.0,
+            "title": "Min Abs Ic",
+            "type": "number"
+          },
+          "recent_periods": {
+            "default": 12,
+            "maximum": 36.0,
+            "minimum": 6.0,
+            "title": "Recent Periods",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "description": "强制全量重算并更新缓存",
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "workers": {
+            "default": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "title": "CrossIcRequest",
+        "type": "object"
+      },
+      "CrossMlRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "description": "后台任务化；False 为同步阻塞",
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 3,
+            "title": "Features",
+            "type": "array"
+          },
+          "fundamental_cols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fundamental Cols",
+            "type": "array"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "key": {
+            "default": "ml_gbm",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "market": {
+            "default": "A",
+            "enum": [
+              "A",
+              "HK"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "description": "强制全量重算并更新缓存",
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "save": {
+            "default": true,
+            "description": "保存测试段得分与模型权重",
+            "title": "Save",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "top_k": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "features"
+        ],
+        "title": "CrossMlRequest",
+        "type": "object"
+      },
+      "DeepFactorRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "cap_weight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sqrt(总市值) 加权训练。None 时 max_stocks≥1500 自动开启",
+            "title": "Cap Weight"
+          },
+          "epochs": {
+            "default": 15,
+            "maximum": 50.0,
+            "minimum": 3.0,
+            "title": "Epochs",
+            "type": "integer"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 60.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "key": {
+            "default": "deep_lstm",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "max_stocks": {
+            "default": 800,
+            "maximum": 5000.0,
+            "minimum": 100.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "month_end": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "月末窗口。None 时 max_stocks≥1500 自动开启，避免全市场日频张量爆内存",
+            "title": "Month End"
+          },
+          "save": {
+            "default": true,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "seq_len": {
+            "default": 60,
+            "maximum": 120.0,
+            "minimum": 20.0,
+            "title": "Seq Len",
+            "type": "integer"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "train_frac": {
+            "default": 0.6,
+            "maximum": 0.8,
+            "minimum": 0.4,
+            "title": "Train Frac",
+            "type": "number"
+          }
+        },
+        "title": "DeepFactorRequest",
+        "type": "object"
+      },
+      "DiscoverRequest": {
+        "properties": {
+          "horizon": {
+            "default": 5,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          },
+          "top_n": {
+            "default": 20,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "DiscoverRequest",
+        "type": "object"
+      },
+      "DownloadRequest": {
+        "properties": {
+          "market": {
+            "default": "A",
+            "enum": [
+              "A",
+              "HK"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "mode": {
+            "default": "missing",
+            "pattern": "^(missing|update)$",
+            "title": "Mode",
+            "type": "string"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "workers": {
+            "default": 6,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "title": "DownloadRequest",
+        "type": "object"
+      },
+      "FactorCreate": {
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "expression": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Expression",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "params_decl": {
+            "default": "",
+            "title": "Params Decl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "expression"
+        ],
+        "title": "FactorCreate",
+        "type": "object"
+      },
+      "FactorPreview": {
+        "properties": {
+          "expression": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Expression",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "expression"
+        ],
+        "title": "FactorPreview",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthOut": {
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
+      "IcRequest": {
+        "properties": {
+          "expression": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Expression",
+            "type": "string"
+          },
+          "horizon": {
+            "default": 5,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "expression"
+        ],
+        "title": "IcRequest",
+        "type": "object"
+      },
+      "LhbIcRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 5000,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "title": "LhbIcRequest",
+        "type": "object"
+      },
+      "MlTrainRequest": {
+        "properties": {
+          "features": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Features"
+          },
+          "horizon": {
+            "default": 5,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Name",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "MlTrainRequest",
+        "type": "object"
+      },
+      "OrthoRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "factor_keys": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Factor Keys",
+            "type": "array"
+          },
+          "fundamental_cols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fundamental Cols",
+            "type": "array"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "risk_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risk Keys",
+            "type": "array"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor_keys"
+        ],
+        "title": "OrthoRequest",
+        "type": "object"
+      },
+      "PaperRebalanceRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "minProperties": 1,
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "weights"
+        ],
+        "title": "PaperRebalanceRequest",
+        "type": "object"
+      },
+      "PortfolioRequest": {
+        "properties": {
+          "lookback": {
+            "default": 250,
+            "maximum": 2000.0,
+            "minimum": 40.0,
+            "title": "Lookback",
+            "type": "integer"
+          },
+          "max_weight": {
+            "default": 0.25,
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Max Weight",
+            "type": "number"
+          },
+          "method": {
+            "default": "equal",
+            "enum": [
+              "equal",
+              "risk_parity",
+              "max_sharpe",
+              "frontier"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 80,
+            "minItems": 2,
+            "title": "Symbols",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbols"
+        ],
+        "title": "PortfolioRequest",
+        "type": "object"
+      },
+      "RefineRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "corr_threshold": {
+            "default": 0.7,
+            "maximum": 0.95,
+            "minimum": 0.3,
+            "title": "Corr Threshold",
+            "type": "number"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "min_abs_ic": {
+            "default": 0.02,
+            "maximum": 0.2,
+            "minimum": 0.0,
+            "title": "Min Abs Ic",
+            "type": "number"
+          },
+          "recent_periods": {
+            "default": 12,
+            "maximum": 36.0,
+            "minimum": 6.0,
+            "title": "Recent Periods",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "require_recent": {
+            "default": true,
+            "title": "Require Recent",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "title": "RefineRequest",
+        "type": "object"
+      },
+      "RefreshRequest": {
+        "properties": {
+          "start": {
+            "default": "19900101",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "RefreshRequest",
+        "type": "object"
+      },
+      "RegimeComboRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "bear_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bear Keys"
+          },
+          "bull_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bull Keys"
+          },
+          "chop_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chop Keys"
+          },
+          "fee": {
+            "default": 0.0003,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Fee",
+            "type": "number"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 5000,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "slippage": {
+            "default": 0.0,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "three_state": {
+            "default": false,
+            "title": "Three State",
+            "type": "boolean"
+          },
+          "top_k": {
+            "default": 30,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "train_frac": {
+            "anyOf": [
+              {
+                "maximum": 0.8,
+                "minimum": 0.4,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Frac"
+          }
+        },
+        "title": "RegimeComboRequest",
+        "type": "object"
+      },
+      "RotationRequest": {
+        "properties": {
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          }
+        },
+        "title": "RotationRequest",
+        "type": "object"
+      },
+      "ScanRequest": {
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "fee": {
+            "default": 0.0003,
+            "title": "Fee",
+            "type": "number"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "default": 6,
+            "maximum": 10.0,
+            "minimum": 2.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "kind"
+        ],
+        "title": "ScanRequest",
+        "type": "object"
+      },
+      "ScreenCondition": {
+        "properties": {
+          "key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "op": {
+            "enum": [
+              "gt",
+              "lt",
+              "top_n",
+              "bottom_n"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "op"
+        ],
+        "title": "ScreenCondition",
+        "type": "object"
+      },
+      "ScreenRequest": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenCondition"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "fundamental_cols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fundamental Cols",
+            "type": "array"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 600,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          }
+        },
+        "required": [
+          "conditions"
+        ],
+        "title": "ScreenRequest",
+        "type": "object"
+      },
+      "StrategyCreate": {
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "entry_expr": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Entry Expr",
+            "type": "string"
+          },
+          "exit_expr": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Exit Expr",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "entry_expr",
+          "exit_expr"
+        ],
+        "title": "StrategyCreate",
+        "type": "object"
+      },
+      "SymbolRequest": {
+        "properties": {
+          "symbol": {
+            "maxLength": 12,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol"
+        ],
+        "title": "SymbolRequest",
+        "type": "object"
+      },
+      "SymbolStatusOut": {
+        "properties": {
+          "bar_count": {
+            "title": "Bar Count",
+            "type": "integer"
+          },
+          "first_date": {
+            "title": "First Date",
+            "type": "string"
+          },
+          "last_date": {
+            "title": "Last Date",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "first_date",
+          "last_date",
+          "bar_count"
+        ],
+        "title": "SymbolStatusOut",
+        "type": "object"
+      },
+      "TimingComboRequest": {
+        "properties": {
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "factor_keys": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor Keys"
+          },
+          "fee": {
+            "default": 0.0003,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Fee",
+            "type": "number"
+          },
+          "hold_months": {
+            "default": 3,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Hold Months",
+            "type": "integer"
+          },
+          "horizon": {
+            "default": 60,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "market": {
+            "default": "A",
+            "enum": [
+              "A",
+              "HK"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "max_stocks": {
+            "default": 5000,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "min_abs_ic": {
+            "default": 0.03,
+            "maximum": 0.1,
+            "minimum": 0.0,
+            "title": "Min Abs Ic",
+            "type": "number"
+          },
+          "mode": {
+            "default": "ic",
+            "enum": [
+              "ic",
+              "icir"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "slippage": {
+            "default": 0.0,
+            "maximum": 0.01,
+            "minimum": 0.0,
+            "title": "Slippage",
+            "type": "number"
+          },
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "top_k": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 5.0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "train_frac": {
+            "anyOf": [
+              {
+                "maximum": 0.8,
+                "minimum": 0.4,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.6,
+            "title": "Train Frac"
+          },
+          "vote": {
+            "default": false,
+            "title": "Vote",
+            "type": "boolean"
+          },
+          "window": {
+            "default": 12,
+            "maximum": 24.0,
+            "minimum": 6.0,
+            "title": "Window",
+            "type": "integer"
+          }
+        },
+        "title": "TimingComboRequest",
+        "type": "object"
+      },
+      "UniverseRefreshRequest": {
+        "properties": {
+          "market": {
+            "default": "A",
+            "enum": [
+              "A",
+              "HK"
+            ],
+            "title": "Market",
+            "type": "string"
+          }
+        },
+        "title": "UniverseRefreshRequest",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WarehouseStatusOut": {
+        "properties": {
+          "symbols": {
+            "title": "Symbols",
+            "type": "integer"
+          },
+          "warehouse": {
+            "items": {
+              "$ref": "#/components/schemas/SymbolStatusOut"
+            },
+            "title": "Warehouse",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbols",
+          "warehouse"
+        ],
+        "title": "WarehouseStatusOut",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "QuantTrade API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/backtests": {
+      "get": {
+        "operationId": "history_api_v1_backtests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response History Api V1 Backtests Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History"
+      }
+    },
+    "/api/v1/backtests/run": {
+      "post": {
+        "operationId": "run_api_v1_backtests_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Api V1 Backtests Run Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run"
+      }
+    },
+    "/api/v1/backtests/scan": {
+      "post": {
+        "operationId": "param_scan_api_v1_backtests_scan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Param Scan Api V1 Backtests Scan Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Param Scan"
+      }
+    },
+    "/api/v1/bars": {
+      "get": {
+        "operationId": "bars_api_v1_bars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bars"
+      }
+    },
+    "/api/v1/bars/refresh": {
+      "post": {
+        "operationId": "refresh_api_v1_bars_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh Api V1 Bars Refresh Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh"
+      }
+    },
+    "/api/v1/bars/status": {
+      "get": {
+        "operationId": "status_api_v1_bars_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/v1/bars/status/{symbol}": {
+      "get": {
+        "operationId": "single_status_api_v1_bars_status__symbol__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Single Status Api V1 Bars Status  Symbol  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Single Status"
+      }
+    },
+    "/api/v1/boards": {
+      "get": {
+        "operationId": "boards_api_v1_boards_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Boards Api V1 Boards Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Boards"
+      }
+    },
+    "/api/v1/boards/bars": {
+      "get": {
+        "operationId": "board_bars_api_v1_boards_bars_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "board",
+            "required": true,
+            "schema": {
+              "title": "Board",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Board Bars Api V1 Boards Bars Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Board Bars"
+      }
+    },
+    "/api/v1/boards/refresh": {
+      "post": {
+        "operationId": "refresh_boards_api_v1_boards_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh Boards Api V1 Boards Refresh Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Refresh Boards"
+      }
+    },
+    "/api/v1/boards/refresh_one": {
+      "post": {
+        "operationId": "refresh_one_board_api_v1_boards_refresh_one_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh One Board Api V1 Boards Refresh One Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh One Board"
+      }
+    },
+    "/api/v1/factors": {
+      "get": {
+        "operationId": "factors_api_v1_factors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Factors Api V1 Factors Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Factors"
+      },
+      "post": {
+        "operationId": "create_factor_api_v1_factors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Factor Api V1 Factors Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Factor"
+      }
+    },
+    "/api/v1/factors/preview": {
+      "post": {
+        "operationId": "preview_factor_api_v1_factors_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Factor Api V1 Factors Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Factor"
+      }
+    },
+    "/api/v1/factors/{factor_id}": {
+      "delete": {
+        "operationId": "delete_factor_api_v1_factors__factor_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factor_id",
+            "required": true,
+            "schema": {
+              "title": "Factor Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Factor"
+      }
+    },
+    "/api/v1/fundamentals/refresh": {
+      "post": {
+        "operationId": "refresh_fundamentals_api_v1_fundamentals_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SymbolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh Fundamentals Api V1 Fundamentals Refresh Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Fundamentals"
+      }
+    },
+    "/api/v1/market/download": {
+      "post": {
+        "operationId": "download_api_v1_market_download_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Download Api V1 Market Download Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download"
+      }
+    },
+    "/api/v1/market/download/financial": {
+      "post": {
+        "operationId": "download_financial_api_v1_market_download_financial_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Download Financial Api V1 Market Download Financial Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Financial"
+      }
+    },
+    "/api/v1/market/download/lhb": {
+      "post": {
+        "operationId": "download_lhb_api_v1_market_download_lhb_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Download Lhb Api V1 Market Download Lhb Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Lhb"
+      }
+    },
+    "/api/v1/market/download/valuation": {
+      "post": {
+        "operationId": "download_valuation_api_v1_market_download_valuation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Download Valuation Api V1 Market Download Valuation Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Valuation"
+      }
+    },
+    "/api/v1/market/status": {
+      "get": {
+        "operationId": "status_api_v1_market_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Status Api V1 Market Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/v1/market/task": {
+      "get": {
+        "operationId": "task_status_api_v1_market_task_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Task Status Api V1 Market Task Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Task Status"
+      }
+    },
+    "/api/v1/market/universe/refresh": {
+      "post": {
+        "operationId": "refresh_api_v1_market_universe_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UniverseRefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Refresh Api V1 Market Universe Refresh Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh"
+      }
+    },
+    "/api/v1/paper": {
+      "get": {
+        "operationId": "paper_state_api_v1_paper_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Paper State Api V1 Paper Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Paper State"
+      }
+    },
+    "/api/v1/paper/rebalance": {
+      "post": {
+        "operationId": "paper_rebalance_api_v1_paper_rebalance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperRebalanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Paper Rebalance Api V1 Paper Rebalance Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Rebalance"
+      }
+    },
+    "/api/v1/paper/settle": {
+      "post": {
+        "operationId": "paper_settle_api_v1_paper_settle_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Paper Settle Api V1 Paper Settle Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Paper Settle"
+      }
+    },
+    "/api/v1/portfolio/optimize": {
+      "post": {
+        "operationId": "portfolio_optimize_api_v1_portfolio_optimize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Portfolio Optimize Api V1 Portfolio Optimize Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Portfolio Optimize"
+      }
+    },
+    "/api/v1/research/combo-backtest": {
+      "post": {
+        "operationId": "combo_backtest_api_v1_research_combo_backtest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComboRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Combo Backtest Api V1 Research Combo Backtest Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Combo Backtest"
+      }
+    },
+    "/api/v1/research/cross-ic": {
+      "post": {
+        "operationId": "cross_ic_api_v1_research_cross_ic_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossIcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cross Ic Api V1 Research Cross Ic Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cross Ic"
+      }
+    },
+    "/api/v1/research/cross-ml": {
+      "post": {
+        "operationId": "cross_ml_api_v1_research_cross_ml_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossMlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cross Ml Api V1 Research Cross Ml Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cross Ml"
+      }
+    },
+    "/api/v1/research/deep-factor": {
+      "post": {
+        "operationId": "deep_factor_endpoint_api_v1_research_deep_factor_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeepFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Deep Factor Endpoint Api V1 Research Deep Factor Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deep Factor Endpoint"
+      }
+    },
+    "/api/v1/research/discover": {
+      "post": {
+        "operationId": "discover_api_v1_research_discover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Discover Api V1 Research Discover Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover"
+      }
+    },
+    "/api/v1/research/factor-ic": {
+      "post": {
+        "operationId": "factor_ic_api_v1_research_factor_ic_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Factor Ic Api V1 Research Factor Ic Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Factor Ic"
+      }
+    },
+    "/api/v1/research/factor-ortho": {
+      "post": {
+        "operationId": "factor_ortho_api_v1_research_factor_ortho_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrthoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Factor Ortho Api V1 Research Factor Ortho Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Factor Ortho"
+      }
+    },
+    "/api/v1/research/factor-refine": {
+      "post": {
+        "operationId": "factor_refine_api_v1_research_factor_refine_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Factor Refine Api V1 Research Factor Refine Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Factor Refine"
+      }
+    },
+    "/api/v1/research/learned-factors": {
+      "get": {
+        "operationId": "learned_factors_api_v1_research_learned_factors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Learned Factors Api V1 Research Learned Factors Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learned Factors"
+      }
+    },
+    "/api/v1/research/learned-factors/{factor_id}": {
+      "delete": {
+        "operationId": "delete_learned_factor_api_v1_research_learned_factors__factor_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factor_id",
+            "required": true,
+            "schema": {
+              "title": "Factor Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Learned Factor"
+      }
+    },
+    "/api/v1/research/lhb-ic": {
+      "post": {
+        "operationId": "lhb_ic_api_v1_research_lhb_ic_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LhbIcRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Lhb Ic Api V1 Research Lhb Ic Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lhb Ic"
+      }
+    },
+    "/api/v1/research/ml-models": {
+      "get": {
+        "operationId": "ml_models_api_v1_research_ml_models_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ml Models Api V1 Research Ml Models Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ml Models"
+      }
+    },
+    "/api/v1/research/ml-models/{model_id}": {
+      "delete": {
+        "operationId": "delete_ml_model_api_v1_research_ml_models__model_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Ml Model"
+      }
+    },
+    "/api/v1/research/ml-train": {
+      "post": {
+        "operationId": "ml_train_api_v1_research_ml_train_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MlTrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ml Train Api V1 Research Ml Train Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ml Train"
+      }
+    },
+    "/api/v1/research/regime-combo": {
+      "post": {
+        "operationId": "regime_combo_endpoint_api_v1_research_regime_combo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegimeComboRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Regime Combo Endpoint Api V1 Research Regime Combo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regime Combo Endpoint"
+      }
+    },
+    "/api/v1/research/sector-rotation": {
+      "post": {
+        "description": "行业轮动：各板块动量 / 反转 / 相对强度（vs 沪深300）排名。",
+        "operationId": "sector_rotation_api_v1_research_sector_rotation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sector Rotation Api V1 Research Sector Rotation Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sector Rotation"
+      }
+    },
+    "/api/v1/research/task/{task_id}": {
+      "get": {
+        "operationId": "mining_task_api_v1_research_task__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Mining Task Api V1 Research Task  Task Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mining Task"
+      }
+    },
+    "/api/v1/research/timing-combo": {
+      "post": {
+        "operationId": "timing_combo_endpoint_api_v1_research_timing_combo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimingComboRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Timing Combo Endpoint Api V1 Research Timing Combo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timing Combo Endpoint"
+      }
+    },
+    "/api/v1/screener/run": {
+      "post": {
+        "operationId": "run_screener_api_v1_screener_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Screener Api V1 Screener Run Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Screener"
+      }
+    },
+    "/api/v1/strategies": {
+      "get": {
+        "operationId": "strategies_api_v1_strategies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Strategies Api V1 Strategies Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Strategies"
+      },
+      "post": {
+        "operationId": "create_strategy_api_v1_strategies_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Strategy Api V1 Strategies Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Strategy"
+      }
+    },
+    "/api/v1/strategies/{strategy_id}": {
+      "delete": {
+        "operationId": "delete_strategy_api_v1_strategies__strategy_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Strategy"
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    }
+  }
+}

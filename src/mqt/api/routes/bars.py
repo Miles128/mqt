@@ -26,7 +26,39 @@ class RefreshRequest(BaseModel):
     start: str = "19900101"
 
 
-@router.get("/bars")
+class BarOut(BaseModel):
+    symbol: str
+    date: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    amount: float | None = None
+    change_pct: float | None = None
+    adjust: str
+    source: str
+
+
+class BarsOut(BaseModel):
+    symbol: str
+    count: int
+    bars: list[BarOut]
+
+
+class SymbolStatusOut(BaseModel):
+    symbol: str
+    first_date: str
+    last_date: str
+    bar_count: int
+
+
+class WarehouseStatusOut(BaseModel):
+    symbols: int
+    warehouse: list[SymbolStatusOut]
+
+
+@router.get("/bars", response_model=BarsOut)
 def bars(
     symbol: str,
     start: date_type | None = None,
@@ -48,7 +80,7 @@ def refresh(req: RefreshRequest, db: Session = Depends(get_session)) -> dict[str
     return result
 
 
-@router.get("/bars/status")
+@router.get("/bars/status", response_model=WarehouseStatusOut)
 def status(db: Session = Depends(get_session)) -> dict[str, object]:
     rows = warehouse_status(db)
     return {"symbols": len(rows), "warehouse": rows}

@@ -277,3 +277,21 @@ def test_backtest_scan_missing_symbol(client: TestClient) -> None:
         json={"symbol": "600519", "kind": "sma_cross", "n": 3},
     )
     assert resp.status_code == 404
+
+
+def test_response_contracts_are_explicit(client: TestClient) -> None:
+    """关键端点必须有显式响应模型（而非裸 dict），且实测字段不被丢。"""
+    schema = client.get("/openapi.json").json()
+
+    def ref(path: str) -> str:
+        node = schema["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        return node.get("$ref", "").rsplit("/", 1)[-1]
+
+    assert ref("/api/v1/bars") == "BarsOut"
+    assert ref("/api/v1/bars/status") == "WarehouseStatusOut"
+    assert ref("/health") == "HealthOut"
+
+    # 实测：响应字段与模型一致（无数据时也必须满足外壳契约）
+    status = client.get("/api/v1/bars/status").json()
+    assert set(status) == {"symbols", "warehouse"}
+    assert client.get("/health").json() == {"status": "ok", "service": "mqt"}

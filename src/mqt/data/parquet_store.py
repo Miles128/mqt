@@ -140,4 +140,4 @@ def bars_source_sql(db_path: str, *, current_max: str | None) -> str:
         meta_max = parquet_max_date("bars")
         if current_max is None or (meta_max is not None and str(meta_max) >= str(current_max)):
             return f"read_parquet('{pq}')"
-    return f"sqlite_scan('{db_path}', 'bars')"
+    return f"sqlite_scan({literal(db_path)}, 'bars')"

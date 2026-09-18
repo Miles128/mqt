@@ -32,6 +32,11 @@ jobs:
       - name: Test (pytest)
         run: uv run pytest tests/ -q -p no:cacheprovider
 
+      - name: API contract drift (OpenAPI)
+        run: |
+          uv run python scripts/export_openapi.py
+          git diff --exit-code -- web/openapi.json
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -55,3 +60,9 @@ jobs:
       - name: Test (vitest)
         working-directory: web
         run: npm test
+
+      - name: API types drift (TS)
+        working-directory: web
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api-types.ts

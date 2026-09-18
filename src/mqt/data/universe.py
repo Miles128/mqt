@@ -319,68 +319,19 @@ def _new_download_task(
     body,
     maintenance_label: str | None = None,
 ) -> MarketTask:
-    """通用下载任务脚手架：回收残留 → 单任务守卫 → 建任务 → daemon 线程执行 body。
+    """下载任务：生命周期委托 mqt.tasks.run_async（统一实现）。"""
+    from mqt.tasks import MarketTaskStore, run_async
 
-    body(session, report, targets) -> 完成消息：
-      - session：本任务线程独占的会话；
-      - report(done, message=None)：落库进度（加任务锁）；
-      - 返回值作为任务 message。
-    脚手架统一处理 done/failed 状态、异常兜底、以及完成后的维护钩子，
-    各下载任务不必重复这段样板。
-    """
-    from sqlalchemy import update
-
-    db.execute(
-        update(MarketTask)
-        .where(MarketTask.status == "running")
-        .values(status="failed", message="进程中断，任务已回收")
+    task_id = run_async(
+        MarketTaskStore(),
+        kind=kind,
+        total=len(targets),
+        body=lambda session, report: body(session, report, targets),
+        db_factory=SessionLocal,
+        on_success=(lambda: _run_post_maintenance(maintenance_label)) if maintenance_label else None,
     )
-    db.commit()
-    if db.query(MarketTask).filter(MarketTask.status == "running").first():
-        raise ConflictError("已有下载任务进行中，请稍后再试")
-    task = MarketTask(kind=kind, total=len(targets), status="running")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
-
-    def _run() -> None:
-        session = SessionLocal()
-        try:
-            def report(done: int, message: str | None = None, total: int | None = None) -> None:
-                with _task_lock:
-                    row = session.get(MarketTask, task_id)
-                    if row:
-                        row.done = done
-                        if total is not None:
-                            row.total = total
-                        if message is not None:
-                            row.message = message
-                        session.commit()
-
-            message = body(session, report, targets)
-            with _task_lock:
-                row = session.get(MarketTask, task_id)
-                row.done = len(targets)
-                row.status = "done"
-                row.finished_at = datetime.now(UTC)
-                row.message = message
-                session.commit()
-            if maintenance_label:
-                _run_post_maintenance(maintenance_label)
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("下载任务 %s 异常", kind)
-            with _task_lock:
-                row = session.get(MarketTask, task_id)
-                if row:
-                    row.status = "failed"
-                    row.message = str(exc)[:400]
-                    row.finished_at = datetime.now(UTC)
-                    session.commit()
-        finally:
-            session.close()
-
-    threading.Thread(target=_run, daemon=True).start()
+    task = db.get(MarketTask, task_id)
+    assert task is not None
     return task
 
 
