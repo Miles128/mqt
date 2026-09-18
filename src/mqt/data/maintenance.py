@@ -1,0 +1,169 @@
+"""仓库维护：数据裁剪（保留起点之后）+ 空间回收 + 研究缓存淘汰。
+
+背景（审计 #4）：SQLite 单文件在 4GB 量级开始出现连接池耗尽/写锁竞争；
+其中约 1.6GB 是 factor_panel_cache（研究缓存，同因子集因 start 不同重复
+存了 5 份）。本模块提供显式维护入口（CLI: mqt prune / mqt compact）。
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
+
+# 可裁剪表：(模型, 日期列名)
+_PRUNABLE = (
+    ("bars", "Bar", "date"),
+    ("valuation_bars", "ValuationBar", "date"),
+    ("financials", "Financial", "report_date"),
+    ("board_bars", "BoardBar", "date"),
+    ("lhb_details", "LhbDetail", "date"),
+    ("learned_factor_values", "LearnedFactorValue", "date"),
+    ("ml_predictions", "MlPrediction", "date"),
+)
+
+
+def prune_before(db: Session, cutoff: str) -> dict[str, int]:
+    """删除 cutoff（YYYYMMDD）之前的数据，返回各表删除行数。
+
+    仅删数据表，不动股票池/任务/策略等元数据；调用后建议 VACUUM 回收空间。
+    """
+    from mqt.db import models
+
+    iso = f"{cutoff[:4]}-{cutoff[4:6]}-{cutoff[6:8]}"
+    removed: dict[str, int] = {}
+    for table, model_name, date_col in _PRUNABLE:
+        model = getattr(models, model_name, None)
+        if model is None:
+            continue
+        column = getattr(model, date_col)
+        result = db.execute(delete(model).where(column < iso))
+        removed[table] = int(result.rowcount or 0)
+    db.commit()
+    logger.info("裁剪 %s 之前数据: %s", iso, removed)
+    return removed
+
+
+def compact(db: Session, *, vacuum: bool = True) -> dict[str, Any]:
+    """WAL 截断 + VACUUM 回收空间（VACUUM 不能在事务内执行）。"""
+    out: dict[str, Any] = {}
+    # 先 checkpoint 把 WAL 并回主库，再 VACUUM 才能真正缩容
+    db.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
+    db.commit()
+    out["wal_checkpoint"] = "truncate"
+    if vacuum:
+        db.commit()  # 确保无活动事务
+        db.execute(text("VACUUM"))
+        out["vacuum"] = "done"
+    return out
+
+
+def cache_stats(db: Session) -> dict[str, Any]:
+    """研究缓存概况：指纹数、行数、BLOB 字节量。"""
+    from mqt.db.models import FactorPanelCache
+
+    rows = db.execute(
+        select(
+            func.count(func.distinct(FactorPanelCache.params_fp)),
+            func.count(),
+            func.sum(func.length(FactorPanelCache.values_blob)),
+        )
+    ).one()
+    return {
+        "fingerprints": int(rows[0] or 0),
+        "rows": int(rows[1] or 0),
+        "blob_mb": round(float(rows[2] or 0) / 1e6, 1),
+    }
+
+
+def prune_panel_cache(db: Session, *, keep: int = 4) -> dict[str, Any]:
+    """研究缓存淘汰：按最近写入时间保留 keep 个指纹，其余整体删除。
+
+    配合「start-agnostic 缓存」（同一因子集只存一份全量面板），正常情况
+    指纹数应稳定在个位数；本函数用于清理历史遗留的冗余指纹。
+    """
+    from mqt.db.models import FactorPanelCache
+
+    fingerprints = db.execute(
+        select(
+            FactorPanelCache.params_fp,
+            func.max(FactorPanelCache.computed_at),
+        )
+        .group_by(FactorPanelCache.params_fp)
+        .order_by(func.max(FactorPanelCache.computed_at).desc())
+    ).all()
+    if len(fingerprints) <= keep:
+        return {"removed_fingerprints": 0, "removed_rows": 0, "kept": len(fingerprints)}
+    drop = [fp for fp, _ in fingerprints[keep:]]
+    result = db.execute(
+        delete(FactorPanelCache).where(FactorPanelCache.params_fp.in_(drop))
+    )
+    db.commit()
+    return {
+        "removed_fingerprints": len(drop),
+        "removed_rows": int(result.rowcount or 0),
+        "kept": keep,
+    }
+
+
+def prune_legacy_cache(db: Session, *, current_start: str) -> dict[str, Any]:
+    """删除"旧方案"缓存指纹——判定标准：start != 当前全局起点。
+
+    start-agnostic 缓存恒以 DATA_START 计算并记录 start，因此 start 不等于
+    当前起点的条目必然是旧指纹（含 start 的旧方案，或裁剪前的更长起点），
+    新方案下永不命中 → 属死缓存，可安全删除。
+    """
+    from mqt.db.models import FactorPanelCache
+
+    result = db.execute(
+        delete(FactorPanelCache).where(FactorPanelCache.start != current_start)
+    )
+    db.commit()
+    removed = int(result.rowcount or 0)
+    if removed:
+        logger.info("清理旧方案缓存 %d 行（start != %s）", removed, current_start)
+    return {"removed_rows": removed, "current_start": current_start}
+
+
+def freelist_ratio(db: Session) -> float:
+    """空闲页占比（判断是否需要 VACUUM 的廉价指标）。"""
+    page_count = db.execute(text("PRAGMA page_count")).scalar() or 0
+    free = db.execute(text("PRAGMA freelist_count")).scalar() or 0
+    return round(free / page_count, 4) if page_count else 0.0
+
+
+def post_download_maintenance(
+    db_path: str, *, current_start: str, do_vacuum: bool = False
+) -> dict[str, Any]:
+    """下载完成后的自动维护：清理旧方案缓存 + 重导 Parquet（可选 VACUUM）。
+
+    - Parquet 重导保证分析层与仓库同步（读取路径据此切 Parquet/SQLite）；
+    - 缓存清理只删"死缓存"（start != 当前起点），不误伤在用指纹；
+    - VACUUM 默认关闭（需独占锁，运行期可能阻塞 API），仅显式开启时执行，
+      且仅在空闲页占比 > 15% 时才做，避免无谓的全库重写。
+    """
+    from mqt.db.session import SessionLocal
+
+    out: dict[str, Any] = {}
+    session = SessionLocal()
+    try:
+        out["legacy_cache"] = prune_legacy_cache(session, current_start=current_start)
+        out["cache"] = cache_stats(session)
+        out["freelist_ratio"] = freelist_ratio(session)
+        if do_vacuum and out["freelist_ratio"] > 0.15:
+            out["compact"] = compact(session, vacuum=True)
+            out["cache"] = cache_stats(session)
+    finally:
+        session.close()
+    try:
+        from mqt.data.parquet_store import export_all
+
+        out["parquet"] = export_all(db_path, start=current_start)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Parquet 重导失败（不影响下载结果）: %s", exc)
+        out["parquet"] = {"error": str(exc)[:200]}
+    return out

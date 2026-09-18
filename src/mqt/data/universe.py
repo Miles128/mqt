@@ -291,6 +291,7 @@ def start_market_download(
                     + (f"：{'; '.join(errors[:5])}" if errors else "")
                 )
                 db.commit()
+            _run_post_maintenance("日线下载")
         except Exception as exc:  # noqa: BLE001
             logger.exception("全市场下载任务异常")
             with _task_lock:
@@ -305,6 +306,36 @@ def start_market_download(
 
     threading.Thread(target=_run, daemon=False).start()
     return task
+
+
+def _run_post_maintenance(label: str) -> None:
+    """下载完成后自动维护：清理死缓存 + 重导 Parquet（保持分析层与仓库同步）。
+
+    开关 MQT_AUTO_MAINTENANCE（默认开）；pytest 环境跳过。VACUUM 不在此触发
+    （需独占锁），仅做廉价的缓存清理与 Parquet 重导。
+    """
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    raw = os.environ.get("MQT_AUTO_MAINTENANCE", "1").strip().lower()
+    if raw not in {"1", "true", "yes", "on"}:
+        return
+    try:
+        from mqt.config import DATA_START
+        from mqt.data.maintenance import post_download_maintenance
+        from mqt.db.session import _DATABASE_URL
+
+        db_path = _DATABASE_URL.replace("sqlite:///", "")
+        result = post_download_maintenance(db_path, current_start=DATA_START)
+        logger.info(
+            "%s 后维护: 清理死缓存 %s 行, Parquet %s",
+            label,
+            result.get("legacy_cache", {}).get("removed_rows"),
+            [t.get("rows") for t in result.get("parquet", {}).get("tables", [])],
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("%s 后维护失败（不影响下载结果）: %s", label, exc)
 
 
 def current_task(db: Session) -> dict[str, object] | None:
@@ -488,6 +519,7 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
                     + (f"：{'; '.join(errors[:5])}" if errors else "")
                 )
                 db.commit()
+            _run_post_maintenance("估值下载")
         except Exception as exc:  # noqa: BLE001
             logger.exception("估值下载任务异常")
             with _task_lock:
