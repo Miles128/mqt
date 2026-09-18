@@ -262,57 +262,17 @@ def start_market_download(
     targets = _pick_targets(universe, symbols, mode)
     if not targets:
         raise RuntimeError("股票池为空，请先刷新股票池")
-    task = MarketTask(kind=f"bars:{market}:{mode}:{start}", total=len(targets), status="running")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
+    from functools import partial
 
-    def _run() -> None:
-        from concurrent.futures import ProcessPoolExecutor, as_completed
-
-        db = SessionLocal()
-        done = 0
-        try:
-            with ProcessPoolExecutor(max_workers=workers) as pool:
-                futures = {pool.submit(_download_one, s, start): s for s in targets}
-                errors: list[str] = []
-                for future in as_completed(futures):
-                    symbol, n, inserted, last_date, error = future.result()
-                    done += 1
-                    if error:
-                        errors.append(f"{symbol}: {error}")
-                    if done % 100 == 0:
-                        with _task_lock:
-                            task = db.get(MarketTask, task_id)
-                            task.done = done
-                            db.commit()
-                        logger.info("全市场下载进度 %d/%d", done, len(targets))
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                task.done = done
-                task.status = "done"
-                task.finished_at = datetime.now(UTC)
-                task.message = (
-                    f"完成 {done}/{len(targets)}，失败 {len(errors)}"
-                    + (f"：{'; '.join(errors[:5])}" if errors else "")
-                )
-                db.commit()
-            _run_post_maintenance("日线下载")
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("全市场下载任务异常")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                if task:
-                    task.status = "failed"
-                    task.message = str(exc)[:400]
-                    task.finished_at = datetime.now(UTC)
-                    db.commit()
-        finally:
-            db.close()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return task
+    body = _pooled_body(
+        partial(_download_one, start=start),
+        workers=workers, progress_every=100, watchdog_sec=600,
+        label="全市场下载", timeout_msg="全市场下载 20 分钟无进展",
+    )
+    return _new_download_task(
+        db, kind=f"bars:{market}:{mode}:{start}", targets=targets, body=body,
+        maintenance_label="日线下载",
+    )
 
 
 def _run_post_maintenance(label: str) -> None:
@@ -343,6 +303,127 @@ def _run_post_maintenance(label: str) -> None:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("%s 后维护失败（不影响下载结果）: %s", label, exc)
+
+
+def _new_download_task(
+    db: Session,
+    *,
+    kind: str,
+    targets: list,
+    body,
+    maintenance_label: str | None = None,
+) -> MarketTask:
+    """通用下载任务脚手架：回收残留 → 单任务守卫 → 建任务 → daemon 线程执行 body。
+
+    body(session, report, targets) -> 完成消息：
+      - session：本任务线程独占的会话；
+      - report(done, message=None)：落库进度（加任务锁）；
+      - 返回值作为任务 message。
+    脚手架统一处理 done/failed 状态、异常兜底、以及完成后的维护钩子，
+    各下载任务不必重复这段样板。
+    """
+    from sqlalchemy import update
+
+    db.execute(
+        update(MarketTask)
+        .where(MarketTask.status == "running")
+        .values(status="failed", message="进程中断，任务已回收")
+    )
+    db.commit()
+    if db.query(MarketTask).filter(MarketTask.status == "running").first():
+        raise RuntimeError("已有下载任务进行中，请稍后再试")
+    task = MarketTask(kind=kind, total=len(targets), status="running")
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    task_id = task.id
+
+    def _run() -> None:
+        session = SessionLocal()
+        try:
+            def report(done: int, message: str | None = None, total: int | None = None) -> None:
+                with _task_lock:
+                    row = session.get(MarketTask, task_id)
+                    if row:
+                        row.done = done
+                        if total is not None:
+                            row.total = total
+                        if message is not None:
+                            row.message = message
+                        session.commit()
+
+            message = body(session, report, targets)
+            with _task_lock:
+                row = session.get(MarketTask, task_id)
+                row.done = len(targets)
+                row.status = "done"
+                row.finished_at = datetime.now(UTC)
+                row.message = message
+                session.commit()
+            if maintenance_label:
+                _run_post_maintenance(maintenance_label)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("下载任务 %s 异常", kind)
+            with _task_lock:
+                row = session.get(MarketTask, task_id)
+                if row:
+                    row.status = "failed"
+                    row.message = str(exc)[:400]
+                    row.finished_at = datetime.now(UTC)
+                    session.commit()
+        finally:
+            session.close()
+
+    threading.Thread(target=_run, daemon=True).start()
+    return task
+
+
+def _pooled_body(
+    worker, *, workers: int, progress_every: int, watchdog_sec: int, label: str, timeout_msg: str,
+):
+    """构造进程池任务体（bars/估值/龙虎榜同构）。
+
+    worker(item) 的返回值以**最后一个元素为错误信息**（None 表示成功），
+    与三个 *_one/*_day worker 的既有元组形状兼容。
+    """
+    def _body(session, report, targets) -> str:
+        import time
+        from concurrent.futures import ProcessPoolExecutor, as_completed
+
+        done = 0
+        errors: list[str] = []
+        last_progress = time.time()
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            pending = {pool.submit(worker, item): item for item in targets}
+            while pending:
+                for future in as_completed(list(pending), timeout=watchdog_sec):
+                    item = pending.pop(future)
+                    done += 1
+                    last_progress = time.time()
+                    error = future.result()[-1]
+                    if error:
+                        errors.append(f"{item}: {error}")
+                    if progress_every and done % progress_every == 0:
+                        report(done)
+                        logger.info("%s 进度 %d/%d", label, done, len(targets))
+                if time.time() - last_progress > watchdog_sec * 2:
+                    raise TimeoutError(timeout_msg)
+        return (
+            f"完成 {done}/{len(targets)}，失败 {len(errors)}"
+            + (f"：{'; '.join(errors[:5])}" if errors else "")
+        )
+
+    return _body
+
+
+def _pool_workers() -> int:
+    """进程池并发度默认值（可用 MQT_DOWNLOAD_WORKERS 覆盖）。"""
+    import os
+
+    try:
+        return max(1, min(12, int(os.environ.get("MQT_DOWNLOAD_WORKERS", "6"))))
+    except ValueError:
+        return 6
 
 
 def current_task(db: Session) -> dict[str, object] | None:
@@ -385,59 +466,12 @@ def start_lhb_download(db: Session, *, start: str = "20210101", workers: int = 2
     days = _trading_days(start, datetime.now(UTC).strftime("%Y%m%d"))
     if not days:
         raise RuntimeError("无交易日区间")
-    task = MarketTask(kind="lhb", total=len(days), status="running")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
-
-    def _run() -> None:
-        import time
-        from concurrent.futures import ProcessPoolExecutor, as_completed
-
-        db = SessionLocal()
-        done = 0
-        last_progress = time.time()
-        try:
-            with ProcessPoolExecutor(max_workers=workers) as pool:
-                pending = {pool.submit(_download_lhb_day, d): d for d in days}
-                while pending:
-                    for future in as_completed(list(pending), timeout=300):
-                        inserted, fetched, error = future.result()
-                        done += 1
-                        last_progress = time.time()
-                        pending.pop(future, None)
-                        if error:
-                            logger.warning("龙虎榜 %s: %s", pending.get(future, "?"), error)
-                        if done % 50 == 0:
-                            with _task_lock:
-                                task = db.get(MarketTask, task_id)
-                                task.done = done
-                                db.commit()
-                            logger.info("龙虎榜下载进度 %d/%d", done, len(days))
-                    if time.time() - last_progress > 1200:
-                        raise TimeoutError("龙虎榜下载 20 分钟无进展")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                task.done = done
-                task.status = "done"
-                task.finished_at = datetime.now(UTC)
-                task.message = f"完成 {done}/{len(days)} 个交易日"
-                db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("龙虎榜下载任务异常")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                if task:
-                    task.status = "failed"
-                    task.message = str(exc)[:400]
-                    task.finished_at = datetime.now(UTC)
-                    db.commit()
-        finally:
-            db.close()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return task
+    body = _pooled_body(
+        _download_lhb_day,
+        workers=workers, progress_every=50, watchdog_sec=1200,
+        label="龙虎榜下载", timeout_msg="龙虎榜下载 20 分钟无进展",
+    )
+    return _new_download_task(db, kind="lhb", targets=days, body=body)
 
 
 def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
@@ -483,64 +517,14 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     targets = _pick_valuation_targets(universe, val_last, bar_last)
     if not targets:
         raise RuntimeError("股票池为空或估值已与日线对齐")
-    task = MarketTask(kind="valuation", total=len(targets), status="running")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
-
-    def _run() -> None:
-        import time
-        from concurrent.futures import ProcessPoolExecutor, as_completed
-
-        db = SessionLocal()
-        done = 0
-        last_progress = time.time()
-        try:
-            with ProcessPoolExecutor(max_workers=workers) as pool:
-                pending = {pool.submit(_download_valuation_one, s): s for s in targets}
-                errors: list[str] = []
-                while pending:
-                    for future in as_completed(list(pending), timeout=120):
-                        symbol, inserted, error = future.result()
-                        done += 1
-                        last_progress = time.time()
-                        pending.pop(future, None)
-                        if error:
-                            errors.append(f"{symbol}: {error}")
-                        if done % 100 == 0:
-                            with _task_lock:
-                                task = db.get(MarketTask, task_id)
-                                task.done = done
-                                db.commit()
-                            logger.info("估值下载进度 %d/%d", done, len(targets))
-                    if time.time() - last_progress > 600:
-                        raise TimeoutError("估值下载 10 分钟无进展（worker 疑似死亡，限流？）")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                task.done = done
-                task.status = "done"
-                task.finished_at = datetime.now(UTC)
-                task.message = (
-                    f"完成 {done}/{len(targets)}，失败 {len(errors)}"
-                    + (f"：{'; '.join(errors[:5])}" if errors else "")
-                )
-                db.commit()
-            _run_post_maintenance("估值下载")
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("估值下载任务异常")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                if task:
-                    task.status = "failed"
-                    task.message = str(exc)[:400]
-                    task.finished_at = datetime.now(UTC)
-                    db.commit()
-        finally:
-            db.close()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return task
+    body = _pooled_body(
+        _download_valuation_one,
+        workers=workers, progress_every=100, watchdog_sec=600,
+        label="估值下载", timeout_msg="估值下载 10 分钟无进展（worker 疑似死亡，限流？）",
+    )
+    return _new_download_task(
+        db, kind="valuation", targets=targets, body=body, maintenance_label="估值下载",
+    )
 
 
 def _financial_quarters(start_year: int, end: object) -> list[str]:
@@ -585,56 +569,23 @@ def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTa
     quarters = _financial_quarters(start_year, datetime.now(UTC).date())
     if not quarters:
         raise RuntimeError("无报告期区间")
-    task = MarketTask(kind="financial", total=len(quarters), status="running")
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    task_id = task.id
+    def body(session, report, targets) -> str:
+        # 东财业绩报表含北交所/新三板/B 股（83xx/87xx/9xxxx，单季逾万行）：
+        # 研究池为沪深 A 股 → 只保留池内代码，避免无关数据入库膨胀
+        allowed = {
+            row[0]
+            for row in session.execute(
+                select(UniverseStock.symbol).where(UniverseStock.market != "HK")
+            ).all()
+        }
+        done = inserted_total = 0
+        for quarter in targets:
+            rows = [r for r in fetch_financial_quarter(quarter) if r["symbol"] in allowed]
+            inserted_total += upsert_financial_rows(session, rows)
+            done += 1
+            report(done, f"{quarter}: {len(rows)} 只，累计新增 {inserted_total}")
+            logger.info("财务下载 %d/%d（%s）", done, len(targets), quarter)
+        updated = backfill_eps_yoy(session)
+        return f"完成 {done}/{len(targets)} 报告期，新增 {inserted_total} 行，eps_yoy {updated} 行"
 
-    def _run() -> None:
-        db = SessionLocal()
-        done = 0
-        inserted_total = 0
-        try:
-            # 东财业绩报表含北交所/新三板/B 股（83xx/87xx/9xxxx 等，单季逾万行）：
-            # 研究池为沪深 A 股 → 只保留池内代码，避免无关数据入库膨胀
-            allowed = {
-                row[0]
-                for row in db.execute(
-                    select(UniverseStock.symbol).where(UniverseStock.market != "HK")
-                ).all()
-            }
-            for quarter in quarters:
-                rows = [r for r in fetch_financial_quarter(quarter) if r["symbol"] in allowed]
-                inserted_total += upsert_financial_rows(db, rows)
-                done += 1
-                with _task_lock:
-                    task = db.get(MarketTask, task_id)
-                    task.done = done
-                    task.message = f"{quarter}: {len(rows)} 只，累计新增 {inserted_total}"
-                    db.commit()
-                logger.info("财务下载 %d/%d（%s）", done, len(quarters), quarter)
-            updated = backfill_eps_yoy(db)
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                task.status = "done"
-                task.finished_at = datetime.now(UTC)
-                task.message = (
-                    f"完成 {done}/{len(quarters)} 报告期，新增 {inserted_total} 行，"
-                    f"eps_yoy {updated} 行"
-                )
-                db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("财务下载任务异常")
-            with _task_lock:
-                task = db.get(MarketTask, task_id)
-                if task:
-                    task.status = "failed"
-                    task.message = str(exc)[:400]
-                    task.finished_at = datetime.now(UTC)
-                    db.commit()
-        finally:
-            db.close()
-
-    threading.Thread(target=_run, daemon=True).start()
-    return task
+    return _new_download_task(db, kind="financial", targets=quarters, body=body)
