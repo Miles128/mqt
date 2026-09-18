@@ -927,6 +927,13 @@ export interface components {
              * @default 0.0003
              */
             fee: number;
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /** Fundamental Cols */
             fundamental_cols?: string[];
             /**
@@ -992,6 +999,13 @@ export interface components {
              * @default true
              */
             async_run: boolean;
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /** Fundamental Cols */
             fundamental_cols?: string[];
             /**
@@ -1049,6 +1063,13 @@ export interface components {
             async_run: boolean;
             /** Features */
             features: string[];
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /** Fundamental Cols */
             fundamental_cols?: string[];
             /**
@@ -1114,6 +1135,13 @@ export interface components {
              * @default 15
              */
             epochs: number;
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /**
              * Horizon
              * @default 20
@@ -1254,6 +1282,13 @@ export interface components {
              */
             async_run: boolean;
             /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
+            /**
              * Horizon
              * @default 20
              */
@@ -1300,6 +1335,13 @@ export interface components {
             async_run: boolean;
             /** Factor Keys */
             factor_keys: string[];
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /** Fundamental Cols */
             fundamental_cols?: string[];
             /**
@@ -1368,6 +1410,13 @@ export interface components {
              */
             corr_threshold: number;
             /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
+            /**
              * Horizon
              * @default 20
              */
@@ -1431,6 +1480,13 @@ export interface components {
              * @default 0.0003
              */
             fee: number;
+            /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
             /**
              * Horizon
              * @default 20
@@ -1586,15 +1642,22 @@ export interface components {
              */
             fee: number;
             /**
+             * Freq
+             * @description 截面频率：D=日频/W=周频/M=月频
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
+            /**
              * Hold Months
              * @default 3
              */
             hold_months: number;
             /**
              * Horizon
-             * @default 60
+             * @description 预测跨度（交易日）；缺省按 freq 对齐：D=1/W=5/M=20
              */
-            horizon: number;
+            horizon?: number | null;
             /**
              * Market
              * @default A
@@ -1649,6 +1712,7 @@ export interface components {
             vote: boolean;
             /**
              * Window
+             * @description 滚动 IC 窗口（单位=截面期数，随 freq 变化：M 期≈1 月 / W≈1 周 / D≈1 日）
              * @default 12
              */
             window: number;
