@@ -20,7 +20,7 @@ from mqt.data.universe import (
     start_valuation_download,
     universe_status,
 )
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -41,13 +41,13 @@ class UniverseRefreshRequest(BaseModel):
 @router.post("/market/universe/refresh")
 def refresh(
     req: UniverseRefreshRequest | None = None,
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     return refresh_universe(db, market=(req.market if req is not None else "A"))
 
 
 @router.get("/market/status")
-def status(db: Session = Depends(get_session)) -> dict[str, object]:
+def status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     payload = universe_status(db)
     payload["task"] = current_task(db)
     payload["auto_sync"] = auto_sync_status()
@@ -55,7 +55,7 @@ def status(db: Session = Depends(get_session)) -> dict[str, object]:
 
 
 @router.post("/market/download")
-def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def download(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_market_download(
         db,
         symbols=req.symbols,
@@ -68,23 +68,23 @@ def download(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[s
 
 
 @router.post("/market/download/valuation")
-def download_valuation(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def download_valuation(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_valuation_download(db, workers=req.workers)
     return {"task": task.to_dict()}
 
 
 @router.post("/market/download/financial")
-def download_financial(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def download_financial(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_financial_download(db, start_year=int(req.start[:4]))
     return {"task": task.to_dict()}
 
 
 @router.post("/market/download/lhb")
-def download_lhb(req: DownloadRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def download_lhb(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_lhb_download(db, workers=min(req.workers, 3), start=req.start)
     return {"task": task.to_dict()}
 
 
 @router.get("/market/task")
-def task_status(db: Session = Depends(get_session)) -> dict[str, object]:
+def task_status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return {"task": current_task(db)}

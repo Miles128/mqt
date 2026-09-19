@@ -97,3 +97,79 @@ def test_on_success_hook_runs_after_finish(maker) -> None:
     )
     _wait(maker, MarketTask, tid)
     assert calls == ["hook"]
+
+
+def test_running_download_cannot_be_reaped_by_new_submission(maker):
+    from threading import Event
+
+    from mqt.errors import ConflictError
+    from mqt.tasks import MarketTaskStore, run_async
+
+    entered, unblock = Event(), Event()
+
+    def body(session, report):
+        entered.set()
+        assert unblock.wait(5)
+        return "ok"
+
+    tid = run_async(MarketTaskStore(), kind="first", total=1, body=body, db_factory=maker)
+    assert entered.wait(5)
+    try:
+        with pytest.raises(ConflictError):
+            run_async(MarketTaskStore(), kind="second", total=1, body=lambda s, r: "bad", db_factory=maker)
+        with maker() as db:
+            assert db.get(MarketTask, tid).status == "running"
+            assert db.query(MarketTask).count() == 1
+    finally:
+        unblock.set()
+    assert _wait(maker, MarketTask, tid).status == "done"
+
+
+def test_post_maintenance_error_does_not_undo_completed_task(maker):
+    from mqt.tasks import MarketTaskStore, run_async
+
+    def fail_hook():
+        raise ValueError("maintenance failed")
+
+    tid = run_async(MarketTaskStore(), kind="first", total=1, body=lambda s, r: "ok", db_factory=maker, on_success=fail_hook)
+    row = _wait(maker, MarketTask, tid)
+    assert row.status == "done"
+
+
+def test_market_lease_excludes_other_process_and_releases(maker):
+    import subprocess
+    import sys
+
+    from mqt.tasks import MarketTaskStore
+
+    store = MarketTaskStore()
+    with maker() as db:
+        release = store.acquire(db)
+        path = str(db.get_bind().url.database) + ".download.lock"
+    script = """
+import fcntl, sys
+with open(sys.argv[1], 'a+') as handle:
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit(3)
+"""
+    try:
+        assert subprocess.run([sys.executable, "-c", script, path], timeout=5).returncode == 3
+    finally:
+        release()
+    assert subprocess.run([sys.executable, "-c", script, path], timeout=5).returncode == 0
+
+
+def test_failed_thread_start_releases_lease(maker, monkeypatch):
+    from mqt.tasks import MarketTaskStore, run_async
+
+    def fail_start(self):
+        raise RuntimeError("cannot start")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("mqt.tasks.threading.Thread.start", fail_start)
+        with pytest.raises(RuntimeError, match="cannot start"):
+            run_async(MarketTaskStore(), kind="bad", total=1, body=lambda s, r: "", db_factory=maker)
+    tid = run_async(MarketTaskStore(), kind="good", total=1, body=lambda s, r: "", db_factory=maker)
+    assert _wait(maker, MarketTask, tid).status == "done"

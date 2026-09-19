@@ -59,3 +59,22 @@ def test_bars_source_falls_back_without_parquet(tmp_env) -> None:
 
     src = ps.bars_source_sql(tmp_env, current_max="2026-01-01")
     assert "sqlite_scan" in src
+
+
+def test_history_correction_invalidates_snapshot_and_is_idempotent(tmp_env) -> None:
+    from mqt.data import parquet_store as ps
+    from mqt.data.warehouse import get_bars, upsert_bars
+
+    ps.export_all(tmp_env, start="20140101")
+    engine = create_engine(f"sqlite:///{tmp_env}")
+    with sessionmaker(bind=engine)() as db:
+        row = {"date": "2015-06-30", "open": 9, "high": 9, "low": 9, "close": 9, "volume": 2}
+        assert upsert_bars(db, "X", [row]) == 0
+        assert get_bars(db, "X")[-1]["close"] == 9
+        token = ps.bars_revision(tmp_env)
+        assert "sqlite_scan" in ps.bars_source_sql(tmp_env, current_max="2020-01-02")
+        assert upsert_bars(db, "X", [row]) == 0
+        assert ps.bars_revision(tmp_env) == token
+    ps.export_all(tmp_env, start="20140101")
+    assert "read_parquet" in ps.bars_source_sql(tmp_env, current_max="2020-01-02")
+    engine.dispose()

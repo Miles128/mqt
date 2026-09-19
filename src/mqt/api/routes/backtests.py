@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from mqt.backtest.runner import count_runs, list_runs, run_backtest, save_run
 from mqt.data.warehouse import get_bars
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -54,7 +54,7 @@ def _serialize(out: Any) -> dict[str, object]:
 
 
 @router.post("/backtests/run")
-def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     try:
         out = run_backtest(
             db,
@@ -99,7 +99,7 @@ def run(req: BacktestRequest, db: Session = Depends(get_session)) -> dict[str, o
 def history(
     limit: int = Query(default=20, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     runs = list_runs(db, limit=limit, offset=offset)
     return {
@@ -121,7 +121,7 @@ class ScanRequest(BaseModel):
 
 
 @router.post("/backtests/scan")
-def param_scan(req: ScanRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def param_scan(req: ScanRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     from mqt.backtest.scan import scan_params
     from mqt.data.fundamental import enrich_fundamental_columns
     from mqt.expressions.registry import all_factor_defs

@@ -97,13 +97,17 @@ def _walk_forward_predict(
     factory: _ModelFactory,
     min_train: int,
     refit_every: int,
+    label_end: pd.Series,
 ) -> pd.Series:
     """expanding 窗口 + 定期重训，只预测窗口之外（无前视）。"""
     preds = pd.Series(np.nan, index=y.index)
     end = min_train
     while end < len(y):
         model = factory()
-        model.fit(x.iloc[:end], y.iloc[:end])
+        eligible = label_end.iloc[:end] < x.index[end]
+        if not eligible.any():
+            raise ValueError("没有已到期的训练标签")
+        model.fit(x.iloc[:end].loc[eligible], y.iloc[:end].loc[eligible])
         chunk_end = min(end + refit_every, len(y))
         preds.iloc[end:chunk_end] = model.predict(x.iloc[end:chunk_end])
         end = chunk_end
@@ -151,7 +155,9 @@ def train_ml(
     close = df.set_index(pd.to_datetime(df["date"]))["close"]
     labels = (close.shift(-horizon) / close - 1).rename("fwd")
 
-    joint = pd.concat([matrix, labels], axis=1).dropna()
+    label_end = pd.Series(close.index, index=close.index).shift(-horizon)
+    joint = pd.concat([matrix, labels], axis=1).replace([np.inf, -np.inf], np.nan).dropna()
+    label_end = label_end.reindex(joint.index)
     if len(joint) < min_train + 60:
         raise ValueError(f"样本不足：需至少 {min_train + 60} 根，当前 {len(joint)}")
 
@@ -163,8 +169,8 @@ def train_ml(
     def _lasso() -> Lasso:
         return Lasso(alpha=0.005, random_state=42)
 
-    preds_gbm = _walk_forward_predict(x, y, _gbm, min_train, refit_every)
-    preds_lasso = _walk_forward_predict(x, y, _lasso, min_train, refit_every)
+    preds_gbm = _walk_forward_predict(x, y, _gbm, min_train, refit_every, label_end)
+    preds_lasso = _walk_forward_predict(x, y, _lasso, min_train, refit_every, label_end)
 
     pred = preds_gbm.iloc[min_train:]
     actual = y.iloc[min_train:]
@@ -179,7 +185,8 @@ def train_ml(
 
     # 特征重要性：随机森林（HistGradientBoosting 不暴露 importance，RF 是标准参考）
     rf = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)
-    rf.fit(x.iloc[:min_train], y.iloc[:min_train])
+    eligible = label_end.iloc[:min_train] < x.index[min_train]
+    rf.fit(x.iloc[:min_train].loc[eligible], y.iloc[:min_train].loc[eligible])
     importances = rf.feature_importances_
     importance = [
         {"feature": k, "importance": round(float(v), 4)}

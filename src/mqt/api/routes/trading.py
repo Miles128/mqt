@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from mqt.config import DATA_START
 from mqt.data.warehouse import get_bars
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.research.factor_service import get_cross_panel, resolve_factors, universe_symbols
 from mqt.research.ic_report import _as_wide
 from mqt.research.learned_factors import attach_learned, list_learned, panel_from_learned
@@ -77,7 +77,7 @@ def _build_screen_panel(db: Session, req: ScreenRequest):
 
 
 @router.post("/screener/run")
-def run_screener(req: ScreenRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def run_screener(req: ScreenRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     panel, cache = _build_screen_panel(db, req)
     snap = screen_snapshot(panel, [c.model_dump() for c in req.conditions])
     show_cols = ["symbol", "date", *[c.key for c in req.conditions]]
@@ -102,7 +102,7 @@ class PortfolioRequest(BaseModel):
 
 
 @router.post("/portfolio/optimize")
-def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     import pandas as pd
 
     closes: dict[str, pd.Series] = {}
@@ -121,21 +121,21 @@ def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_session)
 
 
 @router.get("/paper")
-def paper_state(db: Session = Depends(get_session)) -> dict[str, object]:
+def paper_state(db: Session = Depends(get_request_session)) -> dict[str, object]:
     get_or_create_account(db)
     return settle(db)
 
 
 class PaperRebalanceRequest(BaseModel):
-    weights: dict[str, float] = Field(min_length=1)
+    weights: dict[str, float]
     as_of: date | None = None
 
 
 @router.post("/paper/rebalance")
-def paper_rebalance(req: PaperRebalanceRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def paper_rebalance(req: PaperRebalanceRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     return rebalance(db, req.weights, as_of=req.as_of)
 
 
 @router.post("/paper/settle")
-def paper_settle(db: Session = Depends(get_session)) -> dict[str, object]:
+def paper_settle(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return settle(db)

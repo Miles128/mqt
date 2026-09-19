@@ -15,7 +15,7 @@ from mqt.data.warehouse import (
     symbol_status,
     warehouse_status,
 )
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -64,7 +64,7 @@ def bars(
     start: date_type | None = None,
     end: date_type | None = None,
     limit: int = 2000,
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     rows = get_bars(db, symbol, start=start, end=end, limit=limit)
     if not rows:
@@ -75,19 +75,19 @@ def bars(
 
 
 @router.post("/bars/refresh")
-def refresh(req: RefreshRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def refresh(req: RefreshRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     result = refill_symbol(db, req.symbol, start=req.start)
     return result
 
 
 @router.get("/bars/status", response_model=WarehouseStatusOut)
-def status(db: Session = Depends(get_session)) -> dict[str, object]:
+def status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     rows = warehouse_status(db)
     return {"symbols": len(rows), "warehouse": rows}
 
 
 @router.get("/bars/status/{symbol}")
-def single_status(symbol: str, db: Session = Depends(get_session)) -> dict[str, object]:
+def single_status(symbol: str, db: Session = Depends(get_request_session)) -> dict[str, object]:
     row = symbol_status(db, symbol)
     if row is None:
         raise HTTPException(status_code=404, detail=f"仓库无 {symbol}")

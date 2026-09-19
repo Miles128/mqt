@@ -10,7 +10,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from mqt.db.models import Factor
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.expressions.engine import (
     FACTOR_NAME_RE,
     FactorDef,
@@ -50,7 +50,7 @@ class FactorPreview(BaseModel):
 def factors(
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     rows = _all_factors(db)
     page = rows[offset : offset + limit]
@@ -64,7 +64,7 @@ def factors(
 
 
 @router.post("/factors", status_code=201)
-def create_factor(req: FactorCreate, db: Session = Depends(get_session)) -> dict[str, object]:
+def create_factor(req: FactorCreate, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not FACTOR_NAME_RE.match(req.key):
         raise HTTPException(status_code=400, detail="因子名须为字母/下划线开头，仅含字母数字下划线")
     existing_keys = {f.key for f in _all_factors(db)}
@@ -103,13 +103,13 @@ def create_factor(req: FactorCreate, db: Session = Depends(get_session)) -> dict
 
 
 @router.delete("/factors/{factor_id}", status_code=204)
-def delete_factor(factor_id: int, db: Session = Depends(get_session)) -> None:
+def delete_factor(factor_id: int, db: Session = Depends(get_request_session)) -> None:
     db.execute(delete(Factor).where(Factor.id == factor_id))
     db.commit()
 
 
 @router.post("/factors/preview")
-def preview_factor(req: FactorPreview, db: Session = Depends(get_session)) -> dict[str, object]:
+def preview_factor(req: FactorPreview, db: Session = Depends(get_request_session)) -> dict[str, object]:
     from mqt.data.warehouse import get_bars
 
     bars = get_bars(db, req.symbol, limit=300)

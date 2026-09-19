@@ -200,35 +200,42 @@ def upsert_bars(
     adjust: str = "qfq",
     source: str = "akshare",
 ) -> int:
-    """增量落库：只插入缺失日期，返回插入条数。"""
+    """插入缺失日期并修正历史数据；返回新增行数（兼容已有 API）。"""
+    from uuid import uuid4
+
+    from sqlalchemy import delete
+    from sqlalchemy.dialects.sqlite import insert
+
+    from mqt.db.models import FactorPanelCache, WarehouseRevision
+
     if not bars:
         return 0
-    existing = set(
-        db.scalars(select(Bar.date).where(Bar.symbol == symbol, Bar.adjust == adjust)).all()
-    )
+    existing = {r.date: r for r in db.scalars(select(Bar).where(Bar.symbol == symbol))}
     inserted = 0
+    changed = False
     for raw in bars:
         day = _parse_date(raw["date"])
-        if day is None or day in existing:
+        if day is None:
             continue
-        db.add(
-            Bar(
-                symbol=symbol,
-                date=day,
-                open=float(raw["open"]),
-                high=float(raw["high"]),
-                low=float(raw["low"]),
-                close=float(raw["close"]),
-                volume=float(raw["volume"]),
-                amount=float(raw["amount"]) if raw.get("amount") is not None else None,
-                change_pct=float(raw["change_pct"]) if raw.get("change_pct") is not None else None,
-                adjust=adjust,
-                source=source,
-            )
-        )
-        existing.add(day)
-        inserted += 1
-    if inserted:
+        values = {k: float(raw[k]) for k in ("open", "high", "low", "close", "volume")}
+        values.update({k: _to_float(raw.get(k)) for k in ("amount", "change_pct")})
+        values.update(adjust=adjust, source=source)
+        row = existing.get(day)
+        if row is None:
+            row = Bar(symbol=symbol, date=day, **values)
+            db.add(row)
+            existing[day] = row
+            inserted += 1
+            changed = True
+        else:
+            for key, value in values.items():
+                if getattr(row, key) != value:
+                    setattr(row, key, value)
+                    changed = True
+    if changed:
+        db.execute(delete(FactorPanelCache).where(FactorPanelCache.symbol == symbol))
+        stmt = insert(WarehouseRevision).values(name="bars", token=uuid4().hex)
+        db.execute(stmt.on_conflict_do_update(index_elements=["name"], set_={"token": stmt.excluded.token}))
         db.commit()
     return inserted
 

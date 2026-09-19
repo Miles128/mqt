@@ -21,3 +21,6 @@ web/dist/
 
 # Parquet 分析层（可由 mqt export-parquet 重建；仅仓库根目录，勿写 data/ 否则会忽略 src/mqt/data）
 /data/
+
+# 任务生命周期互斥文件（运行时不可删除）
+*.download.lock

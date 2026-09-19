@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from math import isfinite
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -73,14 +74,14 @@ def rebalance(
 ) -> dict[str, object]:
     account = get_or_create_account(db)
     # 空权重 = 清仓（全部转为现金）：下方会先平掉所有持仓、再按（空）权重买入
-    total = sum(max(w, 0.0) for w in weights.values())
+    if any(not isfinite(w) or w < 0 for w in weights.values()):
+        raise ValueError("权重必须为有限非负数")
+    total = sum(weights.values())
     if weights and total <= 0:
         raise ValueError("权重和必须为正")
     capped: dict[str, float] = {}
     if weights:
-        capped = {s: min(max(w, 0.0) / total, account.max_weight) for s, w in weights.items()}
-        cap_sum = sum(capped.values())
-        capped = {s: w / cap_sum for s, w in capped.items() if w > 0}
+        capped = {s: min(w / max(total, 1.0), account.max_weight) for s, w in weights.items() if w > 0}
 
     snap = snapshot(db, as_of)
     day = date.fromisoformat(str(snap["as_of"])) if snap["as_of"] else (as_of or date.today())
@@ -90,6 +91,7 @@ def rebalance(
         pnl = pos.get("pnl")
         if pnl is not None and float(pnl) <= account.stop_loss:
             _flatten(db, account, str(pos["symbol"]), day, note="止损")
+            capped.pop(str(pos["symbol"]), None)
 
     account = get_or_create_account(db)
     existing = db.scalars(
@@ -99,11 +101,12 @@ def rebalance(
         _flatten(db, account, pos.symbol, day, note="再平衡卖出")
 
     db.refresh(account)
-    for symbol, weight in capped.items():
+    allocation_base = float(snap["equity"])
+    for symbol, weight in sorted(capped.items()):
         price = _last_close(db, symbol, as_of)
         if price is None or price <= 0:
             continue
-        budget = account.cash * weight
+        budget = allocation_base * weight
         shares = int(budget / price)
         if shares <= 0:
             continue

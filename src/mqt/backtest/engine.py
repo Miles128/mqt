@@ -213,14 +213,16 @@ def _run_common(
     """回测公共流程：信号已就绪（策略信号或外部信号）。"""
     index = pd.to_datetime(df["date"])
     df_idx = df.set_index(index)
-    entries = entries.fillna(False).astype(bool)
-    exits = exits.fillna(False).astype(bool)
+    # 所有信号视为当日收盘后可知，下一根日线开盘成交。
+    entries = pd.Series(entries.to_numpy(), index=df_idx.index).fillna(False).astype(bool).shift(1, fill_value=False)
+    exits = pd.Series(exits.to_numpy(), index=df_idx.index).fillna(False).astype(bool).shift(1, fill_value=False)
 
     close = df_idx["close"].astype(float)
     pf = vbt.Portfolio.from_signals(
         close,
         entries=entries,
         exits=exits,
+        price=df_idx["open"].astype(float),
         fees=fee,
         slippage=slippage,
         freq="D",

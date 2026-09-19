@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from mqt.db.models import SavedStrategy
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.expressions.engine import validate_expression
 from mqt.expressions.registry import all_factor_defs
 from mqt.strategies import list_strategies
@@ -31,7 +31,7 @@ class StrategyCreate(BaseModel):
 
 
 @router.get("/strategies")
-def strategies(db: Session = Depends(get_session)) -> dict[str, object]:
+def strategies(db: Session = Depends(get_request_session)) -> dict[str, object]:
     builtin = [s.to_dict() for s in list_strategies()]
     user = [s.to_dict() for s in _user_strategies(db)]
     return {
@@ -43,7 +43,7 @@ def strategies(db: Session = Depends(get_session)) -> dict[str, object]:
 
 
 @router.post("/strategies", status_code=201)
-def create_strategy(req: StrategyCreate, db: Session = Depends(get_session)) -> dict[str, object]:
+def create_strategy(req: StrategyCreate, db: Session = Depends(get_request_session)) -> dict[str, object]:
     existing = {s.name for s in _user_strategies(db)}
     if req.name in existing:
         raise HTTPException(status_code=409, detail=f"策略名 {req.name} 已存在")
@@ -65,6 +65,6 @@ def create_strategy(req: StrategyCreate, db: Session = Depends(get_session)) -> 
 
 
 @router.delete("/strategies/{strategy_id}", status_code=204)
-def delete_strategy(strategy_id: int, db: Session = Depends(get_session)) -> None:
+def delete_strategy(strategy_id: int, db: Session = Depends(get_request_session)) -> None:
     db.execute(delete(SavedStrategy).where(SavedStrategy.id == strategy_id))
     db.commit()

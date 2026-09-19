@@ -5,7 +5,7 @@
 独占会话 → 进度落库 → 终态/异常"，两条链路的回收策略、超时、异常语义还不一致。
 
 本模块把生命周期收敛为 `run_async(store, ...)`，差异全部下沉到 TaskStore：
-- 回收（reap）：下载=回收所有残留 running；研究=仅回收 >30 分钟
+- 回收（reap）：下载=独占生命周期锁后回收残留；研究=仅回收 >30 分钟
 - 守卫（guard）：下载=同一时刻只允许一个任务；研究=允许并发
 - 字段：两张表字段不同
 """
@@ -21,6 +21,8 @@ from typing import Any, Protocol
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from mqt.errors import ConflictError
+
 logger = logging.getLogger(__name__)
 
 Body = Callable[[Session, Callable[..., None]], Any]
@@ -31,6 +33,7 @@ class TaskStore(Protocol):
 
     label: str
 
+    def acquire(self, session: Session) -> Callable[[], None]: ...
     def reap(self, session: Session) -> None: ...
     def guard(self, session: Session) -> None: ...
     def create(self, session: Session, kind: str, total: int) -> int: ...
@@ -54,34 +57,58 @@ def run_async(
     on_success：任务成功后的副作用（如下载后维护），在终态写入之后调用。
     """
     boot = db_factory()
+    def release() -> None:
+        pass
     try:
+        release = store.acquire(boot)
         store.reap(boot)
         store.guard(boot)
         task_id = store.create(boot, kind, total)
+    except BaseException:
+        release()
+        raise
     finally:
         boot.close()
 
     def _run() -> None:
-        session = db_factory()
+        session = None
         try:
+            session = db_factory()
             def report(done: int, message: str | None = None) -> None:
                 store.set_progress(session, task_id, done, message)
 
             result = body(session, report)
             store.finish(session, task_id, _message_of(result), result)
             if on_success is not None:
-                on_success()
+                try:
+                    on_success()
+                except Exception:
+                    logger.exception("任务 %s 已完成，后维护失败", task_id)
         except Exception as exc:  # noqa: BLE001
             logger.exception("%s 任务 %s 异常", store.label, task_id)
             try:
+                if session is None:
+                    session = db_factory()
                 session.rollback()
                 store.fail(session, task_id, str(exc)[:400])
             except Exception:  # noqa: BLE001
                 logger.exception("%s 任务 %s 失败态写入失败", store.label, task_id)
         finally:
-            session.close()
+            try:
+                if session is not None:
+                    session.close()
+            finally:
+                release()
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except BaseException:
+        try:
+            with db_factory() as session:
+                store.fail(session, task_id, "后台线程启动失败")
+        finally:
+            release()
+        raise
     return task_id
 
 
@@ -99,8 +126,41 @@ class MarketTaskStore:
     """下载任务适配器：回收全部残留 running + 单任务守卫。"""
 
     label = "下载"
+    _memory_lock = threading.Lock()
+    _leased = False
+
+    def acquire(self, session: Session) -> Callable[[], None]:
+        """文件锁跨线程/进程生效；进程退出由 OS 释放，不以时间猜测存活。"""
+        import fcntl
+        from pathlib import Path
+
+        database = session.get_bind().url.database
+        if not database or database == ":memory:":
+            if not self._memory_lock.acquire(blocking=False):
+                raise ConflictError("已有下载任务进行中，请稍后再试")
+            unlock = self._memory_lock.release
+        else:
+            handle = Path(str(Path(database).resolve()) + ".download.lock").open("a+")
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                handle.close()
+                raise ConflictError("已有下载任务进行中，请稍后再试") from None
+            except BaseException:
+                handle.close()
+                raise
+            unlock = handle.close
+        self._leased = True
+
+        def release():
+            self._leased = False
+            unlock()
+
+        return release
 
     def reap(self, session: Session) -> None:
+        if not self._leased:
+            return
         from mqt.db.models import MarketTask
 
         session.execute(
@@ -114,7 +174,7 @@ class MarketTaskStore:
         from mqt.db.models import MarketTask
 
         if session.query(MarketTask).filter(MarketTask.status == "running").first():
-            raise RuntimeError("已有下载任务进行中，请稍后再试")
+            raise ConflictError("已有下载任务进行中，请稍后再试")
 
     def create(self, session: Session, kind: str, total: int) -> int:
         from mqt.db.models import MarketTask
@@ -166,6 +226,9 @@ class MiningTaskStore:
     """研究任务适配器：仅回收超时残留（允许并发提交）。"""
 
     label = "研究"
+
+    def acquire(self, session: Session) -> Callable[[], None]:
+        return lambda: None
 
     def __init__(self, *, stale_minutes: int = 30, initial_message: str = "") -> None:
         self.stale_minutes = stale_minutes

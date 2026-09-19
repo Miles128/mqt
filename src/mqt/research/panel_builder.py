@@ -63,39 +63,6 @@ class PanelRow:
     forward_returns: list[float | None]
 
 
-# 进程池全局：因子列表（fork 前由主进程设置，worker 继承）+ 每 worker 分片 cache
-FACTOR_PANEL_LIST: list[FactorDef] = []
-_BARS_CACHE: dict[str, pd.DataFrame] = {}
-
-
-def _load_stock_panel(args: tuple[str, str, int] | tuple[str, str, int, str]) -> PanelRow | None:
-    """worker：单只股票 → 月末/周末截面值（所有因子一次算完）。
-
-    数据源：优先 _BARS_CACHE（worker 初始化分片预读）；
-    否则各自连 DB（串行/线程回退路径）。
-    """
-    symbol, start, horizon = args[0], args[1], args[2]
-    freq = args[3] if len(args) > 3 else "M"
-    df = _BARS_CACHE.get(symbol)
-    if df is None:
-        from mqt.db.session import SessionLocal
-
-        session = SessionLocal()
-        try:
-            from mqt.data.warehouse import get_bars
-
-            bars = get_bars(session, symbol, limit=3000)
-            if len(bars) < 120:
-                return None
-            df = _bars_to_frame(bars)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("股票 %s 面板构建失败: %s", symbol, exc)
-            return None
-        finally:
-            session.close()
-    return _compute_panel(symbol, df, horizon, start, freq=freq)
-
-
 def _bars_to_frame(bars: list[dict[str, object]]) -> pd.DataFrame:
     df = pd.DataFrame(bars)
     df["date"] = pd.to_datetime(df["date"])
@@ -109,6 +76,7 @@ def _compute_panel(
     horizon: int,
     start: str | None = None,
     freq: str = "M",
+    factors: list[FactorDef] | tuple[FactorDef, ...] = (),
 ) -> PanelRow | None:
     """纯计算（无 I/O）：月末或周末截面 → 因子值 + 未来收益。"""
     if len(df) < 120:
@@ -142,9 +110,9 @@ def _compute_panel(
     from mqt.expressions.evaluator import _base_namespace
 
     ns = _base_namespace(df)  # 共享基础命名空间：251 因子不再重复复制列
-    for factor in FACTOR_PANEL_LIST:
+    for factor in factors:
         try:
-            series = eval_factor(df, factor, FACTOR_PANEL_LIST, ns=ns)
+            series = eval_factor(df, factor, list(factors), ns=ns)
             values = series.loc[section_ts]
             factor_values[factor.key] = [
                 float(v) if v == v else None for v in values.tolist()
@@ -310,25 +278,15 @@ def _group_financial_rows(
 def _compute_slice(
     args: tuple[list[str], list[FactorDef], str, int, tuple[str, ...], str]
 ) -> list[PanelRow]:
-    """worker 任务 = 一个分片：预读该分片 + 全部因子计算。
-
-    forkserver worker 是干净进程：FACTOR_PANEL_LIST 须随任务传入；
-    _BARS_CACHE 仅本 worker 使用（任务数 == worker 数）。
-    """
+    """分片的行情与因子全部属于当前调用；线程和进程均无共享可变上下文。"""
     slice_symbols, factors, start, horizon, fundamental_cols, freq = args
-    global _BARS_CACHE, FACTOR_PANEL_LIST
-    FACTOR_PANEL_LIST = factors
-    if not _BARS_CACHE:
-        from mqt.db.session import engine
-
-        engine.dispose()  # 断开继承的连接，worker 用全新连接
-        _BARS_CACHE = _preload_bars(slice_symbols, start=start, fundamental_cols=fundamental_cols)
+    bars = _preload_bars(slice_symbols, start=start, fundamental_cols=fundamental_cols)
     out: list[PanelRow] = []
     for symbol in slice_symbols:
-        df = _BARS_CACHE.get(symbol)
+        df = bars.get(symbol)
         if df is None:
             continue
-        result = _compute_panel(symbol, df, horizon, start, freq=freq)
+        result = _compute_panel(symbol, df, horizon, start, freq=freq, factors=factors)
         if result is not None:
             out.append(result)
     return out
@@ -345,18 +303,8 @@ def _compute_rows(
     freq: str = "M",
 ) -> list[PanelRow]:
     """核心计算：全因子逐只评估 → PanelRow 列表（无缓存，无组装）。"""
-    global FACTOR_PANEL_LIST, _BARS_CACHE
-    FACTOR_PANEL_LIST = list(factors)
-    rows: list[PanelRow] = []
     if workers <= 1 or len(symbols) < 50:
-        _BARS_CACHE.update(
-            _preload_bars(symbols, start=start, fundamental_cols=fundamental_cols)
-        )
-        for symbol in symbols:
-            result = _load_stock_panel((symbol, start, horizon, freq))
-            if result is not None:
-                rows.append(result)
-        _BARS_CACHE = {}
+        return _compute_slice((symbols, list(factors), start, horizon, fundamental_cols, freq))
     else:
         n_workers = min(workers, len(symbols))
         slices = [symbols[i::n_workers] for i in range(n_workers)]
@@ -365,10 +313,10 @@ def _compute_rows(
             (slice, list(factors), start, horizon, fundamental_cols, freq)
             for slice in slices
         ]
+        rows: list[PanelRow] = []
         with ctx.Pool(n_workers) as pool:
             for result in pool.map(_compute_slice, tasks):
                 rows.extend(result)
-        _BARS_CACHE = {}
     return rows
 
 
@@ -404,7 +352,7 @@ def build_panel(
 
     策略：
     - 主进程一次批量读全部 bars（IN 查询，~14s/5539 只）；
-    - fork 进程池纯计算（copy-on-write 共享 _BARS_CACHE，worker 零 DB 竞争）；
+    - forkserver 进程池按分片读取与计算，各调用独立持有因子和行情；
     - 默认串行（workers=1）兼容 & 稳；大样本推荐 workers=8~12。
     fundamental_cols：合并基本面列（如 total_mv/pe_ttm/eps），因子表达式可直接引用。
     宽表行数 = Σ 各股票月末 ≈ 5539×30，远小于长表（×因子数）。

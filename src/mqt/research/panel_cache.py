@@ -221,11 +221,16 @@ def build_panel_cached(
 
     if len(symbols) > max_stocks:
         symbols = symbols[:max_stocks]
+    from mqt.db.models import WarehouseRevision
+
+    with SessionLocal() as revision_session:
+        revision = revision_session.get(WarehouseRevision, "bars")
+        revision_token = revision.token if revision else "legacy"
     factor_keys = [f.key for f in factors]
     factor_specs = [f"{f.key}={f.render()}" for f in factors]
     params_fp = _params_fp(
         horizon, factor_specs,
-        extra=_PANEL_VERSION
+        extra=_PANEL_VERSION + ",bars=" + revision_token
         + ("," + ",".join(fundamental_cols) if fundamental_cols else "")
         + ("" if freq == "M" else f",freq={freq}"),
     )

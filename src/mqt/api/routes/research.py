@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from mqt.db.models import MlModel, MlPrediction
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.expressions.engine import FactorDef
 from mqt.expressions.registry import all_factor_defs
 from mqt.research.discovery import discover_factors
@@ -55,7 +55,7 @@ class MlTrainRequest(BaseModel):
 
 
 @router.post("/research/factor-ic")
-def factor_ic(req: IcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = analyze_factor(
         df,
@@ -70,7 +70,7 @@ def factor_ic(req: IcRequest, db: Session = Depends(get_session)) -> dict[str, o
 
 
 @router.post("/research/discover")
-def discover(req: DiscoverRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     rows = discover_factors(
         df,
@@ -82,7 +82,7 @@ def discover(req: DiscoverRequest, db: Session = Depends(get_session)) -> dict[s
 
 
 @router.post("/research/ml-train")
-def ml_train(req: MlTrainRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def ml_train(req: MlTrainRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = train_ml(
         df,
@@ -131,7 +131,7 @@ def ml_train(req: MlTrainRequest, db: Session = Depends(get_session)) -> dict[st
 def ml_models(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     total = int(db.scalar(select(func.count()).select_from(MlModel)) or 0)
     rows = db.scalars(
@@ -144,7 +144,7 @@ def ml_models(
 
 
 @router.delete("/research/ml-models/{model_id}", status_code=204)
-def delete_ml_model(model_id: int, db: Session = Depends(get_session)) -> None:
+def delete_ml_model(model_id: int, db: Session = Depends(get_request_session)) -> None:
     db.execute(delete(MlPrediction).where(MlPrediction.model_id == model_id))
     db.execute(delete(MlModel).where(MlModel.id == model_id))
     db.commit()
@@ -154,7 +154,7 @@ def delete_ml_model(model_id: int, db: Session = Depends(get_session)) -> None:
 def learned_factors(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     from mqt.research.learned_factors import learned_to_dict, list_learned
 
@@ -167,7 +167,7 @@ def learned_factors(
 
 
 @router.delete("/research/learned-factors/{factor_id}", status_code=204)
-def delete_learned_factor(factor_id: int, db: Session = Depends(get_session)) -> None:
+def delete_learned_factor(factor_id: int, db: Session = Depends(get_request_session)) -> None:
     from mqt.research.learned_factors import delete_learned
 
     delete_learned(db, factor_id)

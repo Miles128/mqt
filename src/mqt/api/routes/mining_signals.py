@@ -19,7 +19,7 @@ from mqt.api.routes.mining_common import (  # noqa: F401  共享符号
 )
 from mqt.config import DATA_START
 from mqt.db.models import Bar, ValuationBar
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
 )
@@ -184,7 +184,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
 
 @router.post("/research/regime-combo")
 def regime_combo_endpoint(
-    req: RegimeComboRequest, db: Session = Depends(get_session)
+    req: RegimeComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
             return _compute_regime_combo(db, req)
@@ -358,7 +358,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
 
 @router.post("/research/timing-combo")
 def timing_combo_endpoint(
-    req: TimingComboRequest, db: Session = Depends(get_session)
+    req: TimingComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
             return _compute_timing_combo(db, req)
@@ -558,7 +558,7 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
 
 @router.post("/research/deep-factor")
 def deep_factor_endpoint(
-    req: DeepFactorRequest, db: Session = Depends(get_session)
+    req: DeepFactorRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
             return _compute_deep_factor(db, req)
@@ -617,7 +617,7 @@ def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
 
 
 @router.post("/research/lhb-ic")
-def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_lhb_ic(db, req)
     return {"task_id": _spawn_task(db, "lhb_ic", lambda s: _compute_lhb_ic(s, req))}

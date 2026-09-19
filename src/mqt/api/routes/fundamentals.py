@@ -18,7 +18,7 @@ from mqt.data.fundamental import (
     refresh_valuation,
 )
 from mqt.db.models import BoardBar
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -35,7 +35,7 @@ class BoardRequest(BaseModel):
 
 @router.post("/fundamentals/refresh")
 def refresh_fundamentals(
-    req: SymbolRequest, db: Session = Depends(get_session)
+    req: SymbolRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     try:
         valuation = refresh_valuation(db, req.symbol)
@@ -50,19 +50,19 @@ def refresh_fundamentals(
 
 
 @router.get("/boards")
-def boards(db: Session = Depends(get_session)) -> dict[str, object]:
+def boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
     rows = board_status(db)
     return {"count": len(rows), "boards": rows}
 
 
 @router.post("/boards/refresh")
-def refresh_boards(db: Session = Depends(get_session)) -> dict[str, object]:
+def refresh_boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
     result = refresh_all_boards(db)
     return result
 
 
 @router.post("/boards/refresh_one")
-def refresh_one_board(req: BoardRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def refresh_one_board(req: BoardRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     return refresh_board(db, req.board, start=req.start)
 
 
@@ -70,7 +70,7 @@ def refresh_one_board(req: BoardRequest, db: Session = Depends(get_session)) -> 
 def board_bars(
     board: str,
     limit: int = 2000,
-    db: Session = Depends(get_session),
+    db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
     rows = db.scalars(
         select(BoardBar).where(BoardBar.symbol == board).order_by(BoardBar.date.asc())
@@ -88,7 +88,7 @@ class RotationRequest(BaseModel):
 
 
 @router.post("/research/sector-rotation")
-def sector_rotation(req: RotationRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def sector_rotation(req: RotationRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     """行业轮动：各板块动量 / 反转 / 相对强度（vs 沪深300）排名。"""
     from mqt.data.warehouse import get_bars
 

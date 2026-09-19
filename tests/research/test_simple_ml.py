@@ -49,3 +49,30 @@ def test_train_ml_insufficient_data(df: pd.DataFrame) -> None:
 def test_train_ml_bad_feature(df: pd.DataFrame) -> None:
     with pytest.raises(ValueError):
         train_ml(df, features=["not_a_factor"], horizon=5, min_train=504, factors=BUILTIN_FACTORS)
+
+
+@pytest.mark.parametrize("horizon", [1, 5, 20])
+def test_walk_forward_only_trains_on_mature_labels(horizon) -> None:
+    from mqt.research.simple_ml import _walk_forward_predict
+
+    calendar = pd.bdate_range("2024-01-01", periods=140)
+    # 缺失特征使样本不连续：不能按清洗后行数推算标签到期日。
+    index = calendar[:110].delete([3, 17, 38, 61])
+    x = pd.DataFrame({"x": np.arange(len(index))}, index=index)
+    y = pd.Series(np.arange(len(index)), index=index)
+    ends = pd.Series(calendar, index=calendar).shift(-horizon).reindex(index)
+    seen = []
+
+    class RecordingModel:
+        def fit(self, train_x, train_y):
+            self.latest = ends.loc[train_x.index].max()
+            assert train_x.index.equals(train_y.index)
+
+        def predict(self, test_x):
+            assert self.latest < test_x.index.min()
+            seen.append(test_x.index.min())
+            return np.zeros(len(test_x))
+
+    predictions = _walk_forward_predict(x, y, RecordingModel, 40, 15, ends)
+    assert len(seen) > 1
+    assert predictions.iloc[40:].notna().all()

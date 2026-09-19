@@ -83,3 +83,33 @@ def test_benchmark_alignment(trending_df: pd.DataFrame) -> None:
     assert out.benchmark == "TEST_INDEX"
     assert len(out.benchmark_equity) > 0
     assert "excess_annual" in out.metrics
+
+
+def test_close_signal_executes_at_next_open():
+    from mqt.backtest.engine import run_backtest_with_signals
+
+    df = pd.DataFrame({
+        "date": pd.bdate_range("2024-01-02", periods=4),
+        "symbol": "TEST", "open": [10., 20., 30., 40.], "close": [15., 25., 35., 45.],
+    })
+    out = run_backtest_with_signals(
+        df, entries=pd.Series([True, False, False, True]),
+        exits=pd.Series([False, True, False, False]),
+        strategy_name="timing", fee=0, init_cash=1000,
+    )
+    assert len(out.trades) == 1
+    trade = out.trades[0]
+    assert trade["entry_date"] == "2024-01-03"
+    assert trade["entry_price"] == 20
+    assert trade["exit_date"] == "2024-01-04"
+    assert trade["exit_price"] == 30
+    assert out.equity[0]["value"] == 1000
+    assert out.equity[-1]["value"] == 1500
+
+
+def test_last_day_signal_cannot_trade():
+    from mqt.backtest.engine import run_backtest_with_signals
+
+    df = pd.DataFrame({"date": pd.bdate_range("2024-01-02", periods=3), "open": [10., 11., 12.], "close": [10., 11., 12.]})
+    out = run_backtest_with_signals(df, entries=pd.Series([False, False, True]), exits=pd.Series([False]*3), strategy_name="last")
+    assert out.trades == []

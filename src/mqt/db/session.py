@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
@@ -55,3 +57,9 @@ def init_db() -> None:
 
 def get_session() -> Session:
     return SessionLocal()
+
+
+def get_request_session() -> Iterator[Session]:
+    """FastAPI 请求作用域：结束时关闭连接并回滚未提交事务。"""
+    with get_session() as session:
+        yield session

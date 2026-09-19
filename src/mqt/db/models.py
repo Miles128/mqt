@@ -10,6 +10,14 @@ class Base(DeclarativeBase):
     pass
 
 
+class WarehouseRevision(Base):
+    """数据修订令牌，与行情写入同事务提交。"""
+
+    __tablename__ = "warehouse_revisions"
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    token: Mapped[str] = mapped_column(String(32))
+
+
 class Bar(Base):
     """日线 OHLCV 仓库（前复权为主）。与 StockResearch 的 DailyBar 同构，独立库。"""
 

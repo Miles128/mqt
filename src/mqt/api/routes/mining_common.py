@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from mqt.db.models import MiningTask
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.research.learned_factors import upsert_learned_factor
 
 logger = logging.getLogger(__name__)
@@ -127,7 +127,7 @@ def _spawn_task(db: Session, kind: str, runner) -> int:
 
 
 @router.get("/research/task/{task_id}")
-def mining_task(task_id: int, db: Session = Depends(get_session)) -> dict[str, object]:
+def mining_task(task_id: int, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = db.get(MiningTask, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")

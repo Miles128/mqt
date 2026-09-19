@@ -91,6 +91,7 @@ def export_valuation(
 
 def export_all(db_path: str, *, start: str) -> dict[str, Any]:
     """导出 bars + valuation_bars，并写新鲜度 meta（max_date）。"""
+    revision = bars_revision(db_path)
     result = {
         "start": start,
         "tables": [
@@ -109,6 +110,9 @@ def export_all(db_path: str, *, start: str) -> dict[str, Any]:
         ).fetchone()[0],
     }
     con.close()
+    # 导出前捕获修订号：导出期间若有写入，读路径会拒绝该快照。
+    meta["bars_revision"] = revision
+    meta["database"] = str(Path(db_path).resolve())
     (parquet_dir() / "_meta.json").write_text(
         json.dumps({k: (str(v) if v is not None else None) for k, v in meta.items()})
     )
@@ -136,8 +140,23 @@ def bars_source_sql(db_path: str, *, current_max: str | None) -> str:
     Parquet 快照落后于下载，回退 SQLite 保证正确性。
     """
     pq = bars_parquet()
-    if pq.exists():
+    if pq.exists() and parquet_max_date("database") == str(Path(db_path).resolve()) and parquet_max_date("bars_revision") == bars_revision(db_path):
         meta_max = parquet_max_date("bars")
         if current_max is None or (meta_max is not None and str(meta_max) >= str(current_max)):
-            return f"read_parquet('{pq}')"
+            return f"read_parquet({literal(str(pq))})"
     return f"sqlite_scan({literal(db_path)}, 'bars')"
+
+
+def bars_revision(db_path: str) -> str:
+    """只读旧库也可用；缺少修订表表示升级前的数据版本。"""
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        try:
+            row = conn.execute("SELECT token FROM warehouse_revisions WHERE name='bars'").fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc):
+                raise
+            return "legacy"
+        return row[0] if row else "legacy"

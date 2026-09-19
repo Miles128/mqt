@@ -134,3 +134,18 @@ def test_params_fp_sensitive_to_expression() -> None:
     fp1 = cs._params_fp(20, ["mom=rsi(close,14)"])
     fp2 = cs._params_fp(20, ["mom=rsi(close,7)"])
     assert fp1 != fp2
+
+
+def test_history_correction_recomputes_cached_panel(db) -> None:
+    from mqt.data.warehouse import upsert_bars
+
+    before = cs.build_panel_cached(["S1"], FACTORS, start="20230101", horizon=20)
+    with db() as session:
+        row = session.get(Bar, ("S1", date(2024, 6, 28)))
+        corrected = row.to_dict()
+        corrected["close"] *= 2
+        upsert_bars(session, "S1", [corrected])
+    stats = {}
+    after = cs.build_panel_cached(["S1"], FACTORS, start="20230101", horizon=20, stats=stats)
+    assert stats["hit"] == 0 and stats["computed"] == 1
+    assert not before["mom"].equals(after["mom"])

@@ -217,8 +217,20 @@ export function getStrategies(): Promise<StrategiesResponse> {
   return request("/api/v1/strategies");
 }
 
-export function getFactors(): Promise<{ count: number; factors: FactorInfo[] }> {
-  return request("/api/v1/factors");
+export async function getFactors(): Promise<{ count: number; factors: FactorInfo[] }> {
+  const factors: FactorInfo[] = [];
+  let total = Infinity;
+  while (factors.length < total) {
+    const page = await request<{ total: number; factors: FactorInfo[] }>(
+      `/api/v1/factors?limit=100&offset=${factors.length}`,
+    );
+    total = page.total;
+    if (page.factors.length === 0 && factors.length < total) {
+      throw new Error("因子列表分页返回空页，请刷新重试");
+    }
+    factors.push(...page.factors);
+  }
+  return { count: factors.length, factors };
 }
 
 export function createFactor(body: {

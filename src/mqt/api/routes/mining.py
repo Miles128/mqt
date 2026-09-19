@@ -23,7 +23,7 @@ from mqt.api.routes.mining_common import (  # noqa: F401  共享符号（供兼�
 from mqt.api.routes.mining_common import router as _common_router
 from mqt.api.routes.mining_signals import router as _signals_router
 from mqt.config import DATA_START
-from mqt.db.session import get_session
+from mqt.db.session import get_request_session
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
     cross_sectional_ml,
@@ -177,7 +177,7 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
 
 
 @router.post("/research/cross-ic")
-def cross_ic(req: CrossIcRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def cross_ic(req: CrossIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_cross_ic(db, req)
     # 后台线程不能创建 forkserver 进程池（macOS 会挂起）：任务模式强制串行；
@@ -187,7 +187,7 @@ def cross_ic(req: CrossIcRequest, db: Session = Depends(get_session)) -> dict[st
 
 
 @router.post("/research/cross-ml")
-def cross_ml(req: CrossMlRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def cross_ml(req: CrossMlRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_cross_ml(db, req)
     return {"task_id": _spawn_task(db, "cross_ml", lambda s: _compute_cross_ml(s, req))}
@@ -306,7 +306,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
 
 
 @router.post("/research/combo-backtest")
-def combo_backtest(req: ComboRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def combo_backtest(req: ComboRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_combo(db, req)
     return {"task_id": _spawn_task(db, "combo", lambda s: _compute_combo(s, req))}
@@ -357,7 +357,7 @@ def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
 
 
 @router.post("/research/factor-refine")
-def factor_refine(req: RefineRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def factor_refine(req: RefineRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_refine(db, req)
     return {"task_id": _spawn_task(db, "refine", lambda s: _compute_refine(s, req))}
@@ -404,7 +404,7 @@ def _compute_ortho(db: Session, req: OrthoRequest) -> dict[str, object]:
 
 
 @router.post("/research/factor-ortho")
-def factor_ortho(req: OrthoRequest, db: Session = Depends(get_session)) -> dict[str, object]:
+def factor_ortho(req: OrthoRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_ortho(db, req)
     return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}

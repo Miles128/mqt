@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mqt.research.panel_builder import FACTOR_PANEL_LIST, _compute_panel
+from mqt.research.panel_builder import _compute_panel
 from mqt.research.tradable import (
     is_st_name,
     is_tradable_bar,
@@ -79,7 +79,6 @@ def _bars(n: int = 160, *, halt_last_month: bool = False, limit_up_last: bool = 
 
 
 def test_compute_panel_forward_is_horizon_trading_days() -> None:
-    FACTOR_PANEL_LIST.clear()
     df = _bars()
     row = _compute_panel("000002", df, horizon=5, start="2024-01-02", freq="M")
     assert row is not None
@@ -90,7 +89,6 @@ def test_compute_panel_forward_is_horizon_trading_days() -> None:
 
 
 def test_compute_panel_drops_halted_and_limit_up_section() -> None:
-    FACTOR_PANEL_LIST.clear()
     halted = _compute_panel("000002", _bars(halt_last_month=True), 5, "2024-01-02", freq="M")
     limited = _compute_panel("000002", _bars(limit_up_last=True), 5, "2024-01-02", freq="M")
     clean = _compute_panel("000002", _bars(), 5, "2024-01-02", freq="M")

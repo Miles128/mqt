@@ -249,18 +249,6 @@ def start_market_download(
     mode：missing=只下载无数据的股票；update=全量增量更新（补最新行情）。
     start：起始日（yyyyMMdd）。请求早于 2019 时走东财历史回溯（新浪上限）。
     """
-    # 回收残留 running 任务（进程中断导致的状态残留）
-    from sqlalchemy import update
-
-    db.execute(
-        update(MarketTask)
-        .where(MarketTask.status == "running")
-        .values(status="failed", message="进程中断，任务已回收")
-    )
-    db.commit()
-    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
-    if task:
-        raise ConflictError("已有下载任务进行中，请稍后再试")
     universe = list(
         db.scalars(
             select(UniverseStock)
@@ -404,17 +392,6 @@ def _download_lhb_day(day) -> tuple[int, int, str | None]:
 
 def start_lhb_download(db: Session, *, start: str = "20210101", workers: int = 2) -> MarketTask:
     """后台线程批量下载龙虎榜每日明细（东财，逐日接口）。"""
-    from sqlalchemy import update
-
-    db.execute(
-        update(MarketTask)
-        .where(MarketTask.status == "running")
-        .values(status="failed", message="进程中断，任务已回收")
-    )
-    db.commit()
-    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
-    if task:
-        raise ConflictError("已有下载任务进行中，请稍后再试")
     from mqt.data.lhb import _trading_days
 
     days = _trading_days(start, datetime.now(UTC).strftime("%Y%m%d"))
@@ -450,19 +427,10 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
     目标：无估值，或估值末日落后于该票日线（续尾巴）。港股跳过。
     看门狗：10 分钟无进展判定 worker 死亡 → 任务标记 failed，已下载部分保留。
     """
-    from sqlalchemy import func, update
+    from sqlalchemy import func
 
     from mqt.db.models import ValuationBar
 
-    db.execute(
-        update(MarketTask)
-        .where(MarketTask.status == "running")
-        .values(status="failed", message="进程中断，任务已回收")
-    )
-    db.commit()
-    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
-    if task:
-        raise ConflictError("已有下载任务进行中，请稍后再试")
     universe = list(db.scalars(select(UniverseStock).order_by(UniverseStock.symbol)))
     val_last = dict(
         db.execute(select(ValuationBar.symbol, func.max(ValuationBar.date)).group_by(ValuationBar.symbol)).all()
@@ -503,23 +471,12 @@ def start_financial_download(db: Session, *, start_year: int = 2018) -> MarketTa
 
     幂等：按 (symbol, report_date) upsert，可重复续跑；结束后回填 eps_yoy。
     """
-    from sqlalchemy import update
-
     from mqt.data.fundamental import (
         backfill_eps_yoy,
         fetch_financial_quarter,
         upsert_financial_rows,
     )
 
-    db.execute(
-        update(MarketTask)
-        .where(MarketTask.status == "running")
-        .values(status="failed", message="进程中断，任务已回收")
-    )
-    db.commit()
-    task = db.query(MarketTask).filter(MarketTask.status == "running").first()
-    if task:
-        raise ConflictError("已有下载任务进行中，请稍后再试")
     quarters = _financial_quarters(start_year, datetime.now(UTC).date())
     if not quarters:
         raise InvalidError("无报告期区间")
