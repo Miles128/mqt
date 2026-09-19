@@ -69,6 +69,10 @@ def test_analyze_insufficient_data() -> None:
 
 def test_discover_factors(df: pd.DataFrame) -> None:
     rows = discover_factors(df, horizon=5, top_n=10, factors=BUILTIN_FACTORS)
+    from mqt.api.responses import DiscoveryCandidate
+
+    for row in rows:
+        DiscoveryCandidate.model_validate(row.to_dict())
     assert len(rows) > 0
     assert all(abs(r.ic_mean) >= 0.03 for r in rows)
     ics = [abs(r.ic_mean) for r in rows]

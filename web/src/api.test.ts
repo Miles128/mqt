@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getBars, getFactors } from "./api";
+import { deleteFactor, getBars, getFactors } from "./api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -11,6 +11,10 @@ function mockFetch(impl: (url: string, init?: RequestInit) => Promise<Response>)
 }
 
 describe("api.request", () => {
+  it("204 删除成功不解析空响应", async () => {
+    mockFetch(async () => new Response(null, { status: 204 }));
+    await expect(deleteFactor(1)).resolves.toBeUndefined();
+  });
   it("成功时返回 JSON", async () => {
     mockFetch(async () => new Response(JSON.stringify({ symbol: "600519", count: 1, bars: [] }), { status: 200 }));
     const r = await getBars("600519");

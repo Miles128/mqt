@@ -36,6 +36,10 @@ def test_cross_sectional_ic_ranking(panel: pd.DataFrame) -> None:
         FactorDef("rev", "反转", "close.shift(20) / close - 1"),
     ]
     report = cross_sectional_ic_report(panel, factors, min_abs_ic=0.0)
+    from mqt.api.responses import CrossIcRow
+
+    for row in report:
+        CrossIcRow.model_validate(row)
     by_key = {r["factor"]: r for r in report}
     # mom 与未来收益正相关（注入），IC 应为正
     assert by_key["mom"]["ic_mean"] > 0
@@ -45,6 +49,10 @@ def test_cross_sectional_ic_ranking(panel: pd.DataFrame) -> None:
 
 def test_cross_ml_report(panel: pd.DataFrame) -> None:
     result = cross_sectional_ml(panel, ["mom", "rev"], top_k=5)
+    from mqt.api.responses import CrossMlResult
+
+    CrossMlResult.model_validate({**result, "symbols": 100, "horizon": 20,
+        "cache": {"hit": 0, "computed": 100, "params_fp": "test", "cached_at": None}})
     assert -1.0 <= result["test_ic"] <= 1.0
     assert result["top_avg_forward"] > result["bottom_avg_forward"], "预测 Top 应跑赢 Bottom"
     assert len(result["importance"]) == 2

@@ -32,6 +32,9 @@ def df() -> pd.DataFrame:
 
 def test_train_ml_report(df: pd.DataFrame) -> None:
     report = train_ml(df, horizon=5, min_train=420, refit_every=210, factors=BUILTIN_FACTORS)
+    from mqt.api.responses import MlReport
+
+    MlReport.model_validate(report.to_dict())
     assert -1.0 <= report.test_ic <= 1.0
     assert -1.0 <= report.lasso_test_ic <= 1.0
     assert report.beats_baseline in (True, False)

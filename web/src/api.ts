@@ -11,20 +11,21 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     const detail = await resp.json().catch(() => ({}));
     throw new Error((detail as { detail?: string }).detail ?? `HTTP ${resp.status}`);
   }
+  if (resp.status === 204) return undefined as T;
   return resp.json() as Promise<T>;
 }
 
-export function getWarehouseStatus(): Promise<{ symbols: number; warehouse: SymbolStatus[] }> {
+export function getWarehouseStatus(): Promise<components["schemas"]["WarehouseStatusOut"]> {
   return request("/api/v1/bars/status");
 }
 
-export function getBars(symbol: string, limit = 2000): Promise<{ symbol: string; count: number; bars: Bar[] }> {
+export function getBars(symbol: string, limit = 2000): Promise<components["schemas"]["BarsOut"]> {
   return request(`/api/v1/bars?symbol=${encodeURIComponent(symbol)}&limit=${limit}`);
 }
 
 export function refreshSymbol(
   symbol: string,
-): Promise<{ symbol: string; downloaded: number; inserted: number; status: SymbolStatus | null }> {
+): Promise<components["schemas"]["BarsRefreshOut"]> {
   return request("/api/v1/bars/refresh", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -34,80 +35,19 @@ export function refreshSymbol(
 
 /* ── 策略与回测 ── */
 
-export interface StrategyParam {
-  key: string;
-  label: string;
-  type: "number" | "bool" | "choice";
-  default: number | boolean | string;
-  min: number | null;
-  max: number | null;
-  step: number;
-  choices: string[];
-  hint: string;
-}
+export type StrategyParam = components["schemas"]["StrategyParam"];
 
-export interface StrategyInfo {
-  kind: string;
-  name: string;
-  description: string;
-  params: StrategyParam[];
-}
+export type StrategyInfo = components["schemas"]["StrategyInfo"];
 
-export interface Trade {
-  entry_date: string | null;
-  exit_date: string | null;
-  direction: string;
-  entry_price: number;
-  exit_price: number;
-  size: number;
-  pnl: number;
-  return: number;
-  duration: number;
-}
+export type Trade = components["schemas"]["Trade"];
 
-export interface MonthlyRow {
-  year: number;
-  months: (number | null)[];
-}
+export type MonthlyRow = components["schemas"]["MonthlyRow"];
 
-export interface TimePoint {
-  time: string;
-  value: number;
-}
+export type TimePoint = components["schemas"]["TimePoint"];
 
-export interface BacktestResult {
-  symbol: string;
-  kind: string;
-  strategy_name: string;
-  params: Record<string, number | boolean | string>;
-  start: string | null;
-  end: string | null;
-  fee: number;
-  slippage: number;
-  init_cash: number;
-  benchmark: string | null;
-  metrics: Record<string, number | null>;
-  equity: TimePoint[];
-  benchmark_equity: TimePoint[];
-  drawdown: TimePoint[];
-  monthly: MonthlyRow[];
-  trades: Trade[];
-  run_id: number | null;
-}
+export type BacktestResult = components["schemas"]["BacktestResult"];
 
-export interface RunInfo {
-  id: number;
-  symbol: string;
-  kind: string;
-  strategy_name: string;
-  params: Record<string, number | boolean | string>;
-  start: string | null;
-  end: string | null;
-  fee: number;
-  slippage: number;
-  metrics: Record<string, number | null>;
-  created_at: string | null;
-}
+export type RunInfo = components["schemas"]["RunInfo"];
 
 export function runBacktest(req: {
   symbol: string;
@@ -124,19 +64,11 @@ export function runBacktest(req: {
   });
 }
 
-export function getBacktestHistory(limit = 20): Promise<{ count: number; runs: RunInfo[] }> {
+export function getBacktestHistory(limit = 20): Promise<components["schemas"]["BacktestsResponse"]> {
   return request(`/api/v1/backtests?limit=${limit}`);
 }
 
-export interface ParamScanResult {
-  kind: string;
-  x_key: string;
-  y_key: string;
-  x: number[];
-  y: number[];
-  grid: (number | null)[][];
-  n: number;
-}
+export type ParamScanResult = components["schemas"]["ParamScanResult"];
 
 export function scanBacktest(req: {
   symbol: string;
@@ -153,65 +85,19 @@ export function scanBacktest(req: {
 
 /* ── 因子库与自定义策略 ── */
 
-export interface FactorParamInfo {
-  key: string;
-  label: string;
-  default: number;
-  min: number | null;
-  max: number | null;
-  step: number;
-}
+export type FactorParamInfo = components["schemas"]["FactorParamInfo"];
 
-export interface FactorInfo {
-  id?: number;
-  key: string;
-  name: string;
-  expression: string;
-  description: string;
-  builtin?: boolean;
-  group?: string;
-  category?: string;
-  params?: FactorParamInfo[];
-  example?: string;
-}
+export type FactorInfo = components["schemas"]["FactorInfo"];
 
-export interface BoardInfo {
-  board: string;
-  first_date: string;
-  last_date: string;
-  bars: number;
-}
+export type BoardInfo = components["schemas"]["BoardInfo"];
 
-export interface RotationRow {
-  board: string;
-  momentum: number;
-  reversal: number;
-  rel_strength: number;
-  close: number;
-  last_date: string;
-}
+export type RotationRow = components["schemas"]["RotationRow"];
 
-export interface FactorPreview {
-  valid: boolean;
-  current: number | null;
-  series: TimePoint[];
-}
+export type FactorPreview = components["schemas"]["FactorPreviewResult"];
 
-export interface SavedStrategyInfo {
-  id: number;
-  name: string;
-  entry_expr: string;
-  exit_expr: string;
-  description: string;
-  created_at: string | null;
-}
+export type SavedStrategyInfo = components["schemas"]["SavedStrategyInfo"];
 
-export interface StrategiesResponse {
-  builtin_count: number;
-  user_count: number;
-  builtin: StrategyInfo[];
-  user: SavedStrategyInfo[];
-}
+export type StrategiesResponse = components["schemas"]["StrategiesResponse"];
 
 export function getStrategies(): Promise<StrategiesResponse> {
   return request("/api/v1/strategies");
@@ -221,7 +107,7 @@ export async function getFactors(): Promise<{ count: number; factors: FactorInfo
   const factors: FactorInfo[] = [];
   let total = Infinity;
   while (factors.length < total) {
-    const page = await request<{ total: number; factors: FactorInfo[] }>(
+    const page = await request<components["schemas"]["FactorsResponse"]>(
       `/api/v1/factors?limit=100&offset=${factors.length}`,
     );
     total = page.total;
@@ -278,59 +164,13 @@ export function deleteStrategy(id: number): Promise<void> {
 
 /* ── 研究：因子 IC / 发现 / ML ── */
 
-export interface IcReport {
-  factor_name: string;
-  horizon: number;
-  ic_mean: number;
-  ic_ir: number;
-  ic_positive_ratio: number;
-  ic_series: TimePoint[];
-  quantile_returns: { quantile: number; return: number | null; count: number }[];
-  spread_return: number;
-  monotonic: boolean;
-  expression: string;
-  symbol: string;
-}
+export type IcReport = components["schemas"]["IcReport"];
 
-export interface DiscoveryCandidate {
-  template: string;
-  label: string;
-  expression: string;
-  ic_mean: number;
-  ic_ir: number;
-  ic_positive_ratio: number;
-  spread_return: number;
-  monotonic: boolean;
-}
+export type DiscoveryCandidate = components["schemas"]["DiscoveryCandidate"];
 
-export interface MlModelInfo {
-  id: number;
-  name: string;
-  symbol: string;
-  horizon: number;
-  features: string[];
-  metrics: Record<string, number | boolean>;
-  created_at: string | null;
-}
+export type MlModelInfo = components["schemas"]["MlModelInfo"];
 
-export interface MlReport {
-  model_name: string;
-  horizon: number;
-  features: string[];
-  test_ic: number;
-  lasso_test_ic: number;
-  test_ic_ir: number;
-  beats_baseline: boolean;
-  test_rmse: number;
-  quantile_spread: number;
-  top_quantile_return: number;
-  bottom_quantile_return: number;
-  importance: { feature: string; importance: number }[];
-  predictions: TimePoint[];
-  actuals: TimePoint[];
-  dates: string[];
-  model_id?: number;
-}
+export type MlReport = components["schemas"]["MlReport"];
 
 export function runFactorIc(symbol: string, expression: string, horizon: number): Promise<IcReport> {
   return request("/api/v1/research/factor-ic", {
@@ -340,7 +180,7 @@ export function runFactorIc(symbol: string, expression: string, horizon: number)
   });
 }
 
-export function discoverFactors(symbol: string, horizon: number, topN = 20): Promise<{ candidates: DiscoveryCandidate[] }> {
+export function discoverFactors(symbol: string, horizon: number, topN = 20): Promise<components["schemas"]["DiscoveryResponse"]> {
   return request("/api/v1/research/discover", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -356,7 +196,7 @@ export function trainMl(symbol: string, name: string, horizon: number): Promise<
   });
 }
 
-export function getMlModels(): Promise<{ count: number; models: MlModelInfo[] }> {
+export function getMlModels(): Promise<components["schemas"]["MlModelsResponse"]> {
   return request("/api/v1/research/ml-models");
 }
 
@@ -366,11 +206,7 @@ export function deleteMlModel(id: number): Promise<void> {
 
 /* ── 基本面 / 行业板块 ── */
 
-export function refreshFundamentals(symbol: string): Promise<{
-  symbol: string;
-  valuation: { downloaded: number; inserted: number };
-  financial: { downloaded: number; inserted: number } | null;
-}> {
+export function refreshFundamentals(symbol: string): Promise<components["schemas"]["FundamentalsRefresh"]> {
   return request("/api/v1/fundamentals/refresh", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -378,20 +214,15 @@ export function refreshFundamentals(symbol: string): Promise<{
   });
 }
 
-export function getBoards(): Promise<{ count: number; boards: BoardInfo[] }> {
+export function getBoards(): Promise<components["schemas"]["BoardsResponse"]> {
   return request("/api/v1/boards");
 }
 
-export function refreshAllBoards(): Promise<{ boards: number; refreshed: number }> {
+export function refreshAllBoards(): Promise<components["schemas"]["BoardsRefresh"]> {
   return request("/api/v1/boards/refresh", { method: "POST" });
 }
 
-export function sectorRotation(horizon = 20): Promise<{
-  horizon: number;
-  count: number;
-  as_of: string | null;
-  ranking: RotationRow[];
-}> {
+export function sectorRotation(horizon = 20): Promise<components["schemas"]["RotationResponse"]> {
   return request("/api/v1/research/sector-rotation", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -401,200 +232,31 @@ export function sectorRotation(horizon = 20): Promise<{
 
 /* ── 全市场挖掘 ── */
 
-export interface MarketStatus {
-  total: number;
-  with_bars: number;
-  hk_total?: number;
-  hk_with_bars?: number;
-  task: {
-    id: number;
-    kind?: string;
-    status: string;
-    done: number;
-    total: number;
-    message: string;
-  } | null;
-  auto_sync?: {
-    enabled: boolean;
-    last_success: string | null;
-    last_error: string | null;
-  };
-}
+export type MarketStatus = components["schemas"]["MarketStatus"];
 
-export interface CrossIcRow {
-  factor: string;
-  name: string;
-  group: string;
-  category: string;
-  ic_mean: number;
-  ic_ir: number;
-  ic_positive_ratio: number;
-  samples: number;
-  recent_ic?: number;
-  recent_icir?: number;
-  recent_n?: number;
-  stale?: boolean;
-  sign_flip?: boolean;
-  recent_pass?: boolean;
-}
+export type CrossIcRow = components["schemas"]["CrossIcRow"];
 
-export interface CrossCacheInfo {
-  hit: number;
-  computed: number;
-  params_fp: string;
-  cached_at: string | null;
-}
+export type CrossCacheInfo = components["schemas"]["CrossCacheInfo"];
 
-export interface CrossIcResult {
-  symbols: number;
-  horizon: number;
-  start: string;
-  rows: number;
-  screened: number;
-  ranking: CrossIcRow[];
-  cache: CrossCacheInfo;
-  excluded_factors?: string[];
-  calibrated_threshold?: number;
-  min_abs_ic?: number;
-  recent_periods?: number;
-  stale_count?: number;
-}
+export type CrossIcResult = components["schemas"]["CrossIcResult"];
 
-export interface SavedLearnedInfo {
-  key: string;
-  id: number;
-  n_values: number;
-}
+export type SavedLearnedInfo = components["schemas"]["SavedLearnedInfo"];
 
-export interface CrossMlResult {
-  features: string[];
-  test_ic: number;
-  rmse: number;
-  top_k: number;
-  top_avg_forward: number;
-  bottom_avg_forward: number;
-  spread: number;
-  samples: number;
-  importance: { feature: string; importance: number }[];
-  symbols: number;
-  horizon: number;
-  cache: CrossCacheInfo;
-  saved?: SavedLearnedInfo;
-}
+export type CrossMlResult = components["schemas"]["CrossMlResult"];
 
-export interface MiningTaskInfo {
-  id: number;
-  kind: string;
-  status: "pending" | "running" | "done" | "failed";
-  result: CrossIcResult | CrossMlResult | ComboResult | RefineResult | OrthoResult | DeepFactorResult | null;
-  message: string;
-  started_at: string | null;
-  finished_at: string | null;
-}
+export type MiningTaskInfo = components["schemas"]["MiningTaskInfo"];
 
-export interface ComboResult {
-  months: number;
-  factor_keys?: string[];
-  top_k?: number;
-  weights?: Record<string, number>;
-  metrics: {
-    annual_return: number;
-    benchmark_annual: number;
-    excess_annual: number;
-    cum_return: number;
-    max_drawdown: number;
-    volatility: number;
-    sharpe: number;
-    win_rate: number;
-    beat_ratio: number;
-    avg_turnover: number;
-    index_annual?: number;
-    excess_vs_index?: number;
-  };
-  equity: { time: string; value: number }[];
-  benchmark_equity: { time: string; value: number }[];
-  monthly: {
-    date: string;
-    combo: number;
-    benchmark: number;
-    turnover: number;
-    top: string[];
-    regime?: string;
-    active_factors?: string[];
-  }[];
-  skipped_months?: number;
-  inactive_months?: number;
-  regime_counts?: Record<string, number>;
-  factor_usage?: Record<string, number>;
-  last_window_ic?: Record<string, number>;
-  hold_months?: number;
-  three_state?: boolean;
-  out_of_sample?: ComboResult;
-  train_months?: number;
-  stale_dropped?: string[];
-  learned_keys?: string[];
-}
+export type ComboResult = components["schemas"]["ComboResult"];
 
-export interface RefineCluster {
-  factor: string;
-  members: string[];
-  icir: number;
-}
+export type RefineCluster = components["schemas"]["RefineCluster"];
 
-export interface RefineResult {
-  calibrated_threshold: number;
-  raw_noise_threshold: number;
-  noise_ic_quantiles: Record<string, number>;
-  passed_count: number;
-  live_count?: number;
-  stale_count?: number;
-  independent_count: number;
-  passed: CrossIcRow[];
-  stale?: CrossIcRow[];
-  clusters: RefineCluster[];
-  cache?: CrossCacheInfo;
-  start?: string;
-  horizon?: number;
-  recent_periods?: number;
-  require_recent?: boolean;
-}
+export type RefineResult = components["schemas"]["RefineResult"];
 
-export interface OrthoRow {
-  factor: string;
-  ic_mean: number;
-  ic_ir: number;
-  ortho_ic_mean?: number;
-  ortho_ic_ir?: number;
-  ic_delta?: number;
-}
+export type OrthoRow = components["schemas"]["OrthoRow"];
 
-export interface OrthoResult {
-  risk_keys: string[];
-  missing_risk_keys: string[];
-  report: OrthoRow[];
-  start?: string;
-  horizon?: number;
-  lhb_rows?: number;
-}
+export type OrthoResult = components["schemas"]["OrthoResult"];
 
-export interface DeepFactorResult {
-  seq_len: number;
-  horizon: number;
-  n_stocks: number;
-  n_windows: number;
-  test_ic: number;
-  test_icir: number;
-  gbm_ic: number;
-  beats_gbm: boolean;
-  train_months: number;
-  test_months: number;
-  device: string;
-  start?: string;
-  month_end?: boolean;
-  cap_weight?: boolean;
-  test_ic_vw?: number | null;
-  saved?: SavedLearnedInfo;
-}
+export type DeepFactorResult = components["schemas"]["DeepFactorResult"];
 
 export function comboBacktest(req: {
   factor_keys?: string[];
@@ -606,8 +268,8 @@ export function comboBacktest(req: {
   fee?: number;
   slippage?: number;
   refresh?: boolean;
-  async_run?: boolean;
-}): Promise<{ task_id: number }> {
+  async_run?: true;
+}): Promise<components["schemas"]["TaskStarted"]> {
   return request("/api/v1/research/combo-backtest", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -626,10 +288,10 @@ export function crossIc(req: {
   start?: string;
   refresh?: boolean;
   fundamental_cols?: string[];
-  async_run?: boolean;
+  async_run?: true;
   recent_periods?: number;
   market?: "A" | "HK";
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return request("/api/v1/research/cross-ic", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -645,9 +307,9 @@ export function crossMl(req: {
   start?: string;
   refresh?: boolean;
   fundamental_cols?: string[];
-  async_run?: boolean;
+  async_run?: true;
   market?: "A" | "HK";
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return request("/api/v1/research/cross-ml", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -661,7 +323,7 @@ export function getMarketStatus(): Promise<MarketStatus> {
 
 export function refreshUniverse(
   market: "A" | "HK" = "A",
-): Promise<{ added: number; total: number; renamed: number; delisted: string[]; market?: string }> {
+): Promise<components["schemas"]["UniverseRefresh"]> {
   return request("/api/v1/market/universe/refresh", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -673,7 +335,7 @@ export function startMarketDownload(
   workers = 6,
   mode: "missing" | "update" = "missing",
   market: "A" | "HK" = "A",
-): Promise<{ task: MarketStatus["task"] }> {
+): Promise<components["schemas"]["MarketTaskResponse"]> {
   return request("/api/v1/market/download", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -681,7 +343,7 @@ export function startMarketDownload(
   });
 }
 
-export function startLhbDownload(workers = 2, start = "20210101"): Promise<{ task: MarketStatus["task"] }> {
+export function startLhbDownload(workers = 2, start = "20210101"): Promise<components["schemas"]["MarketTaskResponse"]> {
   return request("/api/v1/market/download/lhb", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -689,7 +351,7 @@ export function startLhbDownload(workers = 2, start = "20210101"): Promise<{ tas
   });
 }
 
-export function startValuationDownload(workers = 8): Promise<{ task: MarketStatus["task"] }> {
+export function startValuationDownload(workers = 8): Promise<components["schemas"]["MarketTaskResponse"]> {
   return request("/api/v1/market/download/valuation", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -697,11 +359,11 @@ export function startValuationDownload(workers = 8): Promise<{ task: MarketStatu
   });
 }
 
-function postTask(url: string, body: Record<string, unknown>): Promise<{ task_id: number }> {
+function postTask(url: string, body: Record<string, unknown>): Promise<components["schemas"]["TaskStarted"]> {
   return request(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, async_run: body.async_run ?? true }),
+    body: JSON.stringify({ ...body, async_run: true }),
   });
 }
 
@@ -714,7 +376,7 @@ export function factorRefine(req: {
   refresh?: boolean;
   recent_periods?: number;
   require_recent?: boolean;
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/factor-refine", req);
 }
 
@@ -726,7 +388,7 @@ export function factorOrtho(req: {
   start?: string;
   fundamental_cols?: string[];
   refresh?: boolean;
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/factor-ortho", req);
 }
 
@@ -740,7 +402,7 @@ export function regimeCombo(req: {
   slippage?: number;
   train_frac?: number | null;
   refresh?: boolean;
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/regime-combo", req);
 }
 
@@ -759,7 +421,7 @@ export function timingCombo(req: {
   refresh?: boolean;
   hold_months?: number;
   market?: "A" | "HK";
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/timing-combo", req);
 }
 
@@ -772,7 +434,7 @@ export function deepFactor(req: {
   start?: string;
   month_end?: boolean;
   cap_weight?: boolean;
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/deep-factor", req);
 }
 
@@ -781,34 +443,19 @@ export function lhbIc(req: {
   horizon?: number;
   start?: string;
   refresh?: boolean;
-}): Promise<{ task_id: number }> {
+}): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/lhb-ic", req);
 }
 
-export interface LearnedFactorInfo {
-  id: number;
-  key: string;
-  name: string;
-  kind: string;
-  n_values: number;
-  metrics: Record<string, number | boolean>;
-}
+export type LearnedFactorInfo = components["schemas"]["LearnedFactorInfo"];
 
-export function getLearnedFactors(): Promise<{ count: number; factors: LearnedFactorInfo[] }> {
+export function getLearnedFactors(): Promise<components["schemas"]["LearnedFactorsResponse"]> {
   return request("/api/v1/research/learned-factors");
 }
 
-export interface ScreenRow {
-  symbol: string;
-  date: string;
-  [key: string]: string | number;
-}
+export type ScreenRow = components["schemas"]["ScreenRow"];
 
-export interface ScreenResult {
-  as_of: string;
-  count: number;
-  rows: ScreenRow[];
-}
+export type ScreenResult = components["schemas"]["ScreenResult"];
 
 export function runScreener(req: {
   conditions: { key: string; op: "gt" | "lt" | "top_n" | "bottom_n"; value?: number; n?: number }[];
@@ -822,15 +469,11 @@ export function runScreener(req: {
   });
 }
 
-export interface PortfolioResult {
-  method: string;
-  weights: Record<string, number>;
-  frontier: { target: number; annual_return: number; volatility: number; sharpe: number }[];
-}
+export type PortfolioResult = components["schemas"]["PortfolioResult"];
 
 export function optimizePortfolio(req: {
   symbols: string[];
-  method: "equal" | "risk_parity" | "max_sharpe" | "frontier";
+  method: "equal" | "inverse_volatility" | "risk_parity" | "max_sharpe" | "frontier";
   max_weight?: number;
 }): Promise<PortfolioResult> {
   return request("/api/v1/portfolio/optimize", {
@@ -840,15 +483,7 @@ export function optimizePortfolio(req: {
   });
 }
 
-export interface PaperState {
-  account: { id: number; cash: number; init_cash: number; max_weight: number; stop_loss: number };
-  equity: number;
-  market_value: number;
-  as_of: string | null;
-  positions: { symbol: string; shares: number; cost: number; close: number | null; value: number; pnl: number | null }[];
-  equity_curve?: { time: string; value: number }[];
-  fills?: { symbol: string; side: string; shares: number; price: number; date: string; note: string }[];
-}
+export type PaperState = components["schemas"]["PaperState"];
 
 export function getPaper(): Promise<PaperState> {
   return request("/api/v1/paper");

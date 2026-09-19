@@ -61,6 +61,9 @@ def test_regime_combo_switches_weight_sets() -> None:
         fee=0.0,
         slippage=0.0,
     )
+    from mqt.api.responses import ComboResult
+
+    ComboResult.model_validate(result)
     assert result["regime_counts"] == {"bull": 3, "bear": 3}
     # 熊市期 bear 权重 -1 → 选 bear 最低（fwd 最高）✓；牛市期 bull 权重 +1 → 选最高 ✓
     # 两期都应选出正收益组（fwd 由构造保证）→ 所有月度收益 > 0

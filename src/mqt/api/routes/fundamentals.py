@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.data.fundamental import (
     board_status,
     refresh_all_boards,
@@ -33,7 +34,7 @@ class BoardRequest(BaseModel):
     start: str = "20200101"
 
 
-@router.post("/fundamentals/refresh")
+@router.post("/fundamentals/refresh", response_model=response.FundamentalsRefresh, response_model_exclude_unset=True)
 def refresh_fundamentals(
     req: SymbolRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
@@ -49,24 +50,24 @@ def refresh_fundamentals(
     return {"symbol": req.symbol, "valuation": valuation, "financial": financial}
 
 
-@router.get("/boards")
+@router.get("/boards", response_model=response.BoardsResponse, response_model_exclude_unset=True)
 def boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
     rows = board_status(db)
     return {"count": len(rows), "boards": rows}
 
 
-@router.post("/boards/refresh")
+@router.post("/boards/refresh", response_model=response.BoardsRefresh, response_model_exclude_unset=True)
 def refresh_boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
     result = refresh_all_boards(db)
     return result
 
 
-@router.post("/boards/refresh_one")
+@router.post("/boards/refresh_one", response_model=response.BoardRefresh, response_model_exclude_unset=True)
 def refresh_one_board(req: BoardRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     return refresh_board(db, req.board, start=req.start)
 
 
-@router.get("/boards/bars")
+@router.get("/boards/bars", response_model=response.BoardBars, response_model_exclude_unset=True)
 def board_bars(
     board: str,
     limit: int = 2000,
@@ -87,7 +88,7 @@ class RotationRequest(BaseModel):
     horizon: int = Field(default=20, ge=5, le=120)
 
 
-@router.post("/research/sector-rotation")
+@router.post("/research/sector-rotation", response_model=response.RotationResponse, response_model_exclude_unset=True)
 def sector_rotation(req: RotationRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     """行业轮动：各板块动量 / 反转 / 相对强度（vs 沪深300）排名。"""
     from mqt.data.warehouse import get_bars

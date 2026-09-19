@@ -869,6 +869,64 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** BacktestResult */
+        BacktestResult: {
+            /** Benchmark */
+            benchmark: string | null;
+            /** Benchmark Equity */
+            benchmark_equity: components["schemas"]["TimePoint"][];
+            /** Drawdown */
+            drawdown: components["schemas"]["TimePoint"][];
+            /** End */
+            end: string | null;
+            /** Equity */
+            equity: components["schemas"]["TimePoint"][];
+            /** Fee */
+            fee: number;
+            /** Init Cash */
+            init_cash: number;
+            /** Kind */
+            kind: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: number | null;
+            };
+            /** Monthly */
+            monthly: components["schemas"]["MonthlyRow"][];
+            /** Params */
+            params: {
+                [key: string]: number | boolean | string;
+            };
+            /** Run Id */
+            run_id: number | null;
+            /** Slippage */
+            slippage: number;
+            /** Start */
+            start: string | null;
+            /** Strategy Name */
+            strategy_name: string;
+            /** Symbol */
+            symbol: string;
+            /** Trades */
+            trades: components["schemas"]["Trade"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** BacktestsResponse */
+        BacktestsResponse: {
+            /** Count */
+            count: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Runs */
+            runs: components["schemas"]["RunInfo"][];
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** BarOut */
         BarOut: {
             /** Adjust */
@@ -903,6 +961,74 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** BarsRefreshOut */
+        BarsRefreshOut: {
+            /** Downloaded */
+            downloaded: number;
+            /** Inserted */
+            inserted: number;
+            status: components["schemas"]["SymbolStatusOut"] | null;
+            /** Symbol */
+            symbol: string;
+        };
+        /** BoardBar */
+        BoardBar: {
+            /** Amount */
+            amount: number | null;
+            /** Close */
+            close: number;
+            /** Date */
+            date: string;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Open */
+            open: number;
+            /** Source */
+            source: string;
+            /** Symbol */
+            symbol: string;
+            /** Volume */
+            volume: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** BoardBars */
+        BoardBars: {
+            /** Bars */
+            bars: components["schemas"]["BoardBar"][];
+            /** Board */
+            board: string;
+            /** Count */
+            count: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** BoardInfo */
+        BoardInfo: {
+            /** Bars */
+            bars: number;
+            /** Board */
+            board: string;
+            /** First Date */
+            first_date: string;
+            /** Last Date */
+            last_date: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** BoardRefresh */
+        BoardRefresh: {
+            /** Board */
+            board: string;
+            /** Downloaded */
+            downloaded: number;
+            /** Inserted */
+            inserted: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** BoardRequest */
         BoardRequest: {
             /** Board */
@@ -912,6 +1038,32 @@ export interface components {
              * @default 20200101
              */
             start: string;
+        };
+        /** BoardsRefresh */
+        BoardsRefresh: {
+            /** Boards */
+            boards: number;
+            /** Errors */
+            errors: string[];
+            /** Failed */
+            failed: number;
+            /** Refreshed */
+            refreshed: number;
+            /** Results */
+            results: components["schemas"]["BoardRefresh"][];
+            /** Source */
+            source: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** BoardsResponse */
+        BoardsResponse: {
+            /** Boards */
+            boards: components["schemas"]["BoardInfo"][];
+            /** Count */
+            count: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** ComboRequest */
         ComboRequest: {
@@ -991,6 +1143,134 @@ export interface components {
             /** Train Frac */
             train_frac?: number | null;
         };
+        /** ComboResult */
+        ComboResult: {
+            /** Benchmark Equity */
+            benchmark_equity: components["schemas"]["ComboResultBenchmarkEquity"][];
+            /** Equity */
+            equity: components["schemas"]["ComboResultEquity"][];
+            /** Factor Keys */
+            factor_keys?: string[] | null;
+            /** Factor Usage */
+            factor_usage?: {
+                [key: string]: number;
+            } | null;
+            /** Hold Months */
+            hold_months?: number | null;
+            /** Inactive Months */
+            inactive_months?: number | null;
+            /** Last Window Ic */
+            last_window_ic?: {
+                [key: string]: number;
+            } | null;
+            /** Learned Keys */
+            learned_keys?: string[] | null;
+            metrics: components["schemas"]["ComboResultMetrics"];
+            /** Monthly */
+            monthly: components["schemas"]["ComboResultMonthly"][];
+            /** Months */
+            months: number;
+            out_of_sample?: components["schemas"]["ComboResult"] | null;
+            /** Regime Counts */
+            regime_counts?: {
+                [key: string]: number;
+            } | null;
+            /** Skipped Months */
+            skipped_months?: number | null;
+            /** Stale Dropped */
+            stale_dropped?: string[] | null;
+            /** Three State */
+            three_state?: boolean | null;
+            /** Top K */
+            top_k?: number | null;
+            /** Train Months */
+            train_months?: number | null;
+            /** Weights */
+            weights?: {
+                [key: string]: number;
+            } | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ComboResultBenchmarkEquity */
+        ComboResultBenchmarkEquity: {
+            /** Time */
+            time: string;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ComboResultEquity */
+        ComboResultEquity: {
+            /** Time */
+            time: string;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ComboResultMetrics */
+        ComboResultMetrics: {
+            /** Annual Return */
+            annual_return?: number | null;
+            /** Avg Turnover */
+            avg_turnover?: number | null;
+            /** Beat Ratio */
+            beat_ratio?: number | null;
+            /** Benchmark Annual */
+            benchmark_annual?: number | null;
+            /** Cum Return */
+            cum_return?: number | null;
+            /** Excess Annual */
+            excess_annual?: number | null;
+            /** Excess Vs Index */
+            excess_vs_index?: number | null;
+            /** Index Annual */
+            index_annual?: number | null;
+            /** Max Drawdown */
+            max_drawdown?: number | null;
+            /** Sharpe */
+            sharpe?: number | null;
+            /** Volatility */
+            volatility?: number | null;
+            /** Win Rate */
+            win_rate?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ComboResultMonthly */
+        ComboResultMonthly: {
+            /** Active Factors */
+            active_factors?: string[] | null;
+            /** Benchmark */
+            benchmark: number;
+            /** Combo */
+            combo: number;
+            /** Date */
+            date: string;
+            /** Regime */
+            regime?: string | null;
+            /** Top */
+            top: string[];
+            /** Turnover */
+            turnover: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** CrossCacheInfo */
+        CrossCacheInfo: {
+            /** Cached At */
+            cached_at: string | null;
+            /** Computed */
+            computed: number;
+            /** Hit */
+            hit: number;
+            /** Params Fp */
+            params_fp: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** CrossIcRequest */
         CrossIcRequest: {
             /**
@@ -1052,6 +1332,67 @@ export interface components {
              * @default 1
              */
             workers: number;
+        };
+        /** CrossIcResult */
+        CrossIcResult: {
+            cache: components["schemas"]["CrossCacheInfo"];
+            /** Calibrated Threshold */
+            calibrated_threshold?: number | null;
+            /** Excluded Factors */
+            excluded_factors?: string[] | null;
+            /** Horizon */
+            horizon: number;
+            /** Min Abs Ic */
+            min_abs_ic?: number | null;
+            /** Ranking */
+            ranking: components["schemas"]["CrossIcRow"][];
+            /** Recent Periods */
+            recent_periods?: number | null;
+            /** Rows */
+            rows: number;
+            /** Screened */
+            screened: number;
+            /** Stale Count */
+            stale_count?: number | null;
+            /** Start */
+            start: string;
+            /** Symbols */
+            symbols: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** CrossIcRow */
+        CrossIcRow: {
+            /** Category */
+            category: string;
+            /** Factor */
+            factor: string;
+            /** Group */
+            group: string;
+            /** Ic Ir */
+            ic_ir: number;
+            /** Ic Mean */
+            ic_mean: number;
+            /** Ic Positive Ratio */
+            ic_positive_ratio: number;
+            /** Name */
+            name: string;
+            /** Recent Ic */
+            recent_ic?: number | null;
+            /** Recent Icir */
+            recent_icir?: number | null;
+            /** Recent N */
+            recent_n?: number | null;
+            /** Recent Pass */
+            recent_pass?: boolean | null;
+            /** Samples */
+            samples: number;
+            /** Sign Flip */
+            sign_flip?: boolean | null;
+            /** Stale */
+            stale?: boolean | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** CrossMlRequest */
         CrossMlRequest: {
@@ -1118,6 +1459,44 @@ export interface components {
              */
             top_k: number;
         };
+        /** CrossMlResult */
+        CrossMlResult: {
+            /** Bottom Avg Forward */
+            bottom_avg_forward: number;
+            cache: components["schemas"]["CrossCacheInfo"];
+            /** Features */
+            features: string[];
+            /** Horizon */
+            horizon: number;
+            /** Importance */
+            importance: components["schemas"]["CrossMlResultImportance"][];
+            /** Rmse */
+            rmse: number;
+            /** Samples */
+            samples: number;
+            saved?: components["schemas"]["SavedLearnedInfo"] | null;
+            /** Spread */
+            spread: number;
+            /** Symbols */
+            symbols: number;
+            /** Test Ic */
+            test_ic: number;
+            /** Top Avg Forward */
+            top_avg_forward: number;
+            /** Top K */
+            top_k: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** CrossMlResultImportance */
+        CrossMlResultImportance: {
+            /** Feature */
+            feature: string;
+            /** Importance */
+            importance: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** DeepFactorRequest */
         DeepFactorRequest: {
             /**
@@ -1183,6 +1562,42 @@ export interface components {
              */
             train_frac: number;
         };
+        /** DeepFactorResult */
+        DeepFactorResult: {
+            /** Beats Gbm */
+            beats_gbm: boolean;
+            /** Cap Weight */
+            cap_weight?: boolean | null;
+            /** Device */
+            device: string;
+            /** Gbm Ic */
+            gbm_ic: number;
+            /** Horizon */
+            horizon: number;
+            /** Month End */
+            month_end?: boolean | null;
+            /** N Stocks */
+            n_stocks: number;
+            /** N Windows */
+            n_windows: number;
+            saved?: components["schemas"]["SavedLearnedInfo"] | null;
+            /** Seq Len */
+            seq_len: number;
+            /** Start */
+            start?: string | null;
+            /** Test Ic */
+            test_ic: number;
+            /** Test Ic Vw */
+            test_ic_vw?: number | null;
+            /** Test Icir */
+            test_icir: number;
+            /** Test Months */
+            test_months: number;
+            /** Train Months */
+            train_months: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** DiscoverRequest */
         DiscoverRequest: {
             /**
@@ -1197,6 +1612,38 @@ export interface components {
              * @default 20
              */
             top_n: number;
+        };
+        /** DiscoveryCandidate */
+        DiscoveryCandidate: {
+            /** Expression */
+            expression: string;
+            /** Ic Ir */
+            ic_ir: number;
+            /** Ic Mean */
+            ic_mean: number;
+            /** Ic Positive Ratio */
+            ic_positive_ratio: number;
+            /** Label */
+            label: string;
+            /** Monotonic */
+            monotonic: boolean;
+            /** Spread Return */
+            spread_return: number;
+            /** Template */
+            template: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** DiscoveryResponse */
+        DiscoveryResponse: {
+            /** Candidates */
+            candidates: components["schemas"]["DiscoveryCandidate"][];
+            /** Horizon */
+            horizon: number;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** DownloadRequest */
         DownloadRequest: {
@@ -1224,6 +1671,15 @@ export interface components {
              */
             workers: number;
         };
+        /** DownloadSummary */
+        DownloadSummary: {
+            /** Downloaded */
+            downloaded: number;
+            /** Inserted */
+            inserted: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** FactorCreate */
         FactorCreate: {
             /**
@@ -1243,12 +1699,89 @@ export interface components {
              */
             params_decl: string;
         };
+        /** FactorInfo */
+        FactorInfo: {
+            /** Builtin */
+            builtin?: boolean | null;
+            /** Category */
+            category?: string | null;
+            /** Description */
+            description: string;
+            /** Example */
+            example?: string | null;
+            /** Expression */
+            expression: string;
+            /** Group */
+            group?: string | null;
+            /** Id */
+            id?: number | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: components["schemas"]["FactorParamInfo"][] | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** FactorParamInfo */
+        FactorParamInfo: {
+            /** Default */
+            default: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Max */
+            max: number | null;
+            /** Min */
+            min: number | null;
+            /** Step */
+            step: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** FactorPreview */
         FactorPreview: {
             /** Expression */
             expression: string;
             /** Symbol */
             symbol: string;
+        };
+        /** FactorPreviewResult */
+        FactorPreviewResult: {
+            /** Current */
+            current: number | null;
+            /** Series */
+            series: components["schemas"]["TimePoint"][];
+            /** Valid */
+            valid: boolean;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** FactorsResponse */
+        FactorsResponse: {
+            /** Count */
+            count: number;
+            /** Factors */
+            factors: components["schemas"]["FactorInfo"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** FundamentalsRefresh */
+        FundamentalsRefresh: {
+            financial: components["schemas"]["DownloadSummary"] | null;
+            /** Symbol */
+            symbol: string;
+            valuation: components["schemas"]["DownloadSummary"];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1262,6 +1795,44 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** IcReport */
+        IcReport: {
+            /** Expression */
+            expression: string;
+            /** Factor Name */
+            factor_name: string;
+            /** Horizon */
+            horizon: number;
+            /** Ic Ir */
+            ic_ir: number;
+            /** Ic Mean */
+            ic_mean: number;
+            /** Ic Positive Ratio */
+            ic_positive_ratio: number;
+            /** Ic Series */
+            ic_series: components["schemas"]["TimePoint"][];
+            /** Monotonic */
+            monotonic: boolean;
+            /** Quantile Returns */
+            quantile_returns: components["schemas"]["IcReportQuantileReturns"][];
+            /** Spread Return */
+            spread_return: number;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** IcReportQuantileReturns */
+        IcReportQuantileReturns: {
+            /** Count */
+            count: number;
+            /** Quantile */
+            quantile: number;
+            /** Return */
+            return: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** IcRequest */
         IcRequest: {
             /** Expression */
@@ -1273,6 +1844,41 @@ export interface components {
             horizon: number;
             /** Symbol */
             symbol: string;
+        };
+        JsonValue: unknown;
+        /** LearnedFactorInfo */
+        LearnedFactorInfo: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: number | boolean | null;
+            };
+            /** N Values */
+            n_values: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** LearnedFactorsResponse */
+        LearnedFactorsResponse: {
+            /** Count */
+            count: number;
+            /** Factors */
+            factors: components["schemas"]["LearnedFactorInfo"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** LhbIcRequest */
         LhbIcRequest: {
@@ -1309,6 +1915,156 @@ export interface components {
              */
             start: string;
         };
+        /** MarketStatus */
+        MarketStatus: {
+            auto_sync?: components["schemas"]["MarketStatusAutoSync"] | null;
+            /** Hk Total */
+            hk_total?: number | null;
+            /** Hk With Bars */
+            hk_with_bars?: number | null;
+            task: components["schemas"]["MarketStatusTask"] | null;
+            /** Total */
+            total: number;
+            /** With Bars */
+            with_bars: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MarketStatusAutoSync */
+        MarketStatusAutoSync: {
+            /** Enabled */
+            enabled: boolean;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Success */
+            last_success: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MarketStatusTask */
+        MarketStatusTask: {
+            /** Done */
+            done: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind?: string | null;
+            /** Message */
+            message: string;
+            /** Status */
+            status: string;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MarketTaskResponse */
+        MarketTaskResponse: {
+            task: components["schemas"]["MarketStatusTask"] | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MiningTaskInfo */
+        MiningTaskInfo: {
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Message */
+            message: string;
+            /** Result */
+            result: components["schemas"]["CrossIcResult"] | components["schemas"]["CrossMlResult"] | components["schemas"]["ComboResult"] | components["schemas"]["RefineResult"] | components["schemas"]["OrthoResult"] | components["schemas"]["DeepFactorResult"] | null;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: "pending" | "running" | "done" | "failed";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MlModelInfo */
+        MlModelInfo: {
+            /** Created At */
+            created_at: string | null;
+            /** Features */
+            features: string[];
+            /** Horizon */
+            horizon: number;
+            /** Id */
+            id: number;
+            /** Metrics */
+            metrics: {
+                [key: string]: number | boolean | null;
+            };
+            /** Name */
+            name: string;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MlModelsResponse */
+        MlModelsResponse: {
+            /** Count */
+            count: number;
+            /** Limit */
+            limit: number;
+            /** Models */
+            models: components["schemas"]["MlModelInfo"][];
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MlReport */
+        MlReport: {
+            /** Actuals */
+            actuals: components["schemas"]["TimePoint"][];
+            /** Beats Baseline */
+            beats_baseline: boolean;
+            /** Bottom Quantile Return */
+            bottom_quantile_return: number;
+            /** Dates */
+            dates: string[];
+            /** Features */
+            features: string[];
+            /** Horizon */
+            horizon: number;
+            /** Importance */
+            importance: components["schemas"]["MlReportImportance"][];
+            /** Lasso Test Ic */
+            lasso_test_ic: number;
+            /** Model Id */
+            model_id?: number | null;
+            /** Model Name */
+            model_name: string;
+            /** Predictions */
+            predictions: components["schemas"]["TimePoint"][];
+            /** Quantile Spread */
+            quantile_spread: number;
+            /** Test Ic */
+            test_ic: number;
+            /** Test Ic Ir */
+            test_ic_ir: number;
+            /** Test Rmse */
+            test_rmse: number;
+            /** Top Quantile Return */
+            top_quantile_return: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MlReportImportance */
+        MlReportImportance: {
+            /** Feature */
+            feature: string;
+            /** Importance */
+            importance: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** MlTrainRequest */
         MlTrainRequest: {
             /** Features */
@@ -1325,6 +2081,15 @@ export interface components {
             name: string;
             /** Symbol */
             symbol: string;
+        };
+        /** MonthlyRow */
+        MonthlyRow: {
+            /** Months */
+            months: (number | null)[];
+            /** Year */
+            year: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** OrthoRequest */
         OrthoRequest: {
@@ -1367,6 +2132,40 @@ export interface components {
              */
             start: string;
         };
+        /** OrthoResult */
+        OrthoResult: {
+            /** Horizon */
+            horizon?: number | null;
+            /** Lhb Rows */
+            lhb_rows?: number | null;
+            /** Missing Risk Keys */
+            missing_risk_keys: string[];
+            /** Report */
+            report: components["schemas"]["OrthoRow"][];
+            /** Risk Keys */
+            risk_keys: string[];
+            /** Start */
+            start?: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OrthoRow */
+        OrthoRow: {
+            /** Factor */
+            factor: string;
+            /** Ic Delta */
+            ic_delta?: number | null;
+            /** Ic Ir */
+            ic_ir: number;
+            /** Ic Mean */
+            ic_mean: number;
+            /** Ortho Ic Ir */
+            ortho_ic_ir?: number | null;
+            /** Ortho Ic Mean */
+            ortho_ic_mean?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** PaperRebalanceRequest */
         PaperRebalanceRequest: {
             /** As Of */
@@ -1375,6 +2174,101 @@ export interface components {
             weights: {
                 [key: string]: number;
             };
+        };
+        /** PaperState */
+        PaperState: {
+            account: components["schemas"]["PaperStateAccount"];
+            /** As Of */
+            as_of: string | null;
+            /** Equity */
+            equity: number;
+            /** Equity Curve */
+            equity_curve?: components["schemas"]["PaperStateEquityCurve"][] | null;
+            /** Fills */
+            fills?: components["schemas"]["PaperStateFills"][] | null;
+            /** Market Value */
+            market_value: number;
+            /** Positions */
+            positions: components["schemas"]["PaperStatePositions"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PaperStateAccount */
+        PaperStateAccount: {
+            /** Cash */
+            cash: number;
+            /** Id */
+            id: number;
+            /** Init Cash */
+            init_cash: number;
+            /** Max Weight */
+            max_weight: number;
+            /** Stop Loss */
+            stop_loss: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PaperStateEquityCurve */
+        PaperStateEquityCurve: {
+            /** Time */
+            time: string;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PaperStateFills */
+        PaperStateFills: {
+            /** Date */
+            date: string;
+            /** Note */
+            note: string;
+            /** Price */
+            price: number;
+            /** Shares */
+            shares: number;
+            /** Side */
+            side: string;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PaperStatePositions */
+        PaperStatePositions: {
+            /** Close */
+            close: number | null;
+            /** Cost */
+            cost: number;
+            /** Pnl */
+            pnl: number | null;
+            /** Shares */
+            shares: number;
+            /** Symbol */
+            symbol: string;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ParamScanResult */
+        ParamScanResult: {
+            /** Grid */
+            grid: (number | null)[][];
+            /** Kind */
+            kind: string;
+            /** N */
+            n: number;
+            /** X */
+            x: number[];
+            /** X Key */
+            x_key: string;
+            /** Y */
+            y: number[];
+            /** Y Key */
+            y_key: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** PortfolioRequest */
         PortfolioRequest: {
@@ -1393,9 +2287,46 @@ export interface components {
              * @default equal
              * @enum {string}
              */
-            method: "equal" | "risk_parity" | "max_sharpe" | "frontier";
+            method: "equal" | "inverse_volatility" | "risk_parity" | "max_sharpe" | "frontier";
             /** Symbols */
             symbols: string[];
+        };
+        /** PortfolioResult */
+        PortfolioResult: {
+            /** Frontier */
+            frontier: components["schemas"]["PortfolioResultFrontier"][];
+            /** Method */
+            method: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** PortfolioResultFrontier */
+        PortfolioResultFrontier: {
+            /** Annual Return */
+            annual_return: number;
+            /** Sharpe */
+            sharpe: number;
+            /** Target */
+            target: number;
+            /** Volatility */
+            volatility: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** RefineCluster */
+        RefineCluster: {
+            /** Factor */
+            factor: string;
+            /** Icir */
+            icir: number;
+            /** Members */
+            members: string[];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** RefineRequest */
         RefineRequest: {
@@ -1451,6 +2382,42 @@ export interface components {
              * @default 20140101
              */
             start: string;
+        };
+        /** RefineResult */
+        RefineResult: {
+            cache?: components["schemas"]["CrossCacheInfo"] | null;
+            /** Calibrated Threshold */
+            calibrated_threshold: number;
+            /** Clusters */
+            clusters: components["schemas"]["RefineCluster"][];
+            /** Horizon */
+            horizon?: number | null;
+            /** Independent Count */
+            independent_count: number;
+            /** Live Count */
+            live_count?: number | null;
+            /** Noise Ic Quantiles */
+            noise_ic_quantiles: {
+                [key: string]: number;
+            };
+            /** Passed */
+            passed: components["schemas"]["CrossIcRow"][];
+            /** Passed Count */
+            passed_count: number;
+            /** Raw Noise Threshold */
+            raw_noise_threshold: number;
+            /** Recent Periods */
+            recent_periods?: number | null;
+            /** Require Recent */
+            require_recent?: boolean | null;
+            /** Stale */
+            stale?: components["schemas"]["CrossIcRow"][] | null;
+            /** Stale Count */
+            stale_count?: number | null;
+            /** Start */
+            start?: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -1533,6 +2500,95 @@ export interface components {
              */
             horizon: number;
         };
+        /** RotationResponse */
+        RotationResponse: {
+            /** As Of */
+            as_of: string | null;
+            /** Count */
+            count: number;
+            /** Horizon */
+            horizon: number;
+            /** Ranking */
+            ranking: components["schemas"]["RotationRow"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** RotationRow */
+        RotationRow: {
+            /** Board */
+            board: string;
+            /** Close */
+            close: number;
+            /** Last Date */
+            last_date: string;
+            /** Momentum */
+            momentum: number;
+            /** Rel Strength */
+            rel_strength: number;
+            /** Reversal */
+            reversal: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** RunInfo */
+        RunInfo: {
+            /** Created At */
+            created_at: string | null;
+            /** End */
+            end: string | null;
+            /** Fee */
+            fee: number;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: number | null;
+            };
+            /** Params */
+            params: {
+                [key: string]: number | boolean | string;
+            };
+            /** Slippage */
+            slippage: number;
+            /** Start */
+            start: string | null;
+            /** Strategy Name */
+            strategy_name: string;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** SavedLearnedInfo */
+        SavedLearnedInfo: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** N Values */
+            n_values: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** SavedStrategyInfo */
+        SavedStrategyInfo: {
+            /** Created At */
+            created_at: string | null;
+            /** Description */
+            description: string;
+            /** Entry Expr */
+            entry_expr: string;
+            /** Exit Expr */
+            exit_expr: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** ScanRequest */
         ScanRequest: {
             /** End */
@@ -1597,6 +2653,39 @@ export interface components {
             /** Symbols */
             symbols?: string[] | null;
         };
+        /** ScreenResult */
+        ScreenResult: {
+            /** As Of */
+            as_of: string | null;
+            /** Count */
+            count: number;
+            /** Rows */
+            rows: components["schemas"]["ScreenRow"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ScreenRow */
+        ScreenRow: {
+            /** Date */
+            date: string;
+            /** Symbol */
+            symbol: string;
+        } & {
+            [key: string]: string | number | null;
+        };
+        /** StrategiesResponse */
+        StrategiesResponse: {
+            /** Builtin */
+            builtin: components["schemas"]["StrategyInfo"][];
+            /** Builtin Count */
+            builtin_count: number;
+            /** User */
+            user: components["schemas"]["SavedStrategyInfo"][];
+            /** User Count */
+            user_count: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** StrategyCreate */
         StrategyCreate: {
             /**
@@ -1610,6 +2699,45 @@ export interface components {
             exit_expr: string;
             /** Name */
             name: string;
+        };
+        /** StrategyInfo */
+        StrategyInfo: {
+            /** Description */
+            description: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Params */
+            params: components["schemas"]["StrategyParam"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** StrategyParam */
+        StrategyParam: {
+            /** Choices */
+            choices: string[];
+            /** Default */
+            default: number | boolean | string;
+            /** Hint */
+            hint: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Max */
+            max: number | null;
+            /** Min */
+            min: number | null;
+            /** Step */
+            step: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "number" | "bool" | "choice" | "text";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** SymbolRequest */
         SymbolRequest: {
@@ -1626,6 +2754,22 @@ export interface components {
             last_date: string;
             /** Symbol */
             symbol: string;
+        };
+        /** TaskStarted */
+        TaskStarted: {
+            /** Task Id */
+            task_id: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** TimePoint */
+        TimePoint: {
+            /** Time */
+            time: string;
+            /** Value */
+            value: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** TimingComboRequest */
         TimingComboRequest: {
@@ -1717,6 +2861,44 @@ export interface components {
              */
             window: number;
         };
+        /** Trade */
+        Trade: {
+            /** Direction */
+            direction: string;
+            /** Duration */
+            duration: number;
+            /** Entry Date */
+            entry_date: string | null;
+            /** Entry Price */
+            entry_price: number;
+            /** Exit Date */
+            exit_date: string | null;
+            /** Exit Price */
+            exit_price: number;
+            /** Pnl */
+            pnl: number;
+            /** Return */
+            return: number;
+            /** Size */
+            size: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** UniverseRefresh */
+        UniverseRefresh: {
+            /** Added */
+            added: number;
+            /** Delisted */
+            delisted: string[];
+            /** Market */
+            market: string;
+            /** Renamed */
+            renamed: number;
+            /** Total */
+            total: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** UniverseRefreshRequest */
         UniverseRefreshRequest: {
             /**
@@ -1773,9 +2955,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BacktestsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1808,9 +2988,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BacktestResult"];
                 };
             };
             /** @description Validation Error */
@@ -1843,9 +3021,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ParamScanResult"];
                 };
             };
             /** @description Validation Error */
@@ -1912,9 +3088,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BarsRefreshOut"];
                 };
             };
             /** @description Validation Error */
@@ -1965,9 +3139,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SymbolStatusOut"];
                 };
             };
             /** @description Validation Error */
@@ -1996,9 +3168,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BoardsResponse"];
                 };
             };
         };
@@ -2021,9 +3191,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BoardBars"];
                 };
             };
             /** @description Validation Error */
@@ -2052,9 +3220,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BoardsRefresh"];
                 };
             };
         };
@@ -2078,9 +3244,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BoardRefresh"];
                 };
             };
             /** @description Validation Error */
@@ -2112,9 +3276,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FactorsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2147,9 +3309,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FactorInfo"];
                 };
             };
             /** @description Validation Error */
@@ -2182,9 +3342,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FactorPreviewResult"];
                 };
             };
             /** @description Validation Error */
@@ -2246,9 +3404,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["FundamentalsRefresh"];
                 };
             };
             /** @description Validation Error */
@@ -2281,9 +3437,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2316,9 +3470,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2351,9 +3503,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2386,9 +3536,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketTaskResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2417,9 +3565,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketStatus"];
                 };
             };
         };
@@ -2439,9 +3585,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MarketTaskResponse"];
                 };
             };
         };
@@ -2465,9 +3609,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UniverseRefresh"];
                 };
             };
             /** @description Validation Error */
@@ -2496,9 +3638,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PaperState"];
                 };
             };
         };
@@ -2522,9 +3662,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PaperState"];
                 };
             };
             /** @description Validation Error */
@@ -2553,9 +3691,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PaperState"];
                 };
             };
         };
@@ -2579,9 +3715,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PortfolioResult"];
                 };
             };
             /** @description Validation Error */
@@ -2614,9 +3748,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["ComboResult"];
                 };
             };
             /** @description Validation Error */
@@ -2649,9 +3781,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["CrossIcResult"];
                 };
             };
             /** @description Validation Error */
@@ -2684,9 +3814,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["CrossMlResult"];
                 };
             };
             /** @description Validation Error */
@@ -2719,9 +3847,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["DeepFactorResult"];
                 };
             };
             /** @description Validation Error */
@@ -2754,9 +3880,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DiscoveryResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2789,9 +3913,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["IcReport"];
                 };
             };
             /** @description Validation Error */
@@ -2824,9 +3946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["OrthoResult"];
                 };
             };
             /** @description Validation Error */
@@ -2859,9 +3979,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["RefineResult"];
                 };
             };
             /** @description Validation Error */
@@ -2893,9 +4011,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LearnedFactorsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2957,9 +4073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["OrthoResult"];
                 };
             };
             /** @description Validation Error */
@@ -2991,9 +4105,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MlModelsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3055,9 +4167,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MlReport"];
                 };
             };
             /** @description Validation Error */
@@ -3090,9 +4200,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["ComboResult"];
                 };
             };
             /** @description Validation Error */
@@ -3125,9 +4233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RotationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3158,9 +4264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MiningTaskInfo"];
                 };
             };
             /** @description Validation Error */
@@ -3193,9 +4297,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["ComboResult"];
                 };
             };
             /** @description Validation Error */
@@ -3228,9 +4330,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ScreenResult"];
                 };
             };
             /** @description Validation Error */
@@ -3259,9 +4359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StrategiesResponse"];
                 };
             };
         };
@@ -3285,9 +4383,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SavedStrategyInfo"];
                 };
             };
             /** @description Validation Error */

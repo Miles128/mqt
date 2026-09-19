@@ -31,6 +31,10 @@ def trending_df() -> pd.DataFrame:
 
 def test_run_backtest_basic(trending_df: pd.DataFrame) -> None:
     out = run_backtest_on_df(trending_df, kind="sma_cross", params={"fast": 5, "slow": 20})
+    from mqt.api.responses import BacktestResult
+    from mqt.api.routes.backtests import _serialize
+
+    BacktestResult.model_validate({**_serialize(out), "run_id": None})
     metrics = out.metrics
     for key in ("annual_return", "cum_return", "max_drawdown", "sharpe", "sortino", "calmar"):
         assert key in metrics, f"缺少指标 {key}"

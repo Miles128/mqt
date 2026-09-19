@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.api.routes.mining_common import (  # noqa: F401  共享符号
     _save_learned,
     _spawn_task,
@@ -182,7 +183,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     return result
 
 
-@router.post("/research/regime-combo")
+@router.post("/research/regime-combo", response_model=response.TaskStarted | response.ComboResult, response_model_exclude_unset=True)
 def regime_combo_endpoint(
     req: RegimeComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
@@ -356,7 +357,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     return result
 
 
-@router.post("/research/timing-combo")
+@router.post("/research/timing-combo", response_model=response.TaskStarted | response.ComboResult, response_model_exclude_unset=True)
 def timing_combo_endpoint(
     req: TimingComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
@@ -556,7 +557,7 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
     return payload
 
 
-@router.post("/research/deep-factor")
+@router.post("/research/deep-factor", response_model=response.TaskStarted | response.DeepFactorResult, response_model_exclude_unset=True)
 def deep_factor_endpoint(
     req: DeepFactorRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
@@ -616,7 +617,7 @@ def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
     return result
 
 
-@router.post("/research/lhb-ic")
+@router.post("/research/lhb-ic", response_model=response.TaskStarted | response.OrthoResult, response_model_exclude_unset=True)
 def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
             return _compute_lhb_ic(db, req)

@@ -66,6 +66,9 @@ def test_factor_timing_train_frac_returns_oos() -> None:
         panel, ["a", "b"], window=6, min_abs_ic=0.1, top_k=20,
         fee=0.0, slippage=0.0, train_frac=0.6,
     )
+    from mqt.api.responses import ComboResult
+
+    ComboResult.model_validate(result)
     assert "out_of_sample" in result
     assert result["out_of_sample"]["months"] == (18 - 6) - int((18 - 6) * 0.6)
     assert "factor_usage" in result["out_of_sample"]

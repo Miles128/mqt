@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.db.models import MlModel, MlPrediction
 from mqt.db.session import get_request_session
 from mqt.expressions.engine import FactorDef
@@ -54,7 +55,7 @@ class MlTrainRequest(BaseModel):
     features: list[str] | None = None
 
 
-@router.post("/research/factor-ic")
+@router.post("/research/factor-ic", response_model=response.IcReport, response_model_exclude_unset=True)
 def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = analyze_factor(
@@ -69,7 +70,7 @@ def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dic
     return payload
 
 
-@router.post("/research/discover")
+@router.post("/research/discover", response_model=response.DiscoveryResponse, response_model_exclude_unset=True)
 def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     rows = discover_factors(
@@ -81,7 +82,7 @@ def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -
     return {"symbol": req.symbol, "horizon": req.horizon, "candidates": [r.to_dict() for r in rows]}
 
 
-@router.post("/research/ml-train")
+@router.post("/research/ml-train", response_model=response.MlReport, response_model_exclude_unset=True)
 def ml_train(req: MlTrainRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = train_ml(
@@ -127,7 +128,7 @@ def ml_train(req: MlTrainRequest, db: Session = Depends(get_request_session)) ->
     return payload
 
 
-@router.get("/research/ml-models")
+@router.get("/research/ml-models", response_model=response.MlModelsResponse, response_model_exclude_unset=True)
 def ml_models(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -150,7 +151,7 @@ def delete_ml_model(model_id: int, db: Session = Depends(get_request_session)) -
     db.commit()
 
 
-@router.get("/research/learned-factors")
+@router.get("/research/learned-factors", response_model=response.LearnedFactorsResponse, response_model_exclude_unset=True)
 def learned_factors(
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),

@@ -180,7 +180,8 @@ export function PortfolioTab({
   onError: (msg: string) => void;
   onWeights: (weights: Record<string, number>) => void;
 }) {
-  const [method, setMethod] = useState<"equal" | "risk_parity" | "max_sharpe" | "frontier">("equal");
+  const [method, setMethod] = useState<"equal" | "inverse_volatility" | "max_sharpe" | "frontier">("equal");
+  const [maxWeight, setMaxWeight] = useState(25);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PortfolioResult | null>(null);
 
@@ -191,7 +192,7 @@ export function PortfolioTab({
     }
     setBusy(true);
     try {
-      const r = await optimizePortfolio({ symbols, method, max_weight: 0.25 });
+      const r = await optimizePortfolio({ symbols, method, max_weight: maxWeight / 100 });
       setResult(r);
       onWeights(r.weights);
       onError(`组合完成：${method} · ${Object.keys(r.weights).length} 只`);
@@ -205,16 +206,21 @@ export function PortfolioTab({
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
-        <div className="muted small">输入来自扫描器股票池（当前 {symbols.length} 只）。等权 / 波动倒数风险平价 / 最大夏普 / 有效前沿采样。</div>
+        <div className="muted small">输入来自扫描器股票池（当前 {symbols.length} 只）。等权 / 波动率倒数加权 / 最大夏普 / 有效前沿采样。</div>
         <div className="form-row">
           <label className="field">
             <span className="field-label">方法</span>
             <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
               <option value="equal">等权</option>
-              <option value="risk_parity">风险平价（波动倒数）</option>
+              <option value="inverse_volatility">波动率倒数加权</option>
               <option value="max_sharpe">最大夏普</option>
               <option value="frontier">有效前沿</option>
             </select>
+          </label>
+          <label className="field">
+            <span className="field-label">单票上限（%）</span>
+            <input type="number" min={5} max={100} step={1} value={maxWeight}
+              onChange={(e) => setMaxWeight(Number(e.target.value))} />
           </label>
           <button className="btn" disabled={busy} onClick={() => void run()}>
             {busy ? "优化中…" : "优化权重"}

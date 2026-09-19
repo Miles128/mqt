@@ -2,6 +2,10 @@ import { type ReactNode } from "react";
 import { type ComboResult } from "../api";
 import { LineChart } from "./LineChart";
 
+function percent(value: number | null | undefined, digits = 1): string {
+  return value == null ? "—" : `${(value * 100).toFixed(digits)}%`;
+}
+
 export function unwrapCombo(result: ComboResult): ComboResult {
   return result.out_of_sample ?? result;
 }
@@ -28,43 +32,43 @@ export function ComboResultPanel({
       <div className="metric-strip">
         <div className="metric">
           <div className="metric-label">组合年化</div>
-          <div className={`metric-value ${view.metrics.annual_return >= 0 ? "up" : "down"}`}>
-            {(view.metrics.annual_return * 100).toFixed(1)}%
+          <div className={`metric-value ${(view.metrics.annual_return ?? 0) >= 0 ? "up" : "down"}`}>
+            {percent(view.metrics.annual_return, 1)}
           </div>
         </div>
         <div className="metric">
           <div className="metric-label">超额年化（对池）</div>
-          <div className={`metric-value ${view.metrics.excess_annual >= 0 ? "up" : "down"}`}>
-            {(view.metrics.excess_annual * 100).toFixed(1)}%
+          <div className={`metric-value ${(view.metrics.excess_annual ?? 0) >= 0 ? "up" : "down"}`}>
+            {percent(view.metrics.excess_annual, 1)}
           </div>
         </div>
         {view.metrics.excess_vs_index != null && (
           <div className="metric">
             <div className="metric-label">超额年化（沪深300）</div>
             <div className={`metric-value ${view.metrics.excess_vs_index >= 0 ? "up" : "down"}`}>
-              {(view.metrics.excess_vs_index * 100).toFixed(1)}%
+              {percent(view.metrics.excess_vs_index, 1)}
             </div>
           </div>
         )}
         <div className="metric">
           <div className="metric-label">最大回撤</div>
-          <div className={`metric-value ${view.metrics.max_drawdown <= 0 ? "down" : ""}`}>
-            {(view.metrics.max_drawdown * 100).toFixed(1)}%
+          <div className={`metric-value ${(view.metrics.max_drawdown ?? 0) <= 0 ? "down" : ""}`}>
+            {percent(view.metrics.max_drawdown, 1)}
           </div>
         </div>
         <div className="metric">
           <div className="metric-label">夏普（月频）</div>
-          <div className="metric-value">{view.metrics.sharpe.toFixed(2)}</div>
+          <div className="metric-value">{view.metrics.sharpe?.toFixed(2) ?? "—"}</div>
         </div>
         <div className="metric">
           <div className="metric-label">月胜率 / 跑赢基准</div>
           <div className="metric-value">
-            {(view.metrics.win_rate * 100).toFixed(0)}% / {(view.metrics.beat_ratio * 100).toFixed(0)}%
+            {percent(view.metrics.win_rate, 0)} / {percent(view.metrics.beat_ratio, 0)}
           </div>
         </div>
         <div className="metric">
           <div className="metric-label">平均月换手</div>
-          <div className="metric-value">{(view.metrics.avg_turnover * 100).toFixed(0)}%</div>
+          <div className="metric-value">{percent(view.metrics.avg_turnover, 0)}</div>
         </div>
       </div>
       {extra}

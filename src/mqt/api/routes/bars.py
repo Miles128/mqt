@@ -74,7 +74,14 @@ def bars(
     return {"symbol": symbol, "count": len(rows), "bars": rows}
 
 
-@router.post("/bars/refresh")
+class BarsRefreshOut(BaseModel):
+    symbol: str
+    downloaded: int
+    inserted: int
+    status: SymbolStatusOut | None
+
+
+@router.post("/bars/refresh", response_model=BarsRefreshOut)
 def refresh(req: RefreshRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     result = refill_symbol(db, req.symbol, start=req.start)
     return result
@@ -86,7 +93,7 @@ def status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return {"symbols": len(rows), "warehouse": rows}
 
 
-@router.get("/bars/status/{symbol}")
+@router.get("/bars/status/{symbol}", response_model=SymbolStatusOut)
 def single_status(symbol: str, db: Session = Depends(get_request_session)) -> dict[str, object]:
     row = symbol_status(db, symbol)
     if row is None:

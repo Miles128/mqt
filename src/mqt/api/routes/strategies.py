@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.db.models import SavedStrategy
 from mqt.db.session import get_request_session
 from mqt.expressions.engine import validate_expression
@@ -30,7 +31,7 @@ class StrategyCreate(BaseModel):
     description: str = ""
 
 
-@router.get("/strategies")
+@router.get("/strategies", response_model=response.StrategiesResponse, response_model_exclude_unset=True)
 def strategies(db: Session = Depends(get_request_session)) -> dict[str, object]:
     builtin = [s.to_dict() for s in list_strategies()]
     user = [s.to_dict() for s in _user_strategies(db)]
@@ -42,7 +43,7 @@ def strategies(db: Session = Depends(get_request_session)) -> dict[str, object]:
     }
 
 
-@router.post("/strategies", status_code=201)
+@router.post("/strategies", status_code=201, response_model=response.SavedStrategyInfo, response_model_exclude_unset=True)
 def create_strategy(req: StrategyCreate, db: Session = Depends(get_request_session)) -> dict[str, object]:
     existing = {s.name for s in _user_strategies(db)}
     if req.name in existing:

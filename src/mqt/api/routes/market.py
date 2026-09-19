@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.config import DATA_START
 from mqt.data.auto_sync import auto_sync_status
 from mqt.data.universe import (
@@ -38,7 +39,7 @@ class UniverseRefreshRequest(BaseModel):
     market: Literal["A", "HK"] = Field(default="A")
 
 
-@router.post("/market/universe/refresh")
+@router.post("/market/universe/refresh", response_model=response.UniverseRefresh, response_model_exclude_unset=True)
 def refresh(
     req: UniverseRefreshRequest | None = None,
     db: Session = Depends(get_request_session),
@@ -46,7 +47,7 @@ def refresh(
     return refresh_universe(db, market=(req.market if req is not None else "A"))
 
 
-@router.get("/market/status")
+@router.get("/market/status", response_model=response.MarketStatus, response_model_exclude_unset=True)
 def status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     payload = universe_status(db)
     payload["task"] = current_task(db)
@@ -54,7 +55,7 @@ def status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return payload
 
 
-@router.post("/market/download")
+@router.post("/market/download", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def download(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_market_download(
         db,
@@ -67,24 +68,24 @@ def download(req: DownloadRequest, db: Session = Depends(get_request_session)) -
     return {"task": task.to_dict()}
 
 
-@router.post("/market/download/valuation")
+@router.post("/market/download/valuation", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def download_valuation(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_valuation_download(db, workers=req.workers)
     return {"task": task.to_dict()}
 
 
-@router.post("/market/download/financial")
+@router.post("/market/download/financial", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def download_financial(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_financial_download(db, start_year=int(req.start[:4]))
     return {"task": task.to_dict()}
 
 
-@router.post("/market/download/lhb")
+@router.post("/market/download/lhb", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def download_lhb(req: DownloadRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = start_lhb_download(db, workers=min(req.workers, 3), start=req.start)
     return {"task": task.to_dict()}
 
 
-@router.get("/market/task")
+@router.get("/market/task", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def task_status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return {"task": current_task(db)}

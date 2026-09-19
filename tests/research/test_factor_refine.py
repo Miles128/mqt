@@ -64,6 +64,9 @@ def test_refine_factors_flow() -> None:
         FactorDef(key="C", name="c", expression="x"),
     ]
     result = refine_factors(panel, factors, min_abs_ic=0.0)
+    from mqt.api.responses import RefineResult
+
+    RefineResult.model_validate(result)
     assert result["independent_count"] <= 3
     assert "noise_ic_quantiles" in result
     assert result["passed_count"] >= 1

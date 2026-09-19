@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.config import DATA_START
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_request_session
@@ -76,7 +77,7 @@ def _build_screen_panel(db: Session, req: ScreenRequest):
     return panel, cache
 
 
-@router.post("/screener/run")
+@router.post("/screener/run", response_model=response.ScreenResult, response_model_exclude_unset=True)
 def run_screener(req: ScreenRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     panel, cache = _build_screen_panel(db, req)
     snap = screen_snapshot(panel, [c.model_dump() for c in req.conditions])
@@ -96,12 +97,12 @@ def run_screener(req: ScreenRequest, db: Session = Depends(get_request_session))
 
 class PortfolioRequest(BaseModel):
     symbols: list[str] = Field(min_length=2, max_length=80)
-    method: Literal["equal", "risk_parity", "max_sharpe", "frontier"] = "equal"
+    method: Literal["equal", "inverse_volatility", "risk_parity", "max_sharpe", "frontier"] = "equal"
     max_weight: float = Field(default=0.25, ge=0.05, le=1.0)
     lookback: int = Field(default=250, ge=40, le=2000)
 
 
-@router.post("/portfolio/optimize")
+@router.post("/portfolio/optimize", response_model=response.PortfolioResult, response_model_exclude_unset=True)
 def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     import pandas as pd
 
@@ -120,7 +121,7 @@ def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_
     return result
 
 
-@router.get("/paper")
+@router.get("/paper", response_model=response.PaperState, response_model_exclude_unset=True)
 def paper_state(db: Session = Depends(get_request_session)) -> dict[str, object]:
     get_or_create_account(db)
     return settle(db)
@@ -131,11 +132,11 @@ class PaperRebalanceRequest(BaseModel):
     as_of: date | None = None
 
 
-@router.post("/paper/rebalance")
+@router.post("/paper/rebalance", response_model=response.PaperState, response_model_exclude_unset=True)
 def paper_rebalance(req: PaperRebalanceRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     return rebalance(db, req.weights, as_of=req.as_of)
 
 
-@router.post("/paper/settle")
+@router.post("/paper/settle", response_model=response.PaperState, response_model_exclude_unset=True)
 def paper_settle(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return settle(db)

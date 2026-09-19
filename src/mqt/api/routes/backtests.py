@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.backtest.runner import count_runs, list_runs, run_backtest, save_run
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_request_session
@@ -53,7 +54,7 @@ def _serialize(out: Any) -> dict[str, object]:
     return payload
 
 
-@router.post("/backtests/run")
+@router.post("/backtests/run", response_model=response.BacktestResult, response_model_exclude_unset=True)
 def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     try:
         out = run_backtest(
@@ -95,7 +96,7 @@ def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dic
     return payload
 
 
-@router.get("/backtests")
+@router.get("/backtests", response_model=response.BacktestsResponse, response_model_exclude_unset=True)
 def history(
     limit: int = Query(default=20, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -120,7 +121,7 @@ class ScanRequest(BaseModel):
     end: date | None = None
 
 
-@router.post("/backtests/scan")
+@router.post("/backtests/scan", response_model=response.ParamScanResult, response_model_exclude_unset=True)
 def param_scan(req: ScanRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     from mqt.backtest.scan import scan_params
     from mqt.data.fundamental import enrich_fundamental_columns

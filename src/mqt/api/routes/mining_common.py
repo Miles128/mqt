@@ -9,6 +9,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.db.models import MiningTask
 from mqt.db.session import get_request_session
 from mqt.research.learned_factors import upsert_learned_factor
@@ -121,12 +122,14 @@ def _spawn_task(db: Session, kind: str, runner) -> int:
         MiningTaskStore(initial_message="面板计算中…"),
         kind=kind,
         total=1,
-        body=lambda session, _report: runner(session),
+        body=lambda session, _report: response.TASK_RESULTS[kind].model_validate(
+            runner(session)
+        ).model_dump(mode="json", by_alias=True, exclude_unset=True),
         db_factory=SessionLocal,
     )
 
 
-@router.get("/research/task/{task_id}")
+@router.get("/research/task/{task_id}", response_model=response.MiningTaskInfo, response_model_exclude_unset=True)
 def mining_task(task_id: int, db: Session = Depends(get_request_session)) -> dict[str, object]:
     task = db.get(MiningTask, task_id)
     if task is None:

@@ -80,7 +80,7 @@ def cross_sectional_ml(
     workers: int = 2,
     return_fit: bool = False,
 ) -> dict[str, object] | tuple[dict[str, object], object, list[dict[str, object]]]:
-    """截面 ML：跨股票 GBM（walk-forward 简化：前 60% 训练，滚动重训）。
+    """截面 ML：跨股票 GBM（按日期前 60% 训练、后 40% 留出测试，单次拟合）。
 
     输出：测试段预测 IC、Top-K/Bottom-K 组合未来收益、特征重要性。
     """

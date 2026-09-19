@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
+from mqt.api import responses as response
 from mqt.db.models import Factor
 from mqt.db.session import get_request_session
 from mqt.expressions.engine import (
@@ -46,7 +47,7 @@ class FactorPreview(BaseModel):
     expression: str = Field(min_length=1, max_length=1024)
 
 
-@router.get("/factors")
+@router.get("/factors", response_model=response.FactorsResponse, response_model_exclude_unset=True)
 def factors(
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
@@ -63,7 +64,7 @@ def factors(
     }
 
 
-@router.post("/factors", status_code=201)
+@router.post("/factors", status_code=201, response_model=response.FactorInfo, response_model_exclude_unset=True)
 def create_factor(req: FactorCreate, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not FACTOR_NAME_RE.match(req.key):
         raise HTTPException(status_code=400, detail="因子名须为字母/下划线开头，仅含字母数字下划线")
@@ -108,7 +109,7 @@ def delete_factor(factor_id: int, db: Session = Depends(get_request_session)) ->
     db.commit()
 
 
-@router.post("/factors/preview")
+@router.post("/factors/preview", response_model=response.FactorPreviewResult, response_model_exclude_unset=True)
 def preview_factor(req: FactorPreview, db: Session = Depends(get_request_session)) -> dict[str, object]:
     from mqt.data.warehouse import get_bars
 
