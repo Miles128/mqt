@@ -174,6 +174,9 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     result["top_k"] = req.top_k
     result["freq"] = req.freq
     _attach_monthly_grid(result)
+    from mqt.data.benchmark import benchmark_symbol as _bs
+
+    result["benchmark_symbol"], result["benchmark_kind"] = _bs(db)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -229,12 +232,19 @@ def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
     """沪深300 在面板截面日的交易日前瞻收益，供超额对照。"""
     import pandas as pd
 
+    # 基准优先用含分红的全收益指数（个股是 qfq 含分红，价格指数不含 → 会高估超额）
+    from mqt.data.benchmark import benchmark_symbol
     from mqt.data.warehouse import get_bars
     from mqt.research.tradable import trading_day_forward
 
-    bars = get_bars(db, "000300", limit=8000)
+    bench, bench_kind = benchmark_symbol(db)
+    bars = get_bars(db, bench, limit=8000)
+    if not bars and bench != "000300":
+        bars = get_bars(db, "000300", limit=8000)
+        bench_kind = "price"
     if not bars:
         return None
+    logger.info("回测基准: %s（%s）", bench, bench_kind)
     frame = pd.DataFrame(bars)
     frame["date"] = pd.to_datetime(frame["date"])
     close = frame.set_index("date")["close"].astype(float)
@@ -330,6 +340,9 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     result["hold_months"] = req.hold_months
     result["hold_periods"] = hold_periods(req.hold_months, req.freq)
     result["freq"] = req.freq
+    from mqt.data.benchmark import benchmark_symbol as _bs
+
+    result["benchmark_symbol"], result["benchmark_kind"] = _bs(db)
     _attach_monthly_grid(result)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
