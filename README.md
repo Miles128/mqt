@@ -34,6 +34,7 @@ uv run mqt status                          # 仓库状态
 **维护命令**：
 
 ```bash
+uv run mqt benchmark-refresh          # 拉取沪深300全收益指数（含分红）作为回测基准
 uv run mqt doctor                    # 仓库体检（OHLC/估值/财务/缓存/任务 完整性巡检）
 uv run mqt backup                    # 一致性备份（VACUUM INTO → backups/）
 uv run mqt restore <备份路径>         # 从备份恢复（自动留 pre-restore 备份）
@@ -41,6 +42,15 @@ uv run mqt prune --before 20140101   # 裁剪起点之前的数据
 uv run mqt compact                   # WAL 截断 + VACUUM + 研究缓存淘汰
 uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckDB 列式分析）
 ```
+
+**收益口径纪律**（详见 `.prd/PRD.md` §收益口径纪律）——违反会静默歪曲"超额"：
+
+1. 个股收益必须含分红（`bars` 统一 qfq）；
+2. **基准必须用全收益指数**（沪深300 → `H00300`），禁用价格指数做超额分母
+   （实测差 +2.45 pp/年）；`benchmark_kind=price` 属口径降级，日志会告警；
+3. 跨频率（日/周/月）对比必须在共同月度网格上做（`kernels.to_monthly_grid`）；
+4. `horizon` 必须与截面间距一致（否则重叠标签给出伪影，看 `horizon_aligned`）；
+5. 任何结论必须同时声明数据窗口与口径（起点/复权/基准/频率/horizon）。
 
 **观测**：API 日志为结构化单行，含请求级归因 `[req=<id>] [sid=<会话>]`（可用请求头
 `X-Request-ID` / `X-Session-ID` 传入，否则自动生成并回写 `X-Request-ID`）。
