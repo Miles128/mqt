@@ -93,6 +93,18 @@
 - 维护命令：`mqt prune --before 20140101`（裁剪旧数据）、`mqt compact`（WAL 截断 + VACUUM + 研究缓存淘汰）、`mqt export-parquet`（导出 Parquet 供 DuckDB 列式分析）。
 - 研究缓存为 **start-agnostic**：同一因子集只存一份全量面板，读取时按请求 start 切片（避免"每个起点各存一份"的重复膨胀）。
 
+### 收益口径纪律 `必填`
+> 违反任一条都会**静默歪曲"超额"数字**，且事后难以察觉，因此写成硬性约定。
+
+1. **个股收益必须含分红**：`bars` 统一用 **qfq 前复权**（收益隐含分红再投资）。新增任何个股行情源/字段时，必须确认其复权口径与 qfq 一致。
+2. **基准必须用全收益指数（Total Return）**：回测/对比的基准一律取**全收益版本**（沪深300 → `H00300`），**禁止**用价格指数（`sh000300`）做超额分母。
+   - 实测差异：2014-01~2026-09 年化 价格 +5.35% vs 全收益 +7.80%（**+2.45 pp/年**）；2021-06~2026-08 累计 −12.9% vs −0.2%。
+   - 实现：`mqt/data/benchmark.py`（`benchmark_symbol` 优先全收益、价格指数仅回退）；结果回传 `benchmark_symbol` / `benchmark_kind`，`benchmark_kind=price` 时应视为**口径降级**并在报告中标注。
+   - 新增其他基准（中证500/行业指数等）时，**必须先确认其全收益代码**再接入。
+3. **跨频率（日/周/月）对比必须在共同网格上做**：见 `kernels.to_monthly_grid` / `monthly_grid_metrics`；不同 freq 的期长不同（D=1/W=5/M=20 交易日），各自年化会把期长差异误当成收益差异。
+4. **horizon 必须与截面间距一致**（`kernels.default_horizon`）：不一致时相邻期前向收益重叠，复利曲线不可交易（实测 horizon=20 + 日频会给出年化 +254%/回撤 −100% 的伪影）；结果回传 `horizon_aligned`，为 `false` 时不得据此下结论。
+5. **任何结论必须同时声明数据窗口与口径**（起点、复权、基准类型、频率、horizon），跨窗口/跨口径不得直接沿用旧数字。
+
 ### 数据模型
 bars（日线 OHLCV 前复权，symbol+date 唯一）、universe_stocks（股票池 + 下载进度 + 行业板块）、user_factors（自定义因子）、strategies（类型+参数 JSON）、backtest_runs（参数+绩效 JSON+信号）、ml_models / ml_predictions（ML 模型与预测）、factor_panel_cache（挖掘面板缓存：参数指纹+float32 BLOB）、valuation_bars / financials（估值与财务）。独立 SQLite（mqt.db，`QUANTTRADE_DATABASE_URL`），不碰 stockresearch 的 main.db。
 

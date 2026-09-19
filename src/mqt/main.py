@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 
+from mqt.config import DATA_START
 from mqt.db.session import get_session, init_db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-5s %(name)s | %(message)s")
@@ -186,6 +187,17 @@ def _restore(src: str, yes: bool) -> None:
     print("恢复结果:", restore("mqt.db", src))
 
 
+def _benchmark_refresh(start: str) -> None:
+    from mqt.data.benchmark import refresh_total_return_benchmark
+
+    init_db()
+    db = get_session()
+    try:
+        print("基准指数:", refresh_total_return_benchmark(db, start=start))
+    finally:
+        db.close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="mqt", description="QuantTrade 数据仓库 CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -222,6 +234,11 @@ def main() -> int:
     restore_cmd.add_argument("src", help="备份文件路径")
     restore_cmd.add_argument("--yes", action="store_true", help="跳过确认")
 
+    bench_cmd = sub.add_parser(
+        "benchmark-refresh", help="拉取沪深300全收益指数（含分红）作为回测基准"
+    )
+    bench_cmd.add_argument("--start", default=DATA_START, help="起始日期 YYYYMMDD")
+
     parquet_cmd = sub.add_parser("export-parquet", help="导出 bars/valuation 为 Parquet（DuckDB 分析层）")
     parquet_cmd.add_argument("--start", default="20140101", help="起始日期 YYYYMMDD")
 
@@ -246,6 +263,8 @@ def main() -> int:
             _backup(args.out)
         elif args.cmd == "restore":
             _restore(args.src, args.yes)
+        elif args.cmd == "benchmark-refresh":
+            _benchmark_refresh(args.start)
         elif args.cmd == "export-parquet":
             _export_parquet(args.start)
         else:

@@ -245,6 +245,13 @@ def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
     if not bars:
         return None
     logger.info("回测基准: %s（%s）", bench, bench_kind)
+    if bench_kind != "total_return":
+        # 口径降级：个股 qfq 含分红，价格指数不含 → "超额"会被系统性高估（实测 ≈2.45pp/年）
+        logger.warning(
+            "回测基准为价格指数（%s），与个股 qfq（含分红）口径不一致——超额将偏高；"
+            "请执行 mqt benchmark-refresh 落库全收益指数",
+            bench,
+        )
     frame = pd.DataFrame(bars)
     frame["date"] = pd.to_datetime(frame["date"])
     close = frame.set_index("date")["close"].astype(float)
