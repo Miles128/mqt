@@ -76,9 +76,15 @@ class CrossMlRequest(BaseModel):
 
 
 def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
+    from mqt.api.routes.mining_signals import _merge_lhb_to_panel
+    from mqt.expressions.engine import FactorDef
+
     symbols = universe_symbols(db, req.max_stocks, req.symbols, market=req.market)
     all_factors, _ = resolve_factors(db)
     fundamental_cols = _validate_fundamental_cols(req.fundamental_cols)
+    # 挖掘池扩展：自动补 total_mv（激活 market_cap = log(total_mv)，否则恒为 None 死因子）
+    if "total_mv" not in fundamental_cols:
+        fundamental_cols = _validate_fundamental_cols([*fundamental_cols, "total_mv"])
     factors, excluded = _split_fundamental_factors(all_factors, fundamental_cols)
     cache: dict[str, object] = {}
     panel = get_cross_panel(
@@ -94,6 +100,11 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
     )
     if panel is None or panel.empty:
         raise ValueError("面板为空：请先下载全市场日线数据")
+    # 挖掘池扩展：merge 龙虎榜周期因子（左连接，非破坏性；无数据时原样返回）
+    panel = _merge_lhb_to_panel(db, panel, req.start, freq=req.freq)
+    for _key, _name in (("lhb_net_log", "龙虎榜净买入"), ("lhb_count", "龙虎榜上榜次数")):
+        if _key in panel.columns and all(f.key != _key for f in factors):
+            factors.append(FactorDef(key=_key, name=_name, expression=_key))
     from mqt.research.factor_refine import (
         annotate_recency,
         calibrated_threshold,
