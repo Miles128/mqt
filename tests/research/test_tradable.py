@@ -41,6 +41,14 @@ def test_is_tradable_bar_drops_halt_and_limit_up() -> None:
     assert is_tradable_bar("hk00700", volume=1e6, change_pct=12.0) is True
 
 
+def test_limit_up_only_drops_when_sealed_at_high() -> None:
+    """收盘封在当日最高才买不进；冲高回落（未封板）仍可成交。"""
+    assert is_tradable_bar("600519", volume=1e6, change_pct=10.0, close=11.0, high=11.0) is False
+    assert is_tradable_bar("600519", volume=1e6, change_pct=10.0, close=10.6, high=11.0) is True
+    # qfq 收益含分红：除息日可能被放大到 10%，未封板则不该误杀
+    assert is_tradable_bar("600519", volume=1e6, change_pct=10.4, close=9.0, high=9.2) is True
+
+
 def test_trading_day_forward_uses_index_offset_not_calendar() -> None:
     days = pd.bdate_range("2024-01-29", periods=12)  # Mon ...
     close = pd.Series(np.arange(10.0, 22.0), index=days)
@@ -66,7 +74,8 @@ def _bars(n: int = 160, *, halt_last_month: bool = False, limit_up_last: bool = 
             "low": close,
             "close": close,
             "volume": np.full(n, 1e6),
-            "change_pct": np.full(n, 0.5),
+            # 真实库形态：sina 主源没有「涨跌幅」列 → 恒为 NULL
+            "change_pct": np.full(n, np.nan),
         },
         index=days,
     )
@@ -74,7 +83,9 @@ def _bars(n: int = 160, *, halt_last_month: bool = False, limit_up_last: bool = 
     if halt_last_month:
         df.loc[last_sec, "volume"] = 0
     if limit_up_last:
-        df.loc[last_sec, "change_pct"] = 10.0
+        # 一字涨停：前收 ×1.10，四价合一（涨停判定读价格序列，不读 change_pct）
+        sealed = float(df["close"].iloc[int(df.index.get_loc(last_sec)) - 1]) * 1.10
+        df.loc[last_sec, ["open", "high", "low", "close"]] = sealed
     return df
 
 

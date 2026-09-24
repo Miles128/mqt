@@ -26,7 +26,9 @@ from mqt.research.panel_builder import (
 )
 
 # 面板构建语义版本：结构变化（如月截面完整性过滤）时递增，使旧缓存自动失效
-_PANEL_VERSION = "v4"
+# v5：涨停判定改由 qfq 相邻收盘推导（bars.change_pct 恒为 NULL，读列等于没过滤）
+#     → v4 及更早的面板把封死的一字板日当成可成交截面，必须重算。
+_PANEL_VERSION = "v5"
 
 
 def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:

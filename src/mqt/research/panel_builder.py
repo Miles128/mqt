@@ -82,6 +82,10 @@ def _compute_panel(
     if len(df) < 120:
         return None
     close = df["close"].astype(float)
+    # 涨停判定用 qfq 相邻收盘推导：bars.change_pct 恒为 NULL（sina 主源没有
+    # 「涨跌幅」列，只有东财降级分支带），直接读列会让这道护栏静默失效。
+    pct_change = (close / close.shift(1) - 1.0) * 100.0
+    high = df["high"].astype(float) if "high" in df.columns else None
 
     section = df.loc[_section_dates(df.index, freq)]
     if len(section) < 6:
@@ -96,7 +100,9 @@ def _compute_panel(
         if is_tradable_bar(
             symbol,
             volume=section.loc[ts, "volume"] if "volume" in section.columns else None,
-            change_pct=section.loc[ts, "change_pct"] if "change_pct" in section.columns else None,
+            change_pct=pct_change.loc[ts],
+            close=close.loc[ts],
+            high=high.loc[ts] if high is not None else None,
         )
     ]
     if len(section_ts) < 6:

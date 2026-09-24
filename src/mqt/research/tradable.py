@@ -27,7 +27,7 @@ def limit_up_threshold(symbol: str) -> float | None:
 
 
 def _change_as_fraction(change_pct: Any) -> float | None:
-    """bars.change_pct 与行情源一致，单位是百分比（10 = 涨停 10%）。"""
+    """涨跌幅百分比 → 小数（10 → 0.10），与行情源的 change_pct 单位一致。"""
     if change_pct is None:
         return None
     try:
@@ -39,7 +39,22 @@ def _change_as_fraction(change_pct: Any) -> float | None:
     return value / 100.0
 
 
-def is_tradable_bar(symbol: str, *, volume: Any, change_pct: Any) -> bool:
+def is_tradable_bar(
+    symbol: str,
+    *,
+    volume: Any,
+    change_pct: Any,
+    close: Any = None,
+    high: Any = None,
+) -> bool:
+    """截面日是否可成交：停牌/零成交剔除，收盘封涨停剔除。
+
+    change_pct 由调用方从 qfq 相邻收盘推导（库内 bars.change_pct 恒为 NULL，
+    直接读列会让这道护栏静默失效）。qfq 收益含分红，除息日可能被放大到涨停
+    幅度，因此再加「收盘=当日最高」的封板条件：真涨停收盘价必然等于最高价，
+    冲高回落（含被分红歪曲的假涨停）仍可成交，不该误杀。
+    两者都缺省时保守按封板处理。
+    """
     try:
         vol = float(volume)
     except (TypeError, ValueError):
@@ -52,7 +67,15 @@ def is_tradable_bar(symbol: str, *, volume: Any, change_pct: Any) -> bool:
     frac = _change_as_fraction(change_pct)
     if frac is None:
         return True
-    return frac < threshold - 1e-4
+    if frac < threshold - 1e-4:
+        return True
+    if close is None or high is None:
+        return False
+    try:
+        sealed = float(close) >= float(high) - 1e-9
+    except (TypeError, ValueError):
+        return False
+    return not sealed
 
 
 def stride_sample(items: list[str], n: int) -> list[str]:
