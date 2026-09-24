@@ -14,6 +14,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from mqt.research.costs import (
+    IMPACT_K,
+    STAMP_DUTY_A,
+    cost_model,
+    section_impact,
+    turnover_cost,
+)
 from mqt.research.factor_combo import _metrics, _monthly_score
 
 
@@ -78,7 +85,10 @@ def regime_combo(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
     periods_per_year: int = 12,
+    account_size: float = 0.0,
+    impact_k: float = IMPACT_K,
 ) -> dict[str, object]:
     """双因子集 regime 轮动组合：每月按该日 regime 选权重集打分调仓。
 
@@ -127,7 +137,8 @@ def regime_combo(
         prev_held = held
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover * 2 * (fee + slippage)
+        impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
+        cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
         regime_counts["bull" if is_bull else "bear"] += 1
@@ -138,6 +149,7 @@ def regime_combo(
                 "combo": round(combo - cost, 6),
                 "benchmark": round(bench, 6),
                 "turnover": round(turnover, 4),
+                "cost": round(cost, 6),
                 "top": [str(s) for s in picked["symbol"].head(10)],
             }
         )
@@ -152,6 +164,7 @@ def regime_combo(
         "months": len(combo_rets),
         "skipped_months": skipped,
         "regime_counts": regime_counts,
+        "cost_model": cost_model(account_size, impact_k, stamp),
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
@@ -178,7 +191,10 @@ def regime_combo3(
     top_k: int = 20,
     fee: float = 0.0003,
     slippage: float = 0.0,
+    stamp: float = STAMP_DUTY_A,
     periods_per_year: int = 12,
+    account_size: float = 0.0,
+    impact_k: float = IMPACT_K,
 ) -> dict[str, object]:
     """三态 regime 轮动组合：bull/chop/bear 各用一套因子集。
 
@@ -226,7 +242,8 @@ def regime_combo3(
         prev_held = held
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover * 2 * (fee + slippage)
+        impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
+        cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
         regime_counts[regime_val] += 1
@@ -237,6 +254,7 @@ def regime_combo3(
                 "combo": round(combo - cost, 6),
                 "benchmark": round(bench, 6),
                 "turnover": round(turnover, 4),
+                "cost": round(cost, 6),
                 "top": [str(s) for s in picked["symbol"].head(10)],
             }
         )
@@ -251,6 +269,7 @@ def regime_combo3(
         "months": len(combo_rets),
         "skipped_months": skipped,
         "regime_counts": regime_counts,
+        "cost_model": cost_model(account_size, impact_k, stamp),
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}

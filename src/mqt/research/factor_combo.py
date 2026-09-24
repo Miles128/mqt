@@ -9,7 +9,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mqt.research.costs import STAMP_DUTY_A, turnover_cost
+from mqt.research.costs import (
+    IMPACT_K,
+    STAMP_DUTY_A,
+    cost_model,
+    section_impact,
+    turnover_cost,
+)
 from mqt.research.factor_refine import DEFAULT_RISK_KEYS, neutralize_cross_section
 
 
@@ -58,11 +64,14 @@ def monthly_rebalance(
     liquidity_col: str | None = None,
     liquidity_floor: float = 0.0,
     index_fwd: dict | None = None,
+    account_size: float = 0.0,
+    impact_k: float = IMPACT_K,
 ) -> dict[str, object]:
     """月度调仓组合回测（无机器学习，纯打分排序）。
 
     每月末按加权打分选 Top K 等权持有；月度收益 = 所选股票 fwd_ret 均值；
-    换手成本 = 未重叠比例 × 2 × (fee+slippage)（双边）。
+    换手成本 = 未重叠比例 × 2 × (fee+slippage+单边冲击)（双边）。
+    account_size>0 时按开根号律扣冲击（用面板 vol20/liquidity 列），0 为关闭。
     返回净值、基准（全市场等权）、月度明细、指标。
     """
     wide = panel.copy()
@@ -115,7 +124,8 @@ def monthly_rebalance(
         turnover_total += turnover
 
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover_cost(turnover, fee, slippage, stamp)
+        impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
+        cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
         idx_ret = _index_ret(index_fwd, day)
@@ -126,6 +136,7 @@ def monthly_rebalance(
             "combo": round(combo - cost, 6),
             "benchmark": round(bench, 6),
             "turnover": round(turnover, 4),
+            "cost": round(cost, 6),
             "top": [str(s) for s in picked["symbol"].head(10)],
         }
         if idx_ret is not None:
@@ -141,6 +152,7 @@ def monthly_rebalance(
     return {
         "months": len(combo_rets),
         "skipped_months": skipped,
+        "cost_model": cost_model(account_size, impact_k, stamp),
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
@@ -231,6 +243,8 @@ def run_combo(
     stamp: float = STAMP_DUTY_A,
     train_frac: float | None = None,
     periods_per_year: int = 12,
+    account_size: float = 0.0,
+    impact_k: float = IMPACT_K,
 ) -> dict[str, object]:
     """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。
 
@@ -256,6 +270,8 @@ def run_combo(
             slippage=slippage,
             stamp=stamp,
             periods_per_year=periods_per_year,
+            account_size=account_size,
+            impact_k=impact_k,
         )
         result = {"out_of_sample": out, "train_months": len(sorted(train["date"].unique()))}
         result["weights"] = {
@@ -276,6 +292,8 @@ def run_combo(
         slippage=slippage,
         stamp=stamp,
         periods_per_year=periods_per_year,
+        account_size=account_size,
+        impact_k=impact_k,
     )
     result["weights"] = {
         k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)

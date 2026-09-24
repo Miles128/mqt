@@ -86,3 +86,21 @@ def test_async_result_is_validated_before_storage(monkeypatch) -> None:
     )
     with pytest.raises(ValidationError):
         _spawn_task(None, "ortho", lambda _: {"report": []})
+
+
+def test_impact_cost_knobs_are_part_of_the_http_contract() -> None:
+    """三个组合回测端点都要能开关冲击，且成本能回到前端类型里。"""
+    from mqt.api.routes.mining import ComboRequest
+    from mqt.api.routes.mining_signals import RegimeComboRequest, TimingComboRequest
+    from mqt.research.costs import IMPACT_K
+
+    for model in (ComboRequest, RegimeComboRequest, TimingComboRequest):
+        assert model.model_fields["account_size"].default == 1_000_000
+        assert model.model_fields["impact_k"].default == IMPACT_K
+        assert model(account_size=0.0).account_size == 0.0
+    with pytest.raises(ValidationError):
+        TimingComboRequest(account_size=-1.0)
+
+    schemas = app.openapi()["components"]["schemas"]
+    assert "cost" in schemas["ComboResultMonthly"]["properties"]
+    assert "cost_model" in schemas["ComboResult"]["properties"]

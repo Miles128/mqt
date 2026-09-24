@@ -138,3 +138,22 @@ def test_factor_timing_exposes_last_window_ic() -> None:
     )
     assert set(result["last_window_ic"]) == {"a", "b"}
     assert abs(result["last_window_ic"]["a"]) <= 1.0 + 1e-9
+
+def test_factor_timing_charges_square_root_impact() -> None:
+    """全票同波动、同成交额 → 冲击增量可手算，与当期选中了谁无关。"""
+    import math
+
+    panel = _panel()
+    panel["vol20"] = 0.4
+    panel["liquidity"] = 2.0
+    common = {
+        "window": 6, "min_abs_ic": 0.1, "top_k": 20,
+        "fee": 0.0, "slippage": 0.0, "stamp": 0.0,
+        "neutralize": False, "liquidity_col": None,
+    }
+    free = factor_timing(panel, ["a", "b"], **common)  # type: ignore[arg-type]
+    paid = factor_timing(panel, ["a", "b"], account_size=1e6, impact_k=0.5, **common)  # type: ignore[arg-type]
+    side = 0.5 * (0.4 / math.sqrt(252.0)) * math.sqrt((1e6 / 20) / 2e8)
+    for f, p in zip(free["monthly"], paid["monthly"], strict=True):
+        # 换手 t 的冲击 = t × 2 × 单边率；换手 0 的月份必须分文不扣
+        assert abs((f["combo"] - p["combo"]) - f["turnover"] * 2 * side) < 1e-6

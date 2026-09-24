@@ -660,6 +660,13 @@
       },
       "ComboRequest": {
         "properties": {
+          "account_size": {
+            "default": 1000000,
+            "description": "账户规模（元）：冲击按 √V 缩放，0=关闭",
+            "minimum": 0.0,
+            "title": "Account Size",
+            "type": "number"
+          },
           "async_run": {
             "default": true,
             "title": "Async Run",
@@ -712,6 +719,14 @@
             "minimum": 5.0,
             "title": "Horizon",
             "type": "integer"
+          },
+          "impact_k": {
+            "default": 0.5,
+            "description": "开根号律冲击系数 k（单次成交、日波动单位）",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Impact K",
+            "type": "number"
           },
           "max_stocks": {
             "default": 600,
@@ -813,6 +828,20 @@
             },
             "title": "Benchmark Equity",
             "type": "array"
+          },
+          "cost_model": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Model"
           },
           "equity": {
             "items": {
@@ -1229,6 +1258,17 @@
           "combo": {
             "title": "Combo",
             "type": "number"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
           },
           "date": {
             "title": "Date",
@@ -4355,6 +4395,13 @@
       },
       "RegimeComboRequest": {
         "properties": {
+          "account_size": {
+            "default": 1000000,
+            "description": "账户规模（元）：冲击按 √V 缩放，0=关闭",
+            "minimum": 0.0,
+            "title": "Account Size",
+            "type": "number"
+          },
           "async_run": {
             "default": true,
             "title": "Async Run",
@@ -4429,6 +4476,14 @@
             "minimum": 5.0,
             "title": "Horizon",
             "type": "integer"
+          },
+          "impact_k": {
+            "default": 0.5,
+            "description": "开根号律冲击系数 k（单次成交、日波动单位）",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Impact K",
+            "type": "number"
           },
           "max_stocks": {
             "default": 5000,
@@ -5277,6 +5332,13 @@
       },
       "TimingComboRequest": {
         "properties": {
+          "account_size": {
+            "default": 1000000,
+            "description": "账户规模（元）：冲击按 √V 缩放，0=关闭",
+            "minimum": 0.0,
+            "title": "Account Size",
+            "type": "number"
+          },
           "async_run": {
             "default": true,
             "title": "Async Run",
@@ -5335,6 +5397,14 @@
             ],
             "description": "预测跨度（交易日）；缺省按 freq 对齐：D=1/W=5/M=20",
             "title": "Horizon"
+          },
+          "impact_k": {
+            "default": 0.5,
+            "description": "开根号律冲击系数 k（单次成交、日波动单位）",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Impact K",
+            "type": "number"
           },
           "market": {
             "default": "A",

@@ -373,6 +373,7 @@ class ComboResultMonthly(ResponseModel):
     combo: float
     benchmark: float
     turnover: float
+    cost: float | None = None
     top: list[str]
     regime: str | None = None
     active_factors: list[str] | None = None
@@ -383,6 +384,7 @@ class ComboResult(ResponseModel):
     factor_keys: list[str] | None = None
     top_k: int | None = None
     weights: dict[str, float] | None = None
+    cost_model: dict[str, float] | None = None
     metrics: ComboResultMetrics
     equity: list[ComboResultEquity]
     benchmark_equity: list[ComboResultBenchmarkEquity]
@@ -408,7 +410,14 @@ class ComboResult(ResponseModel):
             value = {
                 **{
                     k: report[k]
-                    for k in ("months", "metrics", "equity", "benchmark_equity", "monthly")
+                    for k in (
+                        "months",
+                        "metrics",
+                        "equity",
+                        "benchmark_equity",
+                        "monthly",
+                        "cost_model",
+                    )
                     if k in report
                 },
                 **value,

@@ -136,3 +136,31 @@ def test_regime_combo3_switches_three_sets() -> None:
     assert result["regime_counts"] == {"bull": 3, "chop": 2, "bear": 1}
     states = {row["regime"] for row in result["monthly"]}
     assert states == {"bull", "chop", "bear"}
+
+
+def test_regime_combo_charges_impact_and_stamp() -> None:
+    """regime 组合此前漏收卖出印花税；接入 turnover_cost 后应与 combo 同口径。"""
+    import math
+
+    from mqt.research.costs import STAMP_DUTY_A
+
+    panel = _panel()
+    panel["vol20"] = 0.4
+    panel["liquidity"] = 2.0
+    dates = pd.to_datetime(panel["date"].unique())
+    common = {
+        "bull_keys": ["bull"], "bear_keys": ["bear"],
+        "bull_weights": {"bull": 1.0}, "bear_weights": {"bear": -1.0},
+        "regime": pd.Series([1] * 6, index=dates, dtype=int),
+        "top_k": 10, "fee": 0.0, "slippage": 0.0,
+    }
+    no_stamp = regime_combo(panel, stamp=0.0, **common)  # type: ignore[arg-type]
+    stamp_only = regime_combo(panel, **common)  # type: ignore[arg-type]
+    paid = regime_combo(panel, account_size=1e6, impact_k=0.5, stamp=0.0, **common)  # type: ignore[arg-type]
+    side = 0.5 * (0.4 / math.sqrt(252.0)) * math.sqrt((1e6 / 10) / 2e8)
+    for bare, taxed, impacted in zip(
+        no_stamp["monthly"], stamp_only["monthly"], paid["monthly"], strict=True
+    ):
+        t = bare["turnover"]
+        assert abs((bare["combo"] - taxed["combo"]) - t * STAMP_DUTY_A) < 1e-6
+        assert abs((bare["combo"] - impacted["combo"]) - t * 2 * side) < 1e-6

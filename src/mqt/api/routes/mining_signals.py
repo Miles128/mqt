@@ -21,6 +21,7 @@ from mqt.api.routes.mining_common import (  # noqa: F401  共享符号
 from mqt.config import DATA_START
 from mqt.db.models import Bar, ValuationBar
 from mqt.db.session import get_request_session
+from mqt.research.costs import IMPACT_K, STAMP_DUTY_A
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
 )
@@ -75,6 +76,12 @@ class RegimeComboRequest(BaseModel):
     top_k: int = Field(default=30, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    account_size: float = Field(
+        default=1_000_000, ge=0.0, description="账户规模（元）：冲击按 √V 缩放，0=关闭"
+    )
+    impact_k: float = Field(
+        default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
+    )
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
@@ -147,6 +154,8 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             fee=req.fee,
             slippage=req.slippage,
             periods_per_year=periods_per_year(req.freq),
+            account_size=req.account_size,
+            impact_k=req.impact_k,
         )
         result["chop_keys"] = chop_keys
         result["chop_weights"] = {k: round(v, 4) for k, v in chop_weights.items()}
@@ -165,6 +174,8 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             fee=req.fee,
             slippage=req.slippage,
             periods_per_year=periods_per_year(req.freq),
+            account_size=req.account_size,
+            impact_k=req.impact_k,
         )
     result["bull_keys"] = bull_keys
     result["bear_keys"] = bear_keys
@@ -218,6 +229,12 @@ class TimingComboRequest(BaseModel):
     top_k: int = Field(default=LIVE_TOP_K, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    account_size: float = Field(
+        default=1_000_000, ge=0.0, description="账户规模（元）：冲击按 √V 缩放，0=关闭"
+    )
+    impact_k: float = Field(
+        default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
+    )
     window: int = Field(default=12, ge=4, le=250, description="滚动 IC 窗口（单位=截面期数，随 freq 变化：M 期≈1 月 / W≈1 周 / D≈1 日）")
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
     mode: Literal["ic", "icir"] = Field(default="ic")
@@ -330,7 +347,9 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         train_frac=req.train_frac,
         hold_months=hold_periods(req.hold_months, req.freq),
         periods_per_year=periods_per_year(req.freq),
-        stamp=0.0 if hk else 0.0005,
+        stamp=0.0 if hk else STAMP_DUTY_A,
+        account_size=req.account_size,
+        impact_k=req.impact_k,
         neutralize=True,
         liquidity_col="liquidity" if "liquidity" in panel.columns else None,
         liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,

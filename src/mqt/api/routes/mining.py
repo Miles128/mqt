@@ -25,6 +25,7 @@ from mqt.api.routes.mining_common import router as _common_router
 from mqt.api.routes.mining_signals import router as _signals_router
 from mqt.config import DATA_START
 from mqt.db.session import get_request_session
+from mqt.research.costs import IMPACT_K
 from mqt.research.cross_section import (
     cross_sectional_ic_report,
     cross_sectional_ml,
@@ -216,6 +217,12 @@ class ComboRequest(BaseModel):
     top_k: int = Field(default=20, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
     slippage: float = Field(default=0.0, ge=0.0, le=0.01)
+    account_size: float = Field(
+        default=1_000_000, ge=0.0, description="账户规模（元）：冲击按 √V 缩放，0=关闭"
+    )
+    impact_k: float = Field(
+        default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
+    )
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
@@ -305,6 +312,8 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         slippage=req.slippage,
         train_frac=req.train_frac,
         periods_per_year=periods_per_year(req.freq),
+        account_size=req.account_size,
+        impact_k=req.impact_k,
     )
     result["factor_keys"] = factor_keys
     result["cache"] = cache

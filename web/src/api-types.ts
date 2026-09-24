@@ -1068,6 +1068,12 @@ export interface components {
         /** ComboRequest */
         ComboRequest: {
             /**
+             * Account Size
+             * @description 账户规模（元）：冲击按 √V 缩放，0=关闭
+             * @default 1000000
+             */
+            account_size: number;
+            /**
              * Async Run
              * @default true
              */
@@ -1093,6 +1099,12 @@ export interface components {
              * @default 20
              */
             horizon: number;
+            /**
+             * Impact K
+             * @description 开根号律冲击系数 k（单次成交、日波动单位）
+             * @default 0.5
+             */
+            impact_k: number;
             /**
              * Max Stocks
              * @default 600
@@ -1147,6 +1159,10 @@ export interface components {
         ComboResult: {
             /** Benchmark Equity */
             benchmark_equity: components["schemas"]["ComboResultBenchmarkEquity"][];
+            /** Cost Model */
+            cost_model?: {
+                [key: string]: number;
+            } | null;
             /** Equity */
             equity: components["schemas"]["ComboResultEquity"][];
             /** Factor Keys */
@@ -1247,6 +1263,8 @@ export interface components {
             benchmark: number;
             /** Combo */
             combo: number;
+            /** Cost */
+            cost?: number | null;
             /** Date */
             date: string;
             /** Regime */
@@ -2432,6 +2450,12 @@ export interface components {
         /** RegimeComboRequest */
         RegimeComboRequest: {
             /**
+             * Account Size
+             * @description 账户规模（元）：冲击按 √V 缩放，0=关闭
+             * @default 1000000
+             */
+            account_size: number;
+            /**
              * Async Run
              * @default true
              */
@@ -2459,6 +2483,12 @@ export interface components {
              * @default 20
              */
             horizon: number;
+            /**
+             * Impact K
+             * @description 开根号律冲击系数 k（单次成交、日波动单位）
+             * @default 0.5
+             */
+            impact_k: number;
             /**
              * Max Stocks
              * @default 5000
@@ -2774,6 +2804,12 @@ export interface components {
         /** TimingComboRequest */
         TimingComboRequest: {
             /**
+             * Account Size
+             * @description 账户规模（元）：冲击按 √V 缩放，0=关闭
+             * @default 1000000
+             */
+            account_size: number;
+            /**
              * Async Run
              * @default true
              */
@@ -2802,6 +2838,12 @@ export interface components {
              * @description 预测跨度（交易日）；缺省按 freq 对齐：D=1/W=5/M=20
              */
             horizon?: number | null;
+            /**
+             * Impact K
+             * @description 开根号律冲击系数 k（单次成交、日波动单位）
+             * @default 0.5
+             */
+            impact_k: number;
             /**
              * Market
              * @default A

@@ -13,7 +13,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from mqt.research.costs import STAMP_DUTY_A, turnover_cost
+from mqt.research.costs import (
+    IMPACT_K,
+    STAMP_DUTY_A,
+    cost_model,
+    section_impact,
+    turnover_cost,
+)
 from mqt.research.factor_combo import (
     _apply_liquidity_floor,
     _index_ret,
@@ -103,6 +109,8 @@ def factor_timing(
     liquidity_floor: float = 0.0,
     index_fwd: dict | None = None,
     periods_per_year: int = 12,
+    account_size: float = 0.0,
+    impact_k: float = IMPACT_K,
 ) -> dict[str, object]:
     """滚动 IC 因子级择时组合回测。
 
@@ -111,6 +119,7 @@ def factor_timing(
     train_frac（可选）：样本外验证模式——仅回测后 (1-train_frac) 段，
     滚动窗口允许回溯至训练段（无前瞻），结构对齐 run_combo 便于对比。
     hold_months：持有期（月）。1=每月调仓；3=季度调仓（中间月份沿用上期持仓、不计换手）。
+    account_size>0 时按开根号律扣冲击成本（用面板 vol20/liquidity 列），0 为关闭。
     """
     wide = panel.copy()
     if "fwd_ret" not in wide.columns or "date" not in wide.columns or "symbol" not in wide.columns:
@@ -215,7 +224,8 @@ def factor_timing(
         months_since_rebalance = 1
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
-        cost = turnover_cost(turnover, fee, slippage, stamp)
+        impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
+        cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
         idx_ret = _index_ret(index_fwd, day)
@@ -227,6 +237,7 @@ def factor_timing(
                 "combo": round(combo - cost, 6),
                 "benchmark": round(bench, 6),
                 "turnover": round(turnover, 4),
+                "cost": round(cost, 6),
                 "active_factors": active_keys,
                 "top": last_top,
                 **({"index": round(idx_ret, 6)} if idx_ret is not None else {}),
@@ -253,6 +264,7 @@ def factor_timing(
         "months": len(combo_rets),
         "inactive_months": inactive_months,
         "hold_months": hold_months,
+        "cost_model": cost_model(account_size, impact_k, stamp),
         "metrics": metrics,
         "factor_usage": {k: round(v / max(len(monthly_rows), 1), 4) for k, v in usage.items()},
         "last_window_ic": last_window_ic,
