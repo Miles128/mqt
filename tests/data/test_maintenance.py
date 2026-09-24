@@ -113,7 +113,7 @@ def test_prune_legacy_cache_removes_non_current_start(tmp_db) -> None:
 
 
 def test_post_download_maintenance_smoke(tmp_path, monkeypatch) -> None:
-    """后维护：清死缓存 + 重导 Parquet（隔离临时库/目录）。"""
+    """后维护：统计死缓存（不删除）+ 重导 Parquet（隔离临时库/目录）。"""
     import pathlib
 
     from sqlalchemy import create_engine
@@ -137,6 +137,10 @@ def test_post_download_maintenance_smoke(tmp_path, monkeypatch) -> None:
     from mqt.data.maintenance import post_download_maintenance
 
     out = post_download_maintenance(str(db_path), current_start="20140101")
-    assert out["legacy_cache"]["removed_rows"] == 1
+    assert out["legacy_cache"]["legacy_rows"] == 1  # merge-only：只计数上报
+    with maker() as s:
+        assert s.execute(
+            text("SELECT count(*) FROM factor_panel_cache")
+        ).scalar() == 1  # 死缓存保留，清理由 `mqt compact` 显式执行
     assert pathlib.Path(out["parquet"]["tables"][0]["path"]).exists()
     engine.dispose()

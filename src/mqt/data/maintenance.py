@@ -110,12 +110,31 @@ def prune_panel_cache(db: Session, *, keep: int = 4) -> dict[str, Any]:
     }
 
 
+def count_legacy_cache(db: Session, *, current_start: str) -> dict[str, Any]:
+    """统计"旧方案"缓存（start != 当前全局起点），只计数不删除。
+
+    自动流程调用此函数上报，由用户决定是否显式执行 `mqt compact` 清理。
+    """
+    from sqlalchemy import func
+
+    from mqt.db.models import FactorPanelCache
+
+    row = db.execute(
+        select(func.count(), func.count(func.distinct(FactorPanelCache.params_fp))).where(
+            FactorPanelCache.start != current_start
+        )
+    ).one()
+    return {"legacy_rows": int(row[0] or 0), "legacy_fingerprints": int(row[1] or 0)}
+
+
 def prune_legacy_cache(db: Session, *, current_start: str) -> dict[str, Any]:
     """删除"旧方案"缓存指纹——判定标准：start != 当前全局起点。
 
     start-agnostic 缓存恒以 DATA_START 计算并记录 start，因此 start 不等于
     当前起点的条目必然是旧指纹（含 start 的旧方案，或裁剪前的更长起点），
     新方案下永不命中 → 属死缓存，可安全删除。
+
+    注意：仅由用户显式执行 `mqt compact` 调用；自动流程只计数不上报删除。
     """
     from mqt.db.models import FactorPanelCache
 
@@ -139,10 +158,11 @@ def freelist_ratio(db: Session) -> float:
 def post_download_maintenance(
     db_path: str, *, current_start: str, do_vacuum: bool = False
 ) -> dict[str, Any]:
-    """下载完成后的自动维护：清理旧方案缓存 + 重导 Parquet（可选 VACUUM）。
+    """下载完成后的自动维护：统计死缓存数量 + 重导 Parquet（可选 VACUUM）。
 
+    数据政策（merge-only）：自动流程**只报告、不删除**。死缓存（start !=
+    当前起点）仅计数上报，由用户显式执行 `mqt compact` 清理。
     - Parquet 重导保证分析层与仓库同步（读取路径据此切 Parquet/SQLite）；
-    - 缓存清理只删"死缓存"（start != 当前起点），不误伤在用指纹；
     - VACUUM 默认关闭（需独占锁，运行期可能阻塞 API），仅显式开启时执行，
       且仅在空闲页占比 > 15% 时才做，避免无谓的全库重写。
     """
@@ -151,7 +171,7 @@ def post_download_maintenance(
     out: dict[str, Any] = {}
     session = SessionLocal()
     try:
-        out["legacy_cache"] = prune_legacy_cache(session, current_start=current_start)
+        out["legacy_cache"] = count_legacy_cache(session, current_start=current_start)
         out["cache"] = cache_stats(session)
         out["freelist_ratio"] = freelist_ratio(session)
         if do_vacuum and out["freelist_ratio"] > 0.15:

@@ -175,14 +175,34 @@ _DEFAULT_BARS_START = DATA_START  # PRD：仅保留 2014 年以来数据
 
 def _download_one(symbol: str, start: str = _DEFAULT_BARS_START) -> tuple[str, int, int, Any, str | None]:
     """进程池 worker：单只股票下载入库（akshare 新浪接口用 mini_racer JS 引擎，
-    多线程并发会崩溃，必须多进程隔离）。返回 (symbol, 下载数, 新增数, 最新日期, 错误)。"""
+    多线程并发调用会崩溃，必须多进程隔离）。返回 (symbol, 下载数, 新增数, 最新日期, 错误)。
+
+    数据政策（merge-only）：已入库区间不重复下载——
+    - 尾部新鲜（last_date 在近7日内）：直接跳过（0 网络请求）；
+    - 否则仅从 last_date + 1 天起补尾巴；头部缺口（如有）不在此处理，
+      如需回填头部请显式走全量重刷流程。
+    注意日期格式：库内为 ISO 带横线，请求 start 为紧凑格式，比较前统一。
+    """
     from mqt.data.warehouse import download_full_history, symbol_status, upsert_bars
     from mqt.db.models import UniverseStock
     from mqt.db.session import SessionLocal
 
     session = SessionLocal()
     try:
-        bars = download_full_history(symbol, start=start, fallback=False)
+        from datetime import UTC, datetime, timedelta
+
+        st = symbol_status(session, symbol)
+        fetch_start = start
+        if st is not None:
+            last = st["last_date"]
+            cutoff = (datetime.now(UTC).date() - timedelta(days=7)).isoformat()
+            if last >= cutoff:
+                return symbol, 0, 0, last, None
+            tail_start = (datetime.fromisoformat(last).date()
+                          + timedelta(days=1)).isoformat().replace("-", "")
+            if tail_start > start:
+                fetch_start = tail_start
+        bars = download_full_history(symbol, start=fetch_start, fallback=False)
         inserted = upsert_bars(session, symbol, bars)
         st = symbol_status(session, symbol)
         last_date = st["last_date"] if st else None

@@ -200,13 +200,16 @@ def upsert_bars(
     adjust: str = "qfq",
     source: str = "akshare",
 ) -> int:
-    """插入缺失日期并修正历史数据；返回新增行数（兼容已有 API）。"""
+    """只合并（merge-only）：插入缺失日期、原地修正变化值；返回新增行数。
+
+    数据政策：已入库数据不删除、不重建。缓存失效只靠 WarehouseRevision
+    令牌（指纹的一部分）——旧指纹自然 miss，不在此处删缓存行。
+    """
     from uuid import uuid4
 
-    from sqlalchemy import delete
     from sqlalchemy.dialects.sqlite import insert
 
-    from mqt.db.models import FactorPanelCache, WarehouseRevision
+    from mqt.db.models import WarehouseRevision
 
     if not bars:
         return 0
@@ -233,7 +236,7 @@ def upsert_bars(
                     setattr(row, key, value)
                     changed = True
     if changed:
-        db.execute(delete(FactorPanelCache).where(FactorPanelCache.symbol == symbol))
+        # 只 bump revision 令牌使旧缓存自然失效；不删缓存行（merge-only 政策）
         stmt = insert(WarehouseRevision).values(name="bars", token=uuid4().hex)
         db.execute(stmt.on_conflict_do_update(index_elements=["name"], set_={"token": stmt.excluded.token}))
         db.commit()

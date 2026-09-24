@@ -73,27 +73,47 @@ def fetch_csi_total_return(symbol: str = "H00300", start: str = "20140101") -> l
 def refresh_total_return_benchmark(
     db: Session, *, start: str = "20140101", price_symbol: str = "000300"
 ) -> dict[str, object]:
-    """拉取并落库全收益指数（symbol=H00300，adjust=none）。幂等 upsert。"""
-    from sqlalchemy import delete
+    """拉取并落库全收益指数（symbol=H00300，adjust=none）。
 
+    只合并（merge-only）：按 (date) 插入缺失、原地修正变化值；不删除已有行。
+    """
     tr_symbol = TOTAL_RETURN_SYMBOLS.get(price_symbol, "H00300")
     bars = fetch_csi_total_return(tr_symbol, start=start)
-    db.execute(delete(Bar).where(Bar.symbol == tr_symbol, Bar.adjust == "none"))
-    for b in bars:
-        db.add(
-            Bar(
-                symbol=tr_symbol,
-                date=date.fromisoformat(str(b["date"])),
-                open=float(b["open"]), high=float(b["high"]),
-                low=float(b["low"]), close=float(b["close"]),
-                volume=float(b["volume"] or 0.0), amount=None, change_pct=None,
-                adjust="none", source="csindex",
-            )
+    existing = {
+        r.date: r
+        for r in db.scalars(
+            select(Bar).where(Bar.symbol == tr_symbol, Bar.adjust == "none")
         )
+    }
+    inserted = updated = 0
+    for b in bars:
+        day = date.fromisoformat(str(b["date"]))
+        close = float(b["close"])
+        row = existing.get(day)
+        if row is None:
+            db.add(
+                Bar(
+                    symbol=tr_symbol,
+                    date=day,
+                    open=float(b["open"]), high=float(b["high"]),
+                    low=float(b["low"]), close=close,
+                    volume=float(b["volume"] or 0.0), amount=None, change_pct=None,
+                    adjust="none", source="csindex",
+                )
+            )
+            inserted += 1
+        elif row.close != close:
+            row.open = float(b["open"])
+            row.high = float(b["high"])
+            row.low = float(b["low"])
+            row.close = close
+            updated += 1
     db.commit()
     last = db.scalar(select(func.max(Bar.date)).where(Bar.symbol == tr_symbol))
-    logger.info("全收益指数 %s: %d 根，最新 %s", tr_symbol, len(bars), last)
-    return {"symbol": tr_symbol, "rows": len(bars), "last_date": str(last), "start": start}
+    logger.info("全收益指数 %s: 拉取 %d 根，新增 %d，修正 %d，最新 %s",
+                tr_symbol, len(bars), inserted, updated, last)
+    return {"symbol": tr_symbol, "rows": len(bars), "inserted": inserted,
+            "updated": updated, "last_date": str(last), "start": start}
 
 
 def benchmark_symbol(db: Session, price_symbol: str = "000300") -> tuple[str, str]:
