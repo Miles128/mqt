@@ -94,6 +94,9 @@ def regime_combo(
 
     regime：index 为调仓日（截面日）的 0/1 Series；截面日不在 regime
     中的期跳过（基准数据缺失）。
+
+    权重由调用方定标：train_frac 生效时须用切分点之前的区段（样本外），
+    见简报 11.8 / issue #36。
     """
     wide = panel.copy()
     if "fwd_ret" not in wide.columns or "date" not in wide.columns or "symbol" not in wide.columns:

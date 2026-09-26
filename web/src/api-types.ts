@@ -2519,8 +2519,12 @@ export interface components {
              * @default 30
              */
             top_k: number;
-            /** Train Frac */
-            train_frac?: number | null;
+            /**
+             * Train Frac
+             * @description 权重定标窗口占前多少期；None=全样本内（读数不可评估），显式传值才出样本外
+             * @default 0.6
+             */
+            train_frac: number | null;
         };
         /** RotationRequest */
         RotationRequest: {

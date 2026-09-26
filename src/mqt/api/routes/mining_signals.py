@@ -82,7 +82,10 @@ class RegimeComboRequest(BaseModel):
     impact_k: float = Field(
         default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
     )
-    train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
+    train_frac: float | None = Field(
+        default=0.6, ge=0.4, le=0.8,
+        description="权重定标窗口占前多少期；None=全样本内（读数不可评估），显式传值才出样本外",
+    )
     refresh: bool = Field(default=False)
     async_run: bool = Field(default=True)
 
@@ -114,10 +117,14 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
         raise ValueError("面板为空：请先下载全市场日线数据")
     panel = _merge_lhb_to_panel(db, panel, req.start, freq=req.freq)
 
+    calib = panel
     if req.train_frac is not None:
         from mqt.research.factor_refine import split_panel
 
         train, panel = split_panel(panel, req.train_frac)
+        if train["date"].max() >= panel["date"].min():
+            raise ValueError("训练段末日未早于回测段首日：权重仍是样本内定标")
+        calib = train
 
     bull_keys = req.bull_keys or _DEFAULT_BULL_KEYS
     bear_keys = req.bear_keys or _DEFAULT_BEAR_KEYS
@@ -126,7 +133,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     extra_factors = [f for f in factors]
     if "lhb_net_log" in panel.columns:
         extra_factors.append(FactorDef(key="lhb_net_log", name="龙虎榜净买入", expression="lhb_net_log"))
-    report = cross_sectional_ic_report(panel, extra_factors, min_abs_ic=0.0)
+    report = cross_sectional_ic_report(calib, extra_factors, min_abs_ic=0.0)
     bull_weights = combo_weights([r for r in report if r["factor"] in bull_keys])
     bear_weights = combo_weights([r for r in report if r["factor"] in bear_keys])
     if not bull_weights or not bear_weights:

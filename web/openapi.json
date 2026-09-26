@@ -4533,6 +4533,8 @@
                 "type": "null"
               }
             ],
+            "default": 0.6,
+            "description": "权重定标窗口占前多少期；None=全样本内（读数不可评估），显式传值才出样本外",
             "title": "Train Frac"
           }
         },
