@@ -29,16 +29,20 @@ JOBS: list[tuple[str, object]] = [
     ("v6_M_hold1_off", TimingComboRequest(freq="M", hold_months=1, max_stocks=5000, account_size=0.0)),
     ("v6_M_hold3_on", TimingComboRequest(freq="M", hold_months=3, max_stocks=5000)),
     ("v6_M_hold3_off", TimingComboRequest(freq="M", hold_months=3, max_stocks=5000, account_size=0.0)),
-    # v7 显式 train_frac=0.5 只为把窗口截到 87 期；它**不产生样本外**——regime-combo 切出的
-    # train 段被直接丢弃，权重仍用被回测那段自身 IC 定标（简报 11.8）。这三臂是样本内读数。
-    ("v7_regime3_on", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.5)),
-    ("v7_regime3_off", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.5, account_size=0.0)),
+    # v7 三臂：#36 修复后权重只用切分点之前那段 IC 定标 → 真样本外。
+    # train_frac=0.6 对齐全仓默认与 11.4 的 v6 口径（None 才是全样本内）。
+    # 修复前的样本内读数（27.52/25.38/7.33%）不可复现：那时后 50% 段既定标又回测。
+    ("v7_regime3_on", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.6)),
+    ("v7_regime3_off", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.6, account_size=0.0)),
     # 归因消融：关掉市值中性化 + 流动性分位剔除（两者由 6554fb0 2026-09-12 引入）
     ("v6_M_no_neutralize", TimingComboRequest(freq="M", hold_months=1, max_stocks=5000, account_size=0.0)),
     # √V 规模曲线：100 万 → 1000 万 → 1 亿，看冲击在什么规模吃掉超额
     ("v6_M_hold1_V1e7", TimingComboRequest(freq="M", hold_months=1, max_stocks=5000, account_size=1e7)),
     ("v6_M_hold1_V1e8", TimingComboRequest(freq="M", hold_months=1, max_stocks=5000, account_size=1e8)),
-    ("v7_regime3_V1e8", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.5, account_size=1e8)),
+    ("v7_regime3_V1e8", RegimeComboRequest(freq="M", three_state=True, max_stocks=5000, train_frac=0.6, account_size=1e8)),
+    # v7 周频单臂（100 万，含印花税）：horizon 自动对齐到 5 交易日，
+    # 复算按 metrics_monthly 的月度网格口径读，才能与 11.4 / 11.6 并排。
+    ("v7_W_on", RegimeComboRequest(freq="W", three_state=True, max_stocks=5000, train_frac=0.6)),
 ]
 # 这些 label 需要把 factor_timing 的中性化/流动性门槛关掉
 _NO_NEUTRALIZE = {"v6_M_no_neutralize"}
