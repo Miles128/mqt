@@ -26,17 +26,19 @@ import { StrategyParamsForm } from "./components/StrategyParamsForm";
 import { MlModelsPanel, ResearchTab } from "./components/ResearchTab";
 import { StrategyTab } from "./components/StrategyTab";
 import { PaperTab, PortfolioTab, ScreenerTab } from "./components/TradingTabs";
+import { Overview } from "./components/Overview";
 import { deleteMlModel as deleteMlModelApi, refreshFundamentals as refreshFundamentalsApi, scanBacktest } from "./api";
 import type { ParamScanResult } from "./api";
 
 const TABS = [
-  { key: "kline", label: "行情" },
-  { key: "strategies", label: "策略" },
-  { key: "backtest", label: "回测" },
-  { key: "research", label: "研究" },
-  { key: "screener", label: "扫描器" },
-  { key: "portfolio", label: "组合" },
-  { key: "paper", label: "模拟盘" },
+  { key: "overview", label: "研究简报", no: "01" },
+  { key: "kline", label: "行情", no: "02" },
+  { key: "strategies", label: "策略", no: "03" },
+  { key: "backtest", label: "回测", no: "04" },
+  { key: "screener", label: "扫描器", no: "05" },
+  { key: "portfolio", label: "组合", no: "06" },
+  { key: "paper", label: "模拟盘", no: "07" },
+  { key: "research", label: "研究台", no: "08" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -46,7 +48,7 @@ export default function App() {
   const [current, setCurrent] = useState<string>("600519");
   const [bars, setBars] = useState<Bar[]>([]);
   const [mas, setMas] = useState<number[]>([5, 10, 20]);
-  const [tab, setTab] = useState<TabKey>("kline");
+  const [tab, setTab] = useState<TabKey>("overview");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -260,49 +262,82 @@ export default function App() {
     }
   };
 
+  const showSidebar = tab === "kline" || tab === "strategies" || tab === "backtest";
+  const showRight =
+    tab === "kline" || tab === "strategies" || tab === "backtest" || tab === "research";
+  const shellClass = [
+    "shell",
+    showSidebar ? "has-sidebar" : "",
+    showRight ? "has-panel" : "",
+    tab === "overview" ? "is-overview" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <div className="app">
-      <header className="header">
+      <header className="topbar">
         <div className="brand">
-          <span className="brand-dot" />
-          MQT · QuantTrade
+          <span className="brand-mark">M</span>
+          <div className="brand-text">
+            <b>MQT</b>
+            <span>QUANT RESEARCH SYSTEM</span>
+          </div>
         </div>
-        <div className="header-meta">
-          <span>{symbols.length} 标的</span>
-          <span className="muted">API 127.0.0.1:8001</span>
+        <div className="topbar-center">
+          <span className="live-dot" />
+          AI 自主研究 · 结果优先
+        </div>
+        <div className="topbar-meta">
+          <span>{symbols.length} 标的 · 本地研究库</span>
         </div>
       </header>
-      <div className="body">
-        <Sidebar
-          symbols={symbols}
-          current={current}
-          onSelect={setCurrent}
-          onAdd={handleAdd}
-          onRefreshAll={handleRefreshAll}
-          refreshing={refreshing}
-        />
-        <main className="center">
-          <nav className="tabbar">
-            {TABS.map((t) => (
-              <button key={t.key} className={`tab${tab === t.key ? " active" : ""}`} onClick={() => setTab(t.key)}>
-                {t.label}
-              </button>
-            ))}
-          </nav>
-          {tab === "kline" && <KLineChart bars={bars} symbol={current} mas={mas} />}
-          {tab === "strategies" && <StrategyTab
-            strategies={strategies}
-            userStrategies={userStrategies}
-            factors={factors}
-            selectedKind={selectedKind}
+
+      <div className={shellClass}>
+        <nav className="rail" aria-label="主导航">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              className={`rail-item${tab === t.key ? " active" : ""}`}
+              onClick={() => setTab(t.key)}
+              aria-current={tab === t.key ? "page" : undefined}
+            >
+              <span className="rail-no">{t.no}</span>
+              <span className="rail-label">{t.label}</span>
+            </button>
+          ))}
+          <div className="rail-foot">RESEARCH<br />2026</div>
+        </nav>
+
+        {showSidebar && (
+          <Sidebar
+            symbols={symbols}
             current={current}
-            running={running}
-            onSelect={setSelectedKind}
-            onRun={executeBacktest}
-            onReloadStrategies={loadStrategies}
-            onReloadFactors={loadFactors}
-            onError={setError}
-          />}
+            onSelect={setCurrent}
+            onAdd={handleAdd}
+            onRefreshAll={handleRefreshAll}
+            refreshing={refreshing}
+          />
+        )}
+
+        <main className={`center${tab === "overview" ? " ov-center" : ""}`}>
+          {tab === "overview" && <Overview onError={setError} />}
+          {tab === "kline" && <KLineChart bars={bars} symbol={current} mas={mas} />}
+          {tab === "strategies" && (
+            <StrategyTab
+              strategies={strategies}
+              userStrategies={userStrategies}
+              factors={factors}
+              selectedKind={selectedKind}
+              current={current}
+              running={running}
+              onSelect={setSelectedKind}
+              onRun={executeBacktest}
+              onReloadStrategies={loadStrategies}
+              onReloadFactors={loadFactors}
+              onError={setError}
+            />
+          )}
           {tab === "backtest" &&
             (result ? (
               <div className="result-scroll">
@@ -315,10 +350,18 @@ export default function App() {
                     </span>
                   </div>
                   <div className="form-row">
-                    <button className="btn" disabled={running} onClick={() => void executeBacktest(result.kind, result.params)}>
+                    <button
+                      className="btn"
+                      disabled={running}
+                      onClick={() => void executeBacktest(result.kind, result.params)}
+                    >
                       {running ? "回测中…" : "重新回测"}
                     </button>
-                    <button className="btn btn-ghost" disabled={scanning || result.kind === "ml"} onClick={() => void executeScan()}>
+                    <button
+                      className="btn btn-ghost"
+                      disabled={scanning || result.kind === "ml"}
+                      onClick={() => void executeScan()}
+                    >
                       {scanning ? "扫描中…" : "参数扫描"}
                     </button>
                   </div>
@@ -328,15 +371,21 @@ export default function App() {
                 <LineChart
                   title="净值曲线"
                   series={[
-                    { name: "策略", data: result.equity, color: "#3b9eff" },
+                    { name: "策略", data: result.equity, color: "var(--accent)" },
                     ...(result.benchmark_equity.length > 0
-                      ? [{ name: `${result.benchmark ?? "基准"}`, data: result.benchmark_equity, color: "#c9a227" }]
+                      ? [
+                          {
+                            name: `${result.benchmark ?? "基准"}`,
+                            data: result.benchmark_equity,
+                            color: "var(--muted)",
+                          },
+                        ]
                       : []),
                   ]}
                 />
                 <LineChart
                   title="回撤"
-                  area={{ name: "回撤", data: result.drawdown, color: "#3b9eff" }}
+                  area={{ name: "回撤", data: result.drawdown, color: "var(--accent)" }}
                   series={[]}
                 />
                 <MonthlyHeatmap monthly={result.monthly} />
@@ -352,19 +401,26 @@ export default function App() {
             <ScreenerTab factors={factors} onError={setError} onPicks={setScreenerSymbols} />
           )}
           {tab === "portfolio" && (
-            <PortfolioTab symbols={screenerSymbols} onError={setError} onWeights={setPortfolioWeights} />
+            <PortfolioTab
+              symbols={screenerSymbols}
+              onError={setError}
+              onWeights={setPortfolioWeights}
+            />
           )}
           {tab === "paper" && <PaperTab weights={portfolioWeights} onError={setError} />}
-          {tab === "research" && <ResearchTab
-            current={current}
-            factors={factors}
-            running={running}
-            onError={setError}
-            onRunMl={executeBacktest}
-            onReloadMlModels={loadMlModels}
-            onReloadFactors={loadFactors}
-          />}
+          {tab === "research" && (
+            <ResearchTab
+              current={current}
+              factors={factors}
+              running={running}
+              onError={setError}
+              onRunMl={executeBacktest}
+              onReloadMlModels={loadMlModels}
+              onReloadFactors={loadFactors}
+            />
+          )}
         </main>
+
         {tab === "kline" && (
           <RightPanel
             symbol={current}
@@ -383,21 +439,41 @@ export default function App() {
           <aside className="right-panel">
             <div className="panel-card">
               <div className="panel-card-title">策略参数 · {current}</div>
-              <StrategyParamsForm strategy={selectedStrategy} params={params} onChange={(k, v) => setParams((p) => ({ ...p, [k]: v }))} />
+              <StrategyParamsForm
+                strategy={selectedStrategy}
+                params={params}
+                onChange={(k, v) => setParams((p) => ({ ...p, [k]: v }))}
+              />
             </div>
             <div className="panel-card">
               <div className="panel-card-title">回测配置</div>
               <label className="field">
                 <span className="field-label">手续费（单向）</span>
-                <input type="number" step="0.0001" min="0" value={fee} onChange={(e) => setFee(e.target.value)} />
+                <input
+                  type="number"
+                  step="0.0001"
+                  min="0"
+                  value={fee}
+                  onChange={(e) => setFee(e.target.value)}
+                />
               </label>
               <label className="field">
                 <span className="field-label">滑点</span>
-                <input type="number" step="0.0001" min="0" value={slippage} onChange={(e) => setSlippage(e.target.value)} />
+                <input
+                  type="number"
+                  step="0.0001"
+                  min="0"
+                  value={slippage}
+                  onChange={(e) => setSlippage(e.target.value)}
+                />
               </label>
               <label className="field">
                 <span className="field-label">对比基准 沪深300</span>
-                <input type="checkbox" checked={useBenchmark} onChange={(e) => setUseBenchmark(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={useBenchmark}
+                  onChange={(e) => setUseBenchmark(e.target.checked)}
+                />
               </label>
               <button
                 className="btn full"
@@ -440,17 +516,28 @@ export default function App() {
             </div>
           </aside>
         )}
-        {tab === "research" && <MlModelsPanel
-          models={mlModels}
-          running={running}
-          onRun={executeBacktest}
-          onDelete={async (id) => {
-            await deleteMlModelApi(id);
-            await loadMlModels();
-          }}
-          onError={setError}
-        />}
+        {tab === "research" && (
+          <MlModelsPanel
+            models={mlModels}
+            running={running}
+            onRun={executeBacktest}
+            onDelete={async (id) => {
+              await deleteMlModelApi(id);
+              await loadMlModels();
+            }}
+            onError={setError}
+          />
+        )}
       </div>
+
+      {error && tab !== "overview" && (
+        <div className="toast-note" role="status">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} aria-label="关闭提示">
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }

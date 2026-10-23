@@ -24,6 +24,7 @@ export function ComboResultPanel({
   const topK = view.top_k ?? result.top_k ?? 0;
   const usage = view.factor_usage ?? result.factor_usage;
   const lastIc = view.last_window_ic ?? result.last_window_ic;
+  const indexLabel = result.benchmark_kind === "total_return" ? "沪深300全收益" : "沪深300价格指数";
   const staleDropped = result.stale_dropped ?? [];
   const oosNote = result.out_of_sample && result.train_months != null ? ` · 训练 ${result.train_months} 期 / 样本外` : "";
 
@@ -44,7 +45,7 @@ export function ComboResultPanel({
         </div>
         {view.metrics.excess_vs_index != null && (
           <div className="metric">
-            <div className="metric-label">超额年化（沪深300）</div>
+            <div className="metric-label">超额年化（{indexLabel}）</div>
             <div className={`metric-value ${view.metrics.excess_vs_index >= 0 ? "up" : "down"}`}>
               {percent(view.metrics.excess_vs_index, 1)}
             </div>
@@ -71,6 +72,9 @@ export function ComboResultPanel({
           <div className="metric-value">{percent(view.metrics.avg_turnover, 0)}</div>
         </div>
       </div>
+      {view.metrics.index_coverage != null && view.metrics.index_coverage < 1 && (
+        <div className="muted small">指数覆盖不足（{(view.metrics.index_coverage * 100).toFixed(0)}%），暂不计算指数年化超额。</div>
+      )}
       {extra}
       <LineChart
         title={`${title ?? "月度调仓组合净值"}（${topK ? `Top${topK} · ` : ""}${view.months} 期${oosNote}）`}

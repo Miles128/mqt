@@ -43,3 +43,16 @@ it("短样本组合缺失收益统计时显示空值标记", () => {
   expect(container.textContent).toContain("—");
   expect(container.textContent).not.toMatch(/NaN|undefined/);
 });
+
+
+it("缺期指数不显示年化超额，完整全收益指数明确口径", () => {
+  const result: ComboResult = {
+    months: 2, metrics: { index_coverage: 0.5, excess_vs_index: null },
+    equity: [], benchmark_equity: [], monthly: [], benchmark_kind: "total_return",
+  };
+  const container = mount(<ComboResultPanel result={result} />);
+  expect(container.textContent).toContain("指数覆盖不足（50%）");
+  expect(container.textContent).not.toContain("超额年化（沪深300全收益）");
+  act(() => root?.render(<ComboResultPanel result={{ ...result, metrics: { index_coverage: 1, excess_vs_index: 0.02 } }} />));
+  expect(container.textContent).toContain("超额年化（沪深300全收益）");
+});
