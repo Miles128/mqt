@@ -127,6 +127,33 @@ def _compact(vacuum: bool, keep_cache: int) -> None:
         db.close()
 
 
+def _cache_report(limit: int, as_json: bool) -> None:
+    import json
+
+    from mqt.data.maintenance import cache_report, cache_stats
+
+    init_db()
+    db = get_session()
+    try:
+        stats = cache_stats(db)
+        rows = cache_report(db, limit=limit)
+    finally:
+        db.close()
+    if as_json:
+        print(json.dumps({"stats": stats, "fingerprints": rows}, ensure_ascii=False, indent=2))
+        return
+    print(
+        f"研究缓存：{stats['fingerprints']} 指纹 / {stats['rows']:,} 行 / "
+        f"{stats['blob_mb']} MB"
+    )
+    for row in rows:
+        print(
+            f"  {row['params_fp']}  {row['rows']:>5} 行  {row['mb']:>7.1f} MB  "
+            f"{row['factors']:>2} 因子  start={row['start']}  "
+            f"末日 {row['last_bar_min']}~{row['last_bar_max']}  写入 {row['computed_at']}"
+        )
+
+
 def _export_parquet(start: str) -> None:
     from mqt.data.parquet_store import export_all
     from mqt.db.session import _DATABASE_URL
@@ -136,6 +163,29 @@ def _export_parquet(start: str) -> None:
     for t in result["tables"]:
         print(f"  {t['table']}: {t['rows']:,} 行 → {t['path']}（{t['mb']} MB）")
     print(f"meta: {result['meta']}")
+
+
+def _schema(as_json: bool) -> int:
+    import json
+
+    from mqt.db.schema import schema_info
+
+    init_db()
+    db = get_session()
+    try:
+        info = schema_info(db)
+    finally:
+        db.close()
+    if as_json:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"schema v{info['stored_version'] or '?'}（代码 v{info['schema_version']}）· "
+            f"{info['tables']} 表 · {info.get('db_mb', 0)} MB"
+        )
+        if info["missing_core_tables"]:
+            print(f"缺少核心表: {info['missing_core_tables']}")
+    return 1 if info["missing_core_tables"] else 0
 
 
 def _doctor(as_json: bool) -> int:
@@ -187,6 +237,41 @@ def _restore(src: str, yes: bool) -> None:
     print("恢复结果:", restore("mqt.db", src))
 
 
+def _constituents_refresh(indices: list[str]) -> None:
+    from mqt.data.constituents import refresh_index_constituents
+
+    init_db()
+    db = get_session()
+    try:
+        result = refresh_index_constituents(db, indices)
+        for code, row in result["snapshots"].items():
+            print(
+                f"[{code}] 快照 {row['as_of']}：{row['rows']} 只"
+                f"（新增 {row['added']}，更新 {row['updated']}）"
+            )
+    finally:
+        db.close()
+
+
+def _constituents_status() -> None:
+    from mqt.data.constituents import constituent_status
+
+    init_db()
+    db = get_session()
+    try:
+        rows = constituent_status(db)
+    finally:
+        db.close()
+    if not rows:
+        print("暂无指数成分股快照。示例：mqt constituents refresh --index 000300")
+        return
+    for row in rows:
+        print(
+            f"[{row['index_code']}] {row['snapshots']} 份快照 · "
+            f"{row['first_as_of']} ~ {row['last_as_of']} · 最新 {row['latest_rows']} 只"
+        )
+
+
 def _benchmark_refresh(start: str) -> None:
     from mqt.data.benchmark import refresh_total_return_benchmark
 
@@ -224,6 +309,13 @@ def main() -> int:
     compact_cmd.add_argument("--no-vacuum", action="store_true", help="只截断 WAL，不 VACUUM")
     compact_cmd.add_argument("--keep-cache", type=int, default=4, help="保留最近 N 个缓存指纹")
 
+    cache_cmd = sub.add_parser("cache", help="研究缓存指纹明细")
+    cache_cmd.add_argument("--limit", type=int, default=20, help="最多显示 N 个指纹")
+    cache_cmd.add_argument("--json", action="store_true", help="输出 JSON")
+
+    schema_cmd = sub.add_parser("schema", help="数据库 schema 版本与核心表巡检")
+    schema_cmd.add_argument("--json", action="store_true", help="输出 JSON")
+
     doctor = sub.add_parser("doctor", help="仓库体检（数据完整性巡检）")
     doctor.add_argument("--json", action="store_true", help="输出 JSON")
 
@@ -233,6 +325,14 @@ def main() -> int:
     restore_cmd = sub.add_parser("restore", help="从备份恢复（会先留 pre-restore 备份）")
     restore_cmd.add_argument("src", help="备份文件路径")
     restore_cmd.add_argument("--yes", action="store_true", help="跳过确认")
+
+    cons_cmd = sub.add_parser("constituents", help="指数成分股快照（merge-only）")
+    cons_sub = cons_cmd.add_subparsers(dest="constituents_cmd", required=True)
+    cons_refresh = cons_sub.add_parser("refresh", help="刷新指数成分股快照")
+    cons_refresh.add_argument(
+        "--index", action="append", default=None, help="指数代码，可重复；默认 000300"
+    )
+    cons_sub.add_parser("status", help="查看已积累的成分股快照")
 
     bench_cmd = sub.add_parser(
         "benchmark-refresh", help="拉取沪深300全收益指数（含分红）作为回测基准"
@@ -257,12 +357,21 @@ def main() -> int:
             _prune(args.before, args.yes)
         elif args.cmd == "compact":
             _compact(not args.no_vacuum, args.keep_cache)
+        elif args.cmd == "cache":
+            _cache_report(args.limit, args.json)
+        elif args.cmd == "schema":
+            return _schema(args.json)
         elif args.cmd == "doctor":
             return _doctor(args.json)
         elif args.cmd == "backup":
             _backup(args.out)
         elif args.cmd == "restore":
             _restore(args.src, args.yes)
+        elif args.cmd == "constituents":
+            if args.constituents_cmd == "refresh":
+                _constituents_refresh(args.index or ["000300"])
+            else:
+                _constituents_status()
         elif args.cmd == "benchmark-refresh":
             _benchmark_refresh(args.start)
         elif args.cmd == "export-parquet":

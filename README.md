@@ -40,6 +40,10 @@ uv run mqt backup                    # 一致性备份（VACUUM INTO → backups
 uv run mqt restore <备份路径>         # 从备份恢复（自动留 pre-restore 备份）
 uv run mqt prune --before 20140101   # 裁剪起点之前的数据
 uv run mqt compact                   # WAL 截断 + VACUUM + 研究缓存淘汰
+uv run mqt cache --limit 20          # 按指纹查看缓存体积/因子数/最后更新日
+uv run mqt schema                    # 显式 schema 版本 + 核心表完整性
+uv run mqt constituents refresh --index 000300 --index 000905  # 积累指数成分股快照
+uv run mqt constituents status       # 查看已有成分股快照
 uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckDB 列式分析）
 ```
 
@@ -54,6 +58,8 @@ uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckD
 
 **观测**：API 日志为结构化单行，含请求级归因 `[req=<id>] [sid=<会话>]`（可用请求头
 `X-Request-ID` / `X-Session-ID` 传入，否则自动生成并回写 `X-Request-ID`）。
+
+**前端验收**：组件测试用 `npm --prefix web test`，真实浏览器流程用 `npm --prefix web run e2e`（Playwright，首次需 `npx playwright install chromium`）。
 
 **API 契约同步**：后端契约变更后需重新生成前端类型（CI 会做双向漂移检查）：
 

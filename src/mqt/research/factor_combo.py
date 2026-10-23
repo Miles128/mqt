@@ -12,11 +12,13 @@ import pandas as pd
 from mqt.research.costs import (
     IMPACT_K,
     STAMP_DUTY_A,
+    capacity_limit,
     cost_model,
     section_impact,
     turnover_cost,
 )
 from mqt.research.factor_refine import DEFAULT_RISK_KEYS, neutralize_cross_section
+from mqt.research.validation import deflated_sharpe_ratio
 
 
 def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
@@ -66,6 +68,7 @@ def monthly_rebalance(
     index_fwd: dict | None = None,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    max_adv_pct: float = 0.0,
 ) -> dict[str, object]:
     """月度调仓组合回测（无机器学习，纯打分排序）。
 
@@ -109,6 +112,12 @@ def monthly_rebalance(
             continue
         bench = float(group["fwd_ret"].mean()) if group["fwd_ret"].notna().any() else np.nan
         tradable = _apply_liquidity_floor(group, liquidity_col, liquidity_floor)
+        tradable = capacity_limit(
+            tradable,
+            account_size=account_size,
+            top_k=top_k,
+            max_adv_pct=max_adv_pct,
+        )
         picked = (
             tradable.sort_values("score", ascending=False)
             .dropna(subset=["fwd_ret"])
@@ -149,10 +158,11 @@ def monthly_rebalance(
         raise ValueError("无可回测期：面板截面均不足（请先下载完整月度数据）")
     metrics = _metrics(combo_rets, bench_rets, index_rets or None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / max(len(combo_rets), 1), 4)
-    return {
+    result = {
         "months": len(combo_rets),
         "skipped_months": skipped,
         "cost_model": cost_model(account_size, impact_k, stamp),
+        "capacity_model": {"max_adv_pct": float(max_adv_pct)},
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
@@ -164,6 +174,13 @@ def monthly_rebalance(
         ],
         "monthly": monthly_rows,
     }
+    if len(combo_rets) >= 3:
+        result["validation"] = deflated_sharpe_ratio(
+            combo_rets,
+            n_trials=max(1, len(factor_keys)),
+            periods_per_year=periods_per_year,
+        )
+    return result
 
 
 def _apply_liquidity_floor(group: pd.DataFrame, col: str | None, floor: float) -> pd.DataFrame:
@@ -250,6 +267,7 @@ def run_combo(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    max_adv_pct: float = 0.0,
 ) -> dict[str, object]:
     """完整组合流程：IC 报告 → ICIR 权重 → 月度调仓回测。
 
@@ -277,6 +295,7 @@ def run_combo(
             periods_per_year=periods_per_year,
             account_size=account_size,
             impact_k=impact_k,
+            max_adv_pct=max_adv_pct,
         )
         result = {"out_of_sample": out, "train_months": len(sorted(train["date"].unique()))}
         result["weights"] = {
@@ -299,6 +318,7 @@ def run_combo(
         periods_per_year=periods_per_year,
         account_size=account_size,
         impact_k=impact_k,
+        max_adv_pct=max_adv_pct,
     )
     result["weights"] = {
         k: round(v, 4) for k, v in sorted(weights.items(), key=lambda t: abs(t[1]), reverse=True)

@@ -82,6 +82,12 @@ class RegimeComboRequest(BaseModel):
     impact_k: float = Field(
         default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
     )
+    max_adv_pct: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
+    )
     train_frac: float | None = Field(
         default=0.6, ge=0.4, le=0.8,
         description="权重定标窗口占前多少期；None=全样本内（读数不可评估），显式传值才出样本外",
@@ -165,6 +171,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             periods_per_year=periods_per_year(req.freq),
             account_size=req.account_size,
             impact_k=req.impact_k,
+            max_adv_pct=req.max_adv_pct,
             index_fwd=index_fwd,
         )
         result["chop_keys"] = chop_keys
@@ -186,6 +193,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             periods_per_year=periods_per_year(req.freq),
             account_size=req.account_size,
             impact_k=req.impact_k,
+            max_adv_pct=req.max_adv_pct,
             index_fwd=index_fwd,
         )
     if req.train_frac is not None:
@@ -245,6 +253,12 @@ class TimingComboRequest(BaseModel):
     )
     impact_k: float = Field(
         default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
+    )
+    max_adv_pct: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
     )
     window: int = Field(default=12, ge=4, le=250, description="滚动 IC 窗口（单位=截面期数，随 freq 变化：M 期≈1 月 / W≈1 周 / D≈1 日）")
     min_abs_ic: float = Field(default=0.03, ge=0.0, le=0.1)
@@ -366,6 +380,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         stamp=0.0 if hk else STAMP_DUTY_A,
         account_size=req.account_size,
         impact_k=req.impact_k,
+        max_adv_pct=req.max_adv_pct,
         neutralize=True,
         liquidity_col="liquidity" if "liquidity" in panel.columns else None,
         liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,

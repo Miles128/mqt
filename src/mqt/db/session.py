@@ -53,6 +53,10 @@ def _ensure_schema() -> None:
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _ensure_schema()
+    from mqt.db.schema import ensure_schema_version
+
+    with SessionLocal() as session:
+        ensure_schema_version(session)
 
 
 def get_session() -> Session:

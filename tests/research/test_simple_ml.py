@@ -9,6 +9,14 @@ import pytest
 from mqt.expressions.engine import BUILTIN_FACTORS
 from mqt.research.simple_ml import train_ml
 
+# macOS Accelerate/BLAS 在部分 matmul 形状上会误报 divide/overflow/invalid；
+# 输入与输出均有限，属于底层 BLAS 的假阳性，与合成数据或模型结果无关。
+pytestmark = [
+    pytest.mark.filterwarnings("ignore:divide by zero encountered in matmul:RuntimeWarning"),
+    pytest.mark.filterwarnings("ignore:overflow encountered in matmul:RuntimeWarning"),
+    pytest.mark.filterwarnings("ignore:invalid value encountered in matmul:RuntimeWarning"),
+]
+
 
 @pytest.fixture
 def df() -> pd.DataFrame:

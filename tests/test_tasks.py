@@ -173,3 +173,24 @@ def test_failed_thread_start_releases_lease(maker, monkeypatch):
             run_async(MarketTaskStore(), kind="bad", total=1, body=lambda s, r: "", db_factory=maker)
     tid = run_async(MarketTaskStore(), kind="good", total=1, body=lambda s, r: "", db_factory=maker)
     assert _wait(maker, MarketTask, tid).status == "done"
+
+
+def test_recover_stale_tasks_on_startup(maker) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from mqt.tasks import recover_stale_tasks
+
+    old = datetime.now(UTC) - timedelta(hours=2)
+    with maker() as s:
+        s.add(MarketTask(kind="dead", total=1, status="running"))
+        s.add(MiningTask(kind="old", status="running", started_at=old))
+        s.add(MiningTask(kind="old_pending", status="pending", started_at=old))
+        s.add(MiningTask(kind="live", status="pending"))
+        s.commit()
+    out = recover_stale_tasks(maker, mining_stale_minutes=30)
+    assert out == {"market": "recovered", "mining": "recovered"}
+    with maker() as s:
+        assert s.query(MarketTask).one().status == "failed"
+        old_rows = s.query(MiningTask).filter(MiningTask.kind.in_(["old", "old_pending"])).all()
+        assert all(r.status == "failed" for r in old_rows)
+        assert s.query(MiningTask).filter_by(kind="live").one().status == "pending"

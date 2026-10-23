@@ -223,6 +223,12 @@ class ComboRequest(BaseModel):
     impact_k: float = Field(
         default=IMPACT_K, ge=0.0, le=5.0, description="开根号律冲击系数 k（单次成交、日波动单位）"
     )
+    max_adv_pct: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
+    )
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
     fundamental_cols: list[str] = Field(default_factory=list, max_length=12)
     train_frac: float | None = Field(default=None, ge=0.4, le=0.8)
@@ -314,6 +320,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
         periods_per_year=periods_per_year(req.freq),
         account_size=req.account_size,
         impact_k=req.impact_k,
+        max_adv_pct=req.max_adv_pct,
     )
     result["factor_keys"] = factor_keys
     result["cache"] = cache

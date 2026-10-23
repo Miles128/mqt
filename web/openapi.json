@@ -728,6 +728,14 @@
             "title": "Impact K",
             "type": "number"
           },
+          "max_adv_pct": {
+            "default": 0.0,
+            "description": "容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Max Adv Pct",
+            "type": "number"
+          },
           "max_stocks": {
             "default": 600,
             "maximum": 5000.0,
@@ -5387,6 +5395,14 @@
             "title": "Impact K",
             "type": "number"
           },
+          "max_adv_pct": {
+            "default": 0.0,
+            "description": "容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Max Adv Pct",
+            "type": "number"
+          },
           "max_stocks": {
             "default": 5000,
             "maximum": 5000.0,
@@ -6447,6 +6463,14 @@
             ],
             "title": "Market",
             "type": "string"
+          },
+          "max_adv_pct": {
+            "default": 0.0,
+            "description": "容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Max Adv Pct",
+            "type": "number"
           },
           "max_stocks": {
             "default": 5000,

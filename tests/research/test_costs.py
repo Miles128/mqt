@@ -9,6 +9,7 @@ import pandas as pd
 from mqt.research.costs import (
     IMPACT_K,
     STAMP_DUTY_A,
+    capacity_limit,
     cost_model,
     mean_impact,
     turnover_cost,
@@ -138,3 +139,60 @@ def test_monthly_rebalance_echoes_cost_model() -> None:
     )
     assert default["cost_model"]["account_size"] == 0.0
     assert paid["cost_model"] == {"account_size": 1e6, "impact_k": IMPACT_K, "stamp": 0.0}
+
+
+def test_capacity_limit_excludes_illiquid_names() -> None:
+    group = pd.DataFrame(
+        {
+            "symbol": ["S1", "S2", "S3", "S4"],
+            "score": [4.0, 3.0, 2.0, 1.0],
+            "liquidity": [2.0, 1.0, 0.1, 0.01],
+        }
+    )
+    kept = capacity_limit(
+        group, account_size=1e7, top_k=2, max_adv_pct=0.1
+    )
+    assert list(kept["symbol"]) == ["S1", "S2"]
+
+
+def test_capacity_limit_falls_back_when_too_few_eligible() -> None:
+    group = pd.DataFrame(
+        {"symbol": ["S1", "S2", "S3"], "liquidity": [0.01, 0.01, 2.0]}
+    )
+    kept = capacity_limit(group, account_size=1e8, top_k=3, max_adv_pct=0.1)
+    assert len(kept) == 3
+
+
+def test_monthly_rebalance_capacity_changes_selection() -> None:
+    rows: list[dict[str, object]] = []
+    for m in range(3):
+        day = pd.Timestamp("2024-01-31") + pd.DateOffset(months=m)
+        for i, sym in enumerate(["S1", "S2", "S3", "S4", "S5", "S6"]):
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": sym,
+                    "fwd_ret": 0.01,
+                    "mom": float(i),
+                    "liquidity": [2.0, 1.0, 0.5, 0.1, 0.05, 0.01][i],
+                    "vol20": 0.4,
+                }
+            )
+    panel = pd.DataFrame(rows)
+    free = monthly_rebalance(
+        panel, ["mom"], {"mom": 1.0}, top_k=2, fee=0.0, neutralize=False
+    )
+    capped = monthly_rebalance(
+        panel,
+        ["mom"],
+        {"mom": 1.0},
+        top_k=2,
+        fee=0.0,
+        neutralize=False,
+        account_size=1e7,
+        max_adv_pct=0.1,
+    )
+    assert free["monthly"][0]["top"][:2] == ["S6", "S5"]
+    assert capped["monthly"][0]["top"][:2] == ["S3", "S2"]
+    assert capped["capacity_model"] == {"max_adv_pct": 0.1}
+    assert 0.0 <= capped["validation"]["deflated_sharpe"] <= 1.0

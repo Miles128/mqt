@@ -40,6 +40,33 @@ def mean_impact(
     return float(np.mean(float(k) * daily_vol * np.sqrt(participation)))
 
 
+def capacity_limit(
+    group,
+    /,
+    *,
+    account_size: float,
+    top_k: int,
+    max_adv_pct: float = 0.0,
+    adv_col: str = "liquidity",
+):
+    """容量约束：单票成交额不得超过该股日均成交额的 max_adv_pct。
+
+    这是冲击成本反馈到选股的最直接形式：账户越大、top_k 越少，单票
+    目标金额越高；达不到流动性门槛的票不进入候选。若合格票不足 top_k，
+    回退到原始候选（避免整期空仓），由调用方在结果里标注。
+    """
+    if max_adv_pct <= 0 or account_size <= 0 or top_k <= 0:
+        return group
+    columns = getattr(group, "columns", ())
+    if adv_col not in columns:
+        return group
+
+    adv_yuan = group[adv_col].astype(float) * 1e8
+    target = float(account_size) / int(top_k)
+    eligible = group.loc[adv_yuan * float(max_adv_pct) >= target]
+    return eligible if len(eligible) >= top_k else group
+
+
 def section_impact(
     picked, /, *, account_size: float, top_k: int, k: float = IMPACT_K
 ) -> float:

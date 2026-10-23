@@ -1126,6 +1126,12 @@ export interface components {
              */
             impact_k: number;
             /**
+             * Max Adv Pct
+             * @description 容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭
+             * @default 0
+             */
+            max_adv_pct: number;
+            /**
              * Max Stocks
              * @default 600
              */
@@ -2787,6 +2793,12 @@ export interface components {
              */
             impact_k: number;
             /**
+             * Max Adv Pct
+             * @description 容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭
+             * @default 0
+             */
+            max_adv_pct: number;
+            /**
              * Max Stocks
              * @default 5000
              */
@@ -3185,6 +3197,12 @@ export interface components {
              * @enum {string}
              */
             market: "A" | "HK";
+            /**
+             * Max Adv Pct
+             * @description 容量约束：单票目标金额不超过该股日均成交额的比例；0=关闭
+             * @default 0
+             */
+            max_adv_pct: number;
             /**
              * Max Stocks
              * @default 5000

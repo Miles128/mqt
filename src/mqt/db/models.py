@@ -10,6 +10,16 @@ class Base(DeclarativeBase):
     pass
 
 
+class SchemaMeta(Base):
+    """显式 schema 版本：替代“只看 create_all 是否成功”的隐式判断。"""
+
+    __tablename__ = "schema_meta"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class WarehouseRevision(Base):
     """数据修订令牌，与行情写入同事务提交。"""
 
@@ -271,6 +281,27 @@ class UniverseStock(Base):
             "market": self.market,
             "status": self.status,
             "last_bar_date": self.last_bar_date.isoformat() if self.last_bar_date else None,
+        }
+
+
+class IndexConstituent(Base):
+    """指数成分股快照：按 index_code + as_of + symbol 保存，用于逐步积累历史池。"""
+
+    __tablename__ = "index_constituents"
+
+    index_code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(12), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), default="")
+    weight: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "index_code": self.index_code,
+            "as_of": self.as_of.isoformat(),
+            "symbol": self.symbol,
+            "name": self.name,
+            "weight": self.weight,
         }
 
 

@@ -16,6 +16,7 @@ import pandas as pd
 from mqt.research.costs import (
     IMPACT_K,
     STAMP_DUTY_A,
+    capacity_limit,
     cost_model,
     section_impact,
     turnover_cost,
@@ -26,6 +27,7 @@ from mqt.research.factor_combo import (
     _metrics,
     _monthly_score,
 )
+from mqt.research.validation import deflated_sharpe_ratio
 
 LIVE_HOLD_MONTHS = 3
 LIVE_TOP_K = 50
@@ -122,6 +124,7 @@ def factor_timing(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    max_adv_pct: float = 0.0,
 ) -> dict[str, object]:
     """滚动 IC 因子级择时组合回测。
 
@@ -233,6 +236,12 @@ def factor_timing(
             liquidity_col,
             liquidity_floor,
         )
+        scored = capacity_limit(
+            scored,
+            account_size=account_size,
+            top_k=top_k,
+            max_adv_pct=max_adv_pct,
+        )
         if len(scored) < top_k:
             continue
         picked = scored.sort_values("score", ascending=False).head(top_k)
@@ -301,6 +310,7 @@ def factor_timing(
         "inactive_months": inactive_months,
         "hold_months": hold_months,
         "cost_model": cost_model(account_size, impact_k, stamp),
+        "capacity_model": {"max_adv_pct": float(max_adv_pct)},
         "metrics": metrics,
         "factor_usage": {k: round(v / max(len(monthly_rows), 1), 4) for k, v in usage.items()},
         "last_window_ic": last_window_ic,
@@ -314,6 +324,12 @@ def factor_timing(
         ],
         "monthly": monthly_rows,
     }
+    if len(combo_rets) >= 3:
+        out["validation"] = deflated_sharpe_ratio(
+            combo_rets,
+            n_trials=max(1, len(factor_keys)),
+            periods_per_year=periods_per_year,
+        )
     if train_frac is not None:
         return {
             "out_of_sample": out,

@@ -32,6 +32,12 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    from mqt.db.session import SessionLocal
+    from mqt.tasks import recover_stale_tasks
+
+    recovered = recover_stale_tasks(SessionLocal)
+    if recovered:
+        logger.info("启动任务回收: %s", recovered)
     from mqt.data.auto_sync import start_auto_sync_loop
 
     start_auto_sync_loop()

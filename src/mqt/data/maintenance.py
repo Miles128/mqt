@@ -80,6 +80,55 @@ def cache_stats(db: Session) -> dict[str, Any]:
     }
 
 
+def cache_report(db: Session, *, limit: int = 20) -> list[dict[str, Any]]:
+    """按指纹列出缓存明细：行数、体积、因子数、覆盖期、写入时间。
+
+    用于判断哪些指纹该保留：优先看 computed_at 与 max_bar_date，而不是
+    只盯总 BLOB 大小。limit 只影响展示，不改变保留策略。
+    """
+    import json
+
+    from mqt.db.models import FactorPanelCache
+
+    rows = db.execute(
+        select(
+            FactorPanelCache.params_fp,
+            func.count(),
+            func.sum(
+                func.length(FactorPanelCache.values_blob)
+                + func.length(FactorPanelCache.forward_blob)
+            ),
+            func.min(FactorPanelCache.max_bar_date),
+            func.max(FactorPanelCache.max_bar_date),
+            func.max(FactorPanelCache.computed_at),
+            func.max(FactorPanelCache.factor_keys_json),
+            func.max(FactorPanelCache.start),
+        )
+        .group_by(FactorPanelCache.params_fp)
+        .order_by(func.max(FactorPanelCache.computed_at).desc())
+        .limit(limit)
+    ).all()
+    out: list[dict[str, Any]] = []
+    for fp, count, blob, first, last, computed, keys_json, start in rows:
+        try:
+            factor_count = len(json.loads(keys_json or "[]"))
+        except (TypeError, ValueError):
+            factor_count = 0
+        out.append(
+            {
+                "params_fp": fp,
+                "rows": int(count),
+                "mb": round(float(blob or 0) / 1e6, 1),
+                "factors": factor_count,
+                "start": start,
+                "last_bar_min": first.isoformat() if first else None,
+                "last_bar_max": last.isoformat() if last else None,
+                "computed_at": computed.isoformat() if computed else None,
+            }
+        )
+    return out
+
+
 def prune_panel_cache(db: Session, *, keep: int = 4) -> dict[str, Any]:
     """研究缓存淘汰：按最近写入时间保留 keep 个指纹，其余整体删除。
 

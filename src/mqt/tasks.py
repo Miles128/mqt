@@ -112,6 +112,35 @@ def run_async(
     return task_id
 
 
+def recover_stale_tasks(
+    db_factory: Callable[[], Session],
+    *,
+    mining_stale_minutes: int = 30,
+) -> dict[str, str]:
+    """进程启动时回收残留任务，而不是等下一次提交才顺手清理。
+
+    下载任务：先尝试拿文件锁；拿不到说明另一个进程正在下载，跳过，
+    绝不能误杀活任务。拿到锁则说明本进程接管，所有残留 running 均已死。
+    研究任务：按 started_at 超时回收（允许并发，无法用锁判定存活）。
+    """
+    out: dict[str, str] = {}
+    with db_factory() as session:
+        market = MarketTaskStore()
+        try:
+            release = market.acquire(session)
+        except ConflictError:
+            out["market"] = "busy"
+        else:
+            try:
+                market.reap(session)
+                out["market"] = "recovered"
+            finally:
+                release()
+        MiningTaskStore(stale_minutes=mining_stale_minutes).reap(session)
+        out["mining"] = "recovered"
+    return out
+
+
 def _message_of(result: Any) -> str:
     """body 返回值 → 任务 message（字符串直接用；dict 取 message 字段；否则空）。"""
     if isinstance(result, str):

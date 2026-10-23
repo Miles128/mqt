@@ -526,7 +526,7 @@ def _insights(
             response.OverviewInsight(
                 key="capacity",
                 title="容量墙已经出现",
-                body=f"1 亿规模对池超额 {(cap.excess_annual or 0) * 100:+.1f}%/年，最大回撤 {(cap.max_drawdown or 0) * 100:.1f}%。冲击成本尚未反馈进选股，真实容量更低。",
+                body=f"1 亿规模对池超额 {(cap.excess_annual or 0) * 100:+.1f}%/年，最大回撤 {(cap.max_drawdown or 0) * 100:.1f}%。冲击成本已计入回测，容量约束（单票≤日均成交额比例）可显式启用；历史读数默认未开启。",
                 tone="bad" if (cap.excess_annual or 0) < 0 else "warn",
             )
         )
@@ -557,6 +557,7 @@ def _insights(
 def _risks(
     strategies: list[response.OverviewStrategy],
     capacity: list[response.OverviewCapacity],
+    constituents: list[dict[str, Any]] | None = None,
 ) -> list[response.OverviewRisk]:
     cap = next((row for row in capacity if row.key == "100000000"), None)
     worst = min(
@@ -568,7 +569,7 @@ def _risks(
             key="capacity",
             title="容量",
             detail=(
-                f"1 亿规模对池超额 {(cap.excess_annual or 0) * 100:+.1f}%/年；冲击成本未反馈到选股，容量曲线是下界。"
+                f"1 亿规模对池超额 {(cap.excess_annual or 0) * 100:+.1f}%/年；容量约束可显式启用，历史曲线仍是下界。"
                 if cap
                 else "尚无规模曲线，不能把等权回测当成可容纳资金。"
             ),
@@ -587,19 +588,26 @@ def _risks(
         response.OverviewRisk(
             key="universe",
             title="历史成分股",
-            detail="股票池使用当前名单，不是历史成分股重建；退市与借壳会带来幸存者偏差。",
+            detail=(
+                f"已积累 {len(constituents)} 个指数、"
+                f"{sum(int(row['snapshots']) for row in constituents)} 份成分股快照"
+                f"（最新 {max((row['last_as_of'] or '') for row in constituents)}）；"
+                "历史回测仍用当前名单，退市与借壳会带来幸存者偏差。"
+                if constituents
+                else "股票池使用当前名单，不是历史成分股重建；退市与借壳会带来幸存者偏差。"
+            ),
             level="medium",
         ),
         response.OverviewRisk(
             key="multiplicity",
             title="多重检验",
-            detail="因子、参数与策略组合搜索量很大；尚未加入 PBO / Deflated Sharpe 等选择偏差校正。",
+            detail="因子、参数与策略组合搜索量很大；已提供 PBO / Deflated Sharpe 工具，但批量试验尚未统一折算。",
             level="medium",
         ),
         response.OverviewRisk(
             key="impact",
             title="冲击反馈",
-            detail="冲击成本计入回测，但不改变选股与持仓，真实高换手策略的容量会更低。",
+            detail="冲击成本已计入回测；容量约束（单票目标≤日均成交额比例）可显式启用，但默认关闭，高换手策略容量仍会偏低。",
             level="medium",
         ),
     ]
@@ -714,6 +722,8 @@ def build_overview(db: Session) -> response.ResearchOverview:
         "months": float(best.months) if best and best.months else None,
     }
 
+    from mqt.data.constituents import constituent_status
+
     return response.ResearchOverview(
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
         snapshot_label=snapshot_label,
@@ -729,5 +739,5 @@ def build_overview(db: Session) -> response.ResearchOverview:
         insights=_insights(factors, strategies, models, capacity, regime),
         pipeline=_pipeline(factors, strategies, capacity, data, factor_at),
         logs=_logs(tasks),
-        risks=_risks(strategies, capacity),
+        risks=_risks(strategies, capacity, constituent_status(db)),
     )

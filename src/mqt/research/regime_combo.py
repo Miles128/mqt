@@ -17,11 +17,13 @@ import pandas as pd
 from mqt.research.costs import (
     IMPACT_K,
     STAMP_DUTY_A,
+    capacity_limit,
     cost_model,
     section_impact,
     turnover_cost,
 )
 from mqt.research.factor_combo import _index_ret, _metrics, _monthly_score
+from mqt.research.validation import deflated_sharpe_ratio
 
 
 def regime_labels(bench_bars: pd.DataFrame, ma_window: int = 200) -> pd.Series:
@@ -89,6 +91,7 @@ def regime_combo(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    max_adv_pct: float = 0.0,
     index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """双因子集 regime 轮动组合：每月按该日 regime 选权重集打分调仓。
@@ -131,6 +134,9 @@ def regime_combo(
             continue
         score = _monthly_score(group, factor_keys, weights)
         group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
+        group = capacity_limit(
+            group, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
+        )
         if len(group) < top_k:
             skipped += 1
             continue
@@ -169,11 +175,12 @@ def regime_combo(
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
-    return {
+    result = {
         "months": len(combo_rets),
         "skipped_months": skipped,
         "regime_counts": regime_counts,
         "cost_model": cost_model(account_size, impact_k, stamp),
+        "capacity_model": {"max_adv_pct": float(max_adv_pct)},
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
@@ -185,6 +192,13 @@ def regime_combo(
         ],
         "monthly": monthly_rows,
     }
+    if len(combo_rets) >= 3:
+        result["validation"] = deflated_sharpe_ratio(
+            combo_rets,
+            n_trials=max(1, len(all_keys)),
+            periods_per_year=periods_per_year,
+        )
+    return result
 
 
 def regime_combo3(
@@ -204,6 +218,7 @@ def regime_combo3(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    max_adv_pct: float = 0.0,
     index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """三态 regime 轮动组合：bull/chop/bear 各用一套因子集。
@@ -242,6 +257,9 @@ def regime_combo3(
             continue
         score = _monthly_score(group, factor_keys, weights)
         group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
+        group = capacity_limit(
+            group, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
+        )
         if len(group) < top_k:
             skipped += 1
             continue
@@ -280,11 +298,12 @@ def regime_combo3(
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
-    return {
+    result = {
         "months": len(combo_rets),
         "skipped_months": skipped,
         "regime_counts": regime_counts,
         "cost_model": cost_model(account_size, impact_k, stamp),
+        "capacity_model": {"max_adv_pct": float(max_adv_pct)},
         "metrics": metrics,
         "equity": [
             {"time": m["date"], "value": round(float(v), 4)}
@@ -296,3 +315,10 @@ def regime_combo3(
         ],
         "monthly": monthly_rows,
     }
+    if len(combo_rets) >= 3:
+        result["validation"] = deflated_sharpe_ratio(
+            combo_rets,
+            n_trials=max(1, len(all_keys)),
+            periods_per_year=periods_per_year,
+        )
+    return result
