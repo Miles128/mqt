@@ -108,6 +108,11 @@ def test_run_auto_sync_chains_a_share_steps(monkeypatch: pytest.MonkeyPatch) -> 
         "mqt.data.auto_sync.refresh_universe",
         lambda _db, market="A": calls.append(f"universe:{market}") or {"total": 1},
     )
+    monkeypatch.setattr("mqt.data.auto_sync._constituents_due", lambda _db, _today: True)
+    monkeypatch.setattr(
+        "mqt.data.auto_sync.refresh_index_constituents",
+        lambda _db, codes: calls.append(f"constituents:{len(codes)}") or {"snapshots": {}},
+    )
     monkeypatch.setattr(
         "mqt.data.auto_sync.start_market_download",
         lambda _db, **kw: calls.append(f"bars:{kw['market']}:{kw['mode']}") or _Task("bars"),
@@ -126,4 +131,10 @@ def test_run_auto_sync_chains_a_share_steps(monkeypatch: pytest.MonkeyPatch) -> 
 
     result = run_auto_sync(object())
     assert result["ok"] is True
-    assert calls == ["universe:A", "bars:A:update", "lhb:20260902", "valuation"]
+    assert calls == [
+        "universe:A",
+        "constituents:4",
+        "bars:A:update",
+        "lhb:20260902",
+        "valuation",
+    ]

@@ -21,7 +21,10 @@ from mqt.errors import UpstreamError
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_INDICES = ("000300",)
+# 自动同步覆盖的宽基指数：沪深300 / 中证500 / 中证1000 / 上证50
+AUTO_INDICES = ("000300", "000905", "000852", "000016")
+DEFAULT_INDICES = AUTO_INDICES
+AUTO_REFRESH_DAYS = 30
 _CODE_COLS = ("成分券代码", "品种代码", "代码", "证券代码", "symbol", "code")
 _NAME_COLS = ("成分券名称", "品种名称", "名称", "证券名称", "name")
 _WEIGHT_COLS = ("权重", "weight", "权重(%)")
@@ -159,6 +162,13 @@ def constituents_as_of(
         "proxy": as_of is not None and snapshot_date < as_of,
         "count": len(rows),
     }
+
+
+def constituents_refresh_due(
+    last_as_of: date | None, today: date, *, days: int = AUTO_REFRESH_DAYS
+) -> bool:
+    """快照是否到期：无快照或距上次快照 >= days。"""
+    return last_as_of is None or (today - last_as_of).days >= days
 
 
 def constituent_status(db: Session) -> list[dict[str, Any]]:

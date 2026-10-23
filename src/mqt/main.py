@@ -330,7 +330,7 @@ def main() -> int:
     cons_sub = cons_cmd.add_subparsers(dest="constituents_cmd", required=True)
     cons_refresh = cons_sub.add_parser("refresh", help="刷新指数成分股快照")
     cons_refresh.add_argument(
-        "--index", action="append", default=None, help="指数代码，可重复；默认 000300"
+        "--index", action="append", default=None, help="指数代码，可重复；默认 000300/000905/000852/000016"
     )
     cons_sub.add_parser("status", help="查看已积累的成分股快照")
 

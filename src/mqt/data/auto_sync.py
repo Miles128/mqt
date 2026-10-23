@@ -12,6 +12,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from mqt.data.constituents import (
+    AUTO_INDICES,
+    constituent_status,
+    constituents_refresh_due,
+    refresh_index_constituents,
+)
 from mqt.data.universe import (
     current_task,
     refresh_universe,
@@ -110,6 +116,16 @@ def _max_lhb_date(db: Session) -> date | None:
     return db.scalar(select(func.max(LhbDetail.date)))
 
 
+def _constituents_due(db: Session, today: date) -> bool:
+    """任一自动跟踪指数超过 30 天没快照就刷新（指数调整是低频事件）。"""
+    latest = {
+        row["index_code"]: date.fromisoformat(row["last_as_of"])
+        for row in constituent_status(db)
+        if row.get("last_as_of")
+    }
+    return any(constituents_refresh_due(latest.get(code), today) for code in AUTO_INDICES)
+
+
 def _wait_task(db: Session, task_id: int, poll_sec: float = 5.0) -> MarketTask:
     while True:
         db.expire_all()
@@ -132,6 +148,13 @@ def run_auto_sync(db: Session) -> dict[str, object]:
         steps.append("universe")
     except Exception as exc:  # noqa: BLE001
         logger.warning("自动同步刷新股票池失败，继续用现有池: %s", exc)
+
+    try:
+        if _constituents_due(db, _today_sh()):
+            refresh_index_constituents(db, AUTO_INDICES)
+            steps.append("constituents")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("自动同步指数成分股失败，保留既有快照: %s", exc)
 
     try:
         bars = start_market_download(db, workers=6, mode="update", market="A")

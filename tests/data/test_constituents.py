@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from mqt.data.constituents import (
     constituent_status,
     constituents_as_of,
+    constituents_refresh_due,
     normalise_constituents,
     refresh_index_constituents,
 )
@@ -72,3 +73,9 @@ def test_refresh_upserts_same_snapshot(db) -> None:
     assert out["snapshots"]["000300"]["added"] == 1
     assert out["snapshots"]["000300"]["updated"] == 1
     assert constituents_as_of(db, "000300")["count"] == 2
+
+
+def test_constituents_refresh_due_is_monthly() -> None:
+    assert constituents_refresh_due(None, date(2026, 10, 24))
+    assert not constituents_refresh_due(date(2026, 10, 1), date(2026, 10, 24))
+    assert constituents_refresh_due(date(2026, 9, 1), date(2026, 10, 1))

@@ -42,7 +42,8 @@ uv run mqt prune --before 20140101   # 裁剪起点之前的数据
 uv run mqt compact                   # WAL 截断 + VACUUM + 研究缓存淘汰
 uv run mqt cache --limit 20          # 按指纹查看缓存体积/因子数/最后更新日
 uv run mqt schema                    # 显式 schema 版本 + 核心表完整性
-uv run mqt constituents refresh --index 000300 --index 000905  # 积累指数成分股快照
+uv run mqt constituents refresh       # 默认积累 300/500/1000/上证50 成分股快照
+# 开启 MQT_AUTO_DOWNLOAD 后，API 进程会每 30 天自动刷新 300/500/1000/上证50 快照
 uv run mqt constituents status       # 查看已有成分股快照
 uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckDB 列式分析）
 ```

@@ -105,3 +105,11 @@ def test_restore_rejects_invalid_backup(db, tmp_path) -> None:
     junk.write_bytes(b"not a database")
     with pytest.raises(Exception):
         restore(str(tmp_path / "target.db"), str(junk))
+
+
+def test_doctor_flags_missing_schema_and_constituents(db) -> None:
+    from mqt.data.doctor import run_checks
+
+    result = run_checks(db)
+    assert _level(result, "schema 版本") == "warn"
+    assert _level(result, "指数成分股快照") == "warn"

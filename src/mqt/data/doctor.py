@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -107,6 +107,39 @@ def run_checks(db: Session, *, stale_days: int = 7, stuck_hours: int = 6) -> dic
                 0 if same else 1, f"快照 {pq} vs 库内 {bars_max}")
     except Exception as exc:  # noqa: BLE001
         add("Parquet 快照", "warn", None, f"检查失败: {exc}")
+
+    # ── schema / 研究池 ──
+    from mqt.db.schema import SCHEMA_VERSION
+
+    stored_version = _one(
+        db, "SELECT value FROM schema_meta WHERE key='schema_version'"
+    )
+    if stored_version is None:
+        add("schema 版本", "warn", None, f"缺少版本记录（代码 v{SCHEMA_VERSION}）")
+    else:
+        add(
+            "schema 版本",
+            "ok" if str(stored_version) == str(SCHEMA_VERSION) else "warn",
+            0 if str(stored_version) == str(SCHEMA_VERSION) else 1,
+            f"库内 v{stored_version} / 代码 v{SCHEMA_VERSION}",
+        )
+
+    snapshot = _one(db, "SELECT MAX(as_of) FROM index_constituents")
+    if snapshot is None:
+        add("指数成分股快照", "warn", None, "尚未积累（mqt constituents refresh）")
+    else:
+        snap_date = (
+            date.fromisoformat(str(snapshot)[:10])
+            if not hasattr(snapshot, "isoformat")
+            else snapshot
+        )
+        age = (datetime.now(UTC).date() - snap_date).days
+        add(
+            "指数成分股快照",
+            "warn" if age > 45 else "ok",
+            age,
+            f"最新 {snap_date}，{age} 天前",
+        )
 
     # ── 任务 ──
     cutoff = datetime.now(UTC) - timedelta(hours=stuck_hours)
