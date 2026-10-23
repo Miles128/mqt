@@ -22,7 +22,9 @@ def _make_panel(n_stocks: int = 80, n_months: int = 18) -> pd.DataFrame:
             fwd = 0.05 * mom + rng.normal(0, 0.08)
             records.append({"date": d.strftime("%Y-%m-%d"), "symbol": f"S{s:04d}", "factor": "mom", "value": mom, "fwd_ret": fwd})
             records.append({"date": d.strftime("%Y-%m-%d"), "symbol": f"S{s:04d}", "factor": "rev", "value": rev, "fwd_ret": fwd})
-    return pd.DataFrame(records)
+    panel = pd.DataFrame(records)
+    panel["label_end"] = pd.to_datetime(panel["date"]) + pd.offsets.BDay(5)
+    return panel
 
 
 @pytest.fixture

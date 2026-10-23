@@ -1,6 +1,6 @@
 """因子面板持久化缓存：重复挖掘秒回 + 数据更新自动增量。
 
-缓存粒度 = (参数指纹, symbol)：月末截面序列，float32 BLOB 存储。
+缓存粒度 = (参数指纹, symbol)：月末截面序列，float64 BLOB 存储。
 **start-agnostic**：指纹不含 start，缓存始终按全局起点（DATA_START）计算
 全量历史，读取时按请求 start 切片——同一因子集只存一份，避免"每个 start
 各存一份"的重复膨胀（审计：#4 曾因此堆积 1.6GB / 11 个指纹）。
@@ -28,7 +28,9 @@ from mqt.research.panel_builder import (
 # 面板构建语义版本：结构变化（如月截面完整性过滤）时递增，使旧缓存自动失效
 # v5：涨停判定改由 qfq 相邻收盘推导（bars.change_pct 恒为 NULL，读列等于没过滤）
 #     → v4 及更早的面板把封死的一字板日当成可成交截面，必须重算。
-_PANEL_VERSION = "v5"
+# v6：携带真实标签结束交易日，训练和定权不得读未到期收益。
+# v7：保留计算精度，首次计算/缓存命中/部分重算使用相同数值及股票行序。
+_PANEL_VERSION = "v7"
 
 
 def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:
@@ -44,7 +46,7 @@ def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:
 
 
 def estimate_cache_mb(start: str, freq: str, n_factors: int, n_symbols: int) -> float:
-    """粗估缓存体积（MB）：截面数 × 因子数 × float32 × 股票数。
+    """粗估缓存体积（MB）：截面数 × (因子数+收益列) × float64 × 股票数。
 
     截面数按年均频率推算（D≈242 / W≈50 / M≈11），用于决定是否值得缓存。
     """
@@ -53,7 +55,7 @@ def estimate_cache_mb(start: str, freq: str, n_factors: int, n_symbols: int) -> 
     years = max(0.1, (_date.today() - _date(int(start[:4]), int(start[4:6]), int(start[6:8]))).days / 365)
     per_year = {"D": 242.0, "W": 50.0, "M": 11.0}.get(freq, 11.0)
     sections = years * per_year
-    return sections * n_factors * 4.0 * n_symbols / 1e6
+    return sections * (n_factors + 1) * 8.0 * n_symbols / 1e6
 
 
 def _slice_row(row: PanelRow, start: str) -> PanelRow:
@@ -69,6 +71,7 @@ def _slice_row(row: PanelRow, start: str) -> PanelRow:
         dates=[row.dates[i] for i in keep],
         factor_values={k: [v[i] for i in keep] for k, v in row.factor_values.items()},
         forward_returns=[row.forward_returns[i] for i in keep],
+        label_ends=[row.label_ends[i] for i in keep] if row.label_ends is not None else None,
     )
 
 
@@ -109,21 +112,21 @@ def _panel_row_pack(
 ) -> tuple[str, bytes, bytes]:
     """PanelRow → (dates_json, values_blob, forward_blob)。
 
-    values_blob = float32 (m × k) 矩阵按行展平；缺失值 = NaN。
+    values_blob = float64 (m × k) 矩阵按行展平；缺失值 = NaN。
     """
     import json
 
     m = len(row.dates)
     k = len(factor_keys)
-    vals = np.full((m, k), np.nan, dtype=np.float32)
+    vals = np.full((m, k), np.nan, dtype=np.float64)
     for j, key in enumerate(factor_keys):
         col = row.factor_values.get(key)
         if col:
-            arr = np.asarray(col, dtype=np.float32)
+            arr = np.asarray(col, dtype=np.float64)
             vals[:, j] = arr[:m]
-    fwd = np.asarray(row.forward_returns, dtype=np.float32)
+    fwd = np.asarray(row.forward_returns, dtype=np.float64)
     return (
-        json.dumps(row.dates, separators=(",", ":")),
+        json.dumps({"dates": row.dates, "label_ends": row.label_ends, "dtype": "float64"}, separators=(",", ":")),
         vals.tobytes(),
         fwd.tobytes(),
     )
@@ -139,11 +142,16 @@ def _panel_row_unpack(
     """缓存行 → PanelRow（因子列顺序与 factor_keys 对齐）。"""
     import json
 
-    dates = json.loads(dates_json)
+    payload = json.loads(dates_json)
+    dates = payload["dates"] if isinstance(payload, dict) else payload
+    label_ends = payload.get("label_ends") if isinstance(payload, dict) else None
     m = len(dates)
     k = len(factor_keys)
-    vals = np.frombuffer(values_blob, dtype=np.float32).reshape(m, k)
-    fwd = np.frombuffer(forward_blob, dtype=np.float32)
+    dtype = payload.get("dtype", "float32") if isinstance(payload, dict) else "float32"
+    if dtype not in ("float32", "float64"):
+        raise ValueError(f"未知面板缓存数值类型: {dtype}")
+    vals = np.frombuffer(values_blob, dtype=dtype).reshape(m, k)
+    fwd = np.frombuffer(forward_blob, dtype=dtype)
     factor_values: dict[str, list[float | None]] = {}
     for j, key in enumerate(factor_keys):
         col = vals[:, j]
@@ -154,6 +162,7 @@ def _panel_row_unpack(
         dates=dates,
         factor_values=factor_values,
         forward_returns=forward,
+        label_ends=label_ends,
     )
 
 
@@ -249,7 +258,8 @@ def build_panel_cached(
             symbols, factors, start=compute_start, horizon=horizon, workers=workers,
             fundamental_cols=fundamental_cols, freq=freq,
         )
-        rows_nc = [_slice_row(r, start) for r in rows_nc]
+        by_symbol_nc = {r.symbol: _slice_row(r, start) for r in rows_nc}
+        rows_nc = [by_symbol_nc[s] for s in symbols if s in by_symbol_nc]
         if stats is not None:
             stats.update({
                 "hit": 0, "computed": len(rows_nc), "params_fp": params_fp,
@@ -334,6 +344,6 @@ def build_panel_cached(
             if cached
             else None
         )
-    return _rows_to_frame([*fresh, *rows])
-
+    by_symbol = {r.symbol: r for r in [*fresh, *rows]}
+    return _rows_to_frame([by_symbol[s] for s in symbols if s in by_symbol])
 

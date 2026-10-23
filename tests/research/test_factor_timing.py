@@ -21,6 +21,7 @@ def _panel(seed: int = 7) -> pd.DataFrame:
             rows.append(
                 {
                     "date": day,
+                    "label_end": day + pd.offsets.BDay(5),
                     "symbol": f"S{i}",
                     "fwd_ret": signal[i] * 0.02 + rng.normal(scale=0.01),
                     "a": a[i],
@@ -84,7 +85,8 @@ def test_factor_timing_inactive_month_is_neutral() -> None:
         y = rng.normal(size=80)
         for i in range(80):
             rows.append(
-                {"date": day, "symbol": f"S{i}", "fwd_ret": rng.normal(scale=0.02), "x": x[i], "y": y[i]}
+                {"date": day,
+                    "label_end": day + pd.offsets.BDay(5), "symbol": f"S{i}", "fwd_ret": rng.normal(scale=0.02), "x": x[i], "y": y[i]}
             )
     panel = pd.DataFrame(rows)
     result = factor_timing(

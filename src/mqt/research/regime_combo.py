@@ -21,7 +21,7 @@ from mqt.research.costs import (
     section_impact,
     turnover_cost,
 )
-from mqt.research.factor_combo import _metrics, _monthly_score
+from mqt.research.factor_combo import _index_ret, _metrics, _monthly_score
 
 
 def regime_labels(bench_bars: pd.DataFrame, ma_window: int = 200) -> pd.Series:
@@ -89,6 +89,7 @@ def regime_combo(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """双因子集 regime 轮动组合：每月按该日 regime 选权重集打分调仓。
 
@@ -111,6 +112,7 @@ def regime_combo(
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
+    index_rets: list[float] = []
     turnover_total = 0.0
     regime_counts = {"bull": 0, "bear": 0}
     skipped = 0
@@ -144,6 +146,9 @@ def regime_combo(
         cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
+        idx_ret = _index_ret(index_fwd, day)
+        if index_fwd is not None:
+            index_rets.append(idx_ret if idx_ret is not None else float("nan"))
         regime_counts["bull" if is_bull else "bear"] += 1
         monthly_rows.append(
             {
@@ -151,6 +156,7 @@ def regime_combo(
                 "regime": "bull" if is_bull else "bear",
                 "combo": round(combo - cost, 6),
                 "benchmark": round(bench, 6),
+                "index": round(idx_ret, 6) if idx_ret is not None else None,
                 "turnover": round(turnover, 4),
                 "cost": round(cost, 6),
                 "top": [str(s) for s in picked["symbol"].head(10)],
@@ -161,7 +167,7 @@ def regime_combo(
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets, periods_per_year=periods_per_year)
+    metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
     return {
         "months": len(combo_rets),
@@ -198,6 +204,7 @@ def regime_combo3(
     periods_per_year: int = 12,
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
+    index_fwd: dict | None = None,
 ) -> dict[str, object]:
     """三态 regime 轮动组合：bull/chop/bear 各用一套因子集。
 
@@ -218,6 +225,7 @@ def regime_combo3(
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
+    index_rets: list[float] = []
     turnover_total = 0.0
     regime_counts = {"bull": 0, "chop": 0, "bear": 0}
     skipped = 0
@@ -249,6 +257,9 @@ def regime_combo3(
         cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
         bench_rets.append(bench)
+        idx_ret = _index_ret(index_fwd, day)
+        if index_fwd is not None:
+            index_rets.append(idx_ret if idx_ret is not None else float("nan"))
         regime_counts[regime_val] += 1
         monthly_rows.append(
             {
@@ -256,6 +267,7 @@ def regime_combo3(
                 "regime": regime_val,
                 "combo": round(combo - cost, 6),
                 "benchmark": round(bench, 6),
+                "index": round(idx_ret, 6) if idx_ret is not None else None,
                 "turnover": round(turnover, 4),
                 "cost": round(cost, 6),
                 "top": [str(s) for s in picked["symbol"].head(10)],
@@ -266,7 +278,7 @@ def regime_combo3(
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets, periods_per_year=periods_per_year)
+    metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
     return {
         "months": len(combo_rets),

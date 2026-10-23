@@ -172,10 +172,14 @@ def monthly_grid_metrics(rows: list[dict], *, key: str = "combo", bench_key: str
     if len(combo_m) < 2:
         return {}
     has_index = any(r.get("index") is not None for r in rows)
-    index_m = (
-        to_monthly_grid(dates, [float(r.get("index") or 0.0) for r in rows]) if has_index else None
-    )
+    index_m = None
+    complete_index = all(r.get("index") is not None and np.isfinite(float(r["index"])) for r in rows)
+    if complete_index:
+        index_m = to_monthly_grid(dates, [float(r["index"]) for r in rows])
     metrics = _metrics(combo_m, bench_m, index_m, periods_per_year=12)
+    if has_index and not complete_index:
+        metrics.update({"index_annual": None, "excess_vs_index": None,
+                        "index_coverage": sum(r.get("index") is not None for r in rows) / len(rows)})
     metrics["grid_months"] = len(combo_m)
     return metrics
 

@@ -159,6 +159,7 @@ def get_cross_panel(
         factors,
         start=start,
         horizon=horizon,
+        max_stocks=len(symbols),
         workers=workers,
         refresh=refresh,
         stats=stats,

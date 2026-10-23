@@ -106,7 +106,7 @@
 5. **任何结论必须同时声明数据窗口与口径**（起点、复权、基准类型、频率、horizon），跨窗口/跨口径不得直接沿用旧数字。
 
 ### 数据模型
-bars（日线 OHLCV 前复权，symbol+date 唯一）、universe_stocks（股票池 + 下载进度 + 行业板块）、user_factors（自定义因子）、strategies（类型+参数 JSON）、backtest_runs（参数+绩效 JSON+信号）、ml_models / ml_predictions（ML 模型与预测）、factor_panel_cache（挖掘面板缓存：参数指纹+float32 BLOB）、valuation_bars / financials（估值与财务）。独立 SQLite（mqt.db，`QUANTTRADE_DATABASE_URL`），不碰 stockresearch 的 main.db。
+bars（日线 OHLCV 前复权，symbol+date 唯一）、universe_stocks（股票池 + 下载进度 + 行业板块）、user_factors（自定义因子）、strategies（类型+参数 JSON）、backtest_runs（参数+绩效 JSON+信号）、ml_models / ml_predictions（ML 模型与预测）、factor_panel_cache（挖掘面板缓存：参数指纹+float64 BLOB，兼容读取旧 float32）、valuation_bars / financials（估值与财务）。独立 SQLite（mqt.db，`QUANTTRADE_DATABASE_URL`），不碰 stockresearch 的 main.db。
 
 ### API 端点
 FastAPI 8001：/api/v1/bars（查询/补数据）、/api/v1/strategies、/api/v1/backtests（运行/结果/参数扫描）、/api/v1/screener、/api/v1/portfolio、/api/v1/paper/*。
@@ -196,3 +196,10 @@ _本 PRD 由 `prd-first` 生成。`_(待补充)_` 处运行 `prd edit <字段>` 
 研究页面已拆为九个视图组件及对应状态 hook；API 成功响应显式建模并生成前端业务别名，研究结果在异步任务保存前校验。样本外组合报告保留原嵌套结果并提供顶层摘要，短样本缺失指标显示为暂无统计。组合上限对所有方法生效，旧 `risk_parity` 参数仅兼容波动率倒数加权。
 
 本轮验收使用合成数据、临时数据库及前端自动测试。历史耗时、股票池覆盖率、研究 IC 不作为本轮实测证据；全市场性能、真实样本策略有效性、完整前视审计、Broker 抽象、模拟盘自动调度及连续一周运行仍未验收。具体命令及结果记录于 `docs/repair-validation.md`。
+
+
+## 2026-10-08 研究可信度验收补充
+
+已实现：面板携带真实标签结束交易日；截面 ML、样本外组合/regime 训练标签必须在测试首日前到期；择时 IC 必须在决策日前完成整个截面的标签观察。面板缓存 v7 隔离旧指纹，保留 float64 精度及请求行序；历史数据及缓存不删除。研究股票池不再因内部默认值截成 3000 只。v7 策略接入指数对照，实际基准及指数覆盖率回传，基准缺期禁止年化超额推算。
+
+已验证：合成边界测试与全量回归，后端 334 项、前端 17 项；600 只技术样本及默认 v7 的 5000 只固定数据复算。后者有 4938 只有效股票，首次构建与当前缓存结果逐位一致，原始输入、PB、完整参数、依赖和源码包一并保留。运行证据不替代历史成分股审查、v6 的 4.13pp 残差归因、全 251 因子的生产性能及模拟盘连续一周运行验收。记录见 `docs/research-correctness-2026-10-08.md`。

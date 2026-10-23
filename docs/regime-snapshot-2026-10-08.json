@@ -1,0 +1,1772 @@
+{
+  "reproducible": true,
+  "elapsed_seconds": [
+    205.71823391597718,
+    207.15811999992002
+  ],
+  "result_sha256": "0ff40edd0ea31cf115cd74e6fddb5c0fc68e2003b24c1cd7e26d6a71c2ede1f0",
+  "warnings": {
+    "RuntimeWarning: divide by zero encountered in log": 98,
+    "RuntimeWarning: divide by zero encountered in matmul": 12390,
+    "RuntimeWarning: overflow encountered in matmul": 12390,
+    "RuntimeWarning: invalid value encountered in matmul": 12390
+  },
+  "snapshot_directory": "/Users/sihai/Documents/My Projects/MQT/data/research-evidence/v7-fixed-20261008",
+  "manifest_sha256": "d1c5d884e14ca333bc61a90345552ebcf5be04b327394a09851089784a5e6319",
+  "manifest": {
+    "schema_version": 1,
+    "scope": "current v7 defaults; current universe; fresh64/cached64; legacy32/3000 controls",
+    "source_database": "/Users/sihai/Documents/My Projects/MQT/mqt.db",
+    "source_sha256": "24b624cec7c694742262e2f3088a79a318c02aa0a32e14010b8d7f0e3d1d453d",
+    "git_head": "573ce18b9471e7a41a43b98f3ec5a2a32d128c3f",
+    "source_rows": 10503109,
+    "valuation_rows": 5078096,
+    "request": {
+      "freq": "M",
+      "bull_keys": null,
+      "bear_keys": null,
+      "chop_keys": null,
+      "three_state": true,
+      "max_stocks": 5000,
+      "horizon": 20,
+      "start": "20140101",
+      "top_k": 30,
+      "fee": 0.0003,
+      "slippage": 0.0,
+      "account_size": 1000000,
+      "impact_k": 0.5,
+      "train_frac": 0.6,
+      "refresh": false,
+      "async_run": false
+    },
+    "bull_keys": [
+      "a158_qtld60",
+      "a158_imax10",
+      "a158_min5",
+      "a158_ma60",
+      "reversal20",
+      "a158_roc30"
+    ],
+    "bear_keys": [
+      "a158_corr10",
+      "a158_vstd10",
+      "liquidity",
+      "a158_cord5",
+      "kup",
+      "amount_zscore",
+      "klow",
+      "amplitude",
+      "a158_beta5"
+    ],
+    "chop_keys": [
+      "a158_corr10",
+      "a158_vstd10",
+      "liquidity",
+      "pb",
+      "reversal20"
+    ],
+    "factor_definitions": [
+      {
+        "key": "vol",
+        "name": "年化波动",
+        "expression": "close.pct_change().rolling(20).std() * sqrt(252)",
+        "group": "波动",
+        "category": "技术面"
+      },
+      {
+        "key": "amount_zscore",
+        "name": "成交额异动",
+        "expression": "amount_zscore(amount, 20)",
+        "group": "量价",
+        "category": "技术面"
+      },
+      {
+        "key": "liquidity",
+        "name": "成交额均值",
+        "expression": "amount.rolling(20).mean() / 1e8",
+        "group": "量价",
+        "category": "技术面"
+      },
+      {
+        "key": "amplitude",
+        "name": "振幅",
+        "expression": "(high.rolling(5).max() - low.rolling(5).min()) / close",
+        "group": "形态",
+        "category": "技术面"
+      },
+      {
+        "key": "pb",
+        "name": "市净率",
+        "expression": "pb",
+        "group": "估值",
+        "category": "基本面"
+      },
+      {
+        "key": "market_cap",
+        "name": "总市值",
+        "expression": "log(total_mv)",
+        "group": "估值",
+        "category": "基本面"
+      },
+      {
+        "key": "reversal20",
+        "name": "反转(20)（兼容别名）",
+        "expression": "close.shift(20) / close - 1",
+        "group": "反转",
+        "category": "技术面"
+      },
+      {
+        "key": "vol20",
+        "name": "年化波动(20)（兼容别名）",
+        "expression": "close.pct_change().rolling(20).std() * sqrt(252)",
+        "group": "波动",
+        "category": "技术面"
+      },
+      {
+        "key": "kup",
+        "name": "K线形态-上影",
+        "expression": "(high-greater(open,close))/open",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "klow",
+        "name": "K线形态-下影",
+        "expression": "(less(open,close)-low)/open",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_beta5",
+        "name": "BETA5",
+        "expression": "ts_slope(close,5)/close",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_min5",
+        "name": "MIN5",
+        "expression": "low.rolling(5).min()/close",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_cord5",
+        "name": "CORD5",
+        "expression": "corr_ret(close,volume,5)",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_imax10",
+        "name": "IMAX10",
+        "expression": "ts_idx_max(high,10)/10",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_vstd10",
+        "name": "VSTD10",
+        "expression": "vstd(volume,10)",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_corr10",
+        "name": "CORR10",
+        "expression": "close.rolling(10).corr(volume)",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_roc30",
+        "name": "ROC30",
+        "expression": "close.shift(30)/close",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_ma60",
+        "name": "MA60",
+        "expression": "close.rolling(60).mean()/close",
+        "group": "a158",
+        "category": "技术面"
+      },
+      {
+        "key": "a158_qtld60",
+        "name": "QTLD60",
+        "expression": "ts_quantile(close,60,0.2)/close",
+        "group": "a158",
+        "category": "技术面"
+      }
+    ],
+    "panel_policy": {
+      "freq": "M",
+      "horizon": 20,
+      "per_stock_bar_limit": 3000,
+      "fundamental_cols": [
+        "pb"
+      ],
+      "warmup_days": 365
+    },
+    "regime_policy": {
+      "ma_window": 200,
+      "band_pct": 0.02,
+      "confirm_days": 3
+    },
+    "scenarios": [
+      0.0,
+      1000000.0,
+      100000000.0
+    ],
+    "environment": {
+      "python": "3.12.13 (main, Mar  3 2026, 12:39:30) [Clang 21.0.0 (clang-2100.0.123.102)]",
+      "sqlite": "3.53.2",
+      "numpy": "2.2.6",
+      "pandas": "3.0.5",
+      "duckdb": "1.5.5",
+      "SQLAlchemy": "2.0.51",
+      "scikit-learn": "1.9.0"
+    }
+  },
+  "symbols_sha256": "1bff6d4f7668b887f3646150b9d752f51be3a52c9fad893b53e1699851a4ba99",
+  "file_hashes": {
+    "bars-000.parquet": "6bf1e71d44df3fff52470be7ac5355779334268cb44ff5f48b333ac20981fef9",
+    "pb-000.parquet": "76327db1cc3d079191cd46e0ff7e31f2075ee68f64675fedbb211c44a7d395b3",
+    "bars-001.parquet": "1e537df2e68645ad5d62a819c177531b0b80ba306345dd59a7ff701361e93ac7",
+    "pb-001.parquet": "6a0aafa74291acff5d2e244a529f89a3715f598aaf3eb8c61990452eaa27f755",
+    "bars-002.parquet": "7d17ba934c7b8e59b147c4de93650121b39440c8361e1f583cadd466416fcafd",
+    "pb-002.parquet": "222831a4ec757bac4d86db7d291d3f7a43300267ac7fe4065ecb0ffb1381d52f",
+    "bars-003.parquet": "80c656b5c5f38bf3c4c7324274daeab9f8569bc854ad40c77b1d286b15490320",
+    "pb-003.parquet": "4606ce726b941573846c8885a0149c13d6a0a4e953bc683786df74481947ea49",
+    "bars-004.parquet": "ff96378566a867931365b5ee8649c0bb9a9fb93d0c91387cea75284c967b37f2",
+    "pb-004.parquet": "9201d1913936f325855bdc2ece60c0b809c77a089b9b92363c26b64dfa4c01e2",
+    "bars-005.parquet": "3b79794e610b47ee3ae44559c1fadf7cf3148d9bd421fa40145febba0d353134",
+    "pb-005.parquet": "3e13a2edebeab3c5ad6ac42febb40550777a98e801fc5b646c45dc40a2b94528",
+    "bars-006.parquet": "0cc38a5bb805716c79db67f26a3975e4043a02ad0f9ee74fd167aa84856f0ada",
+    "pb-006.parquet": "988c5fd4e2502138636fabfd015a4e56df0f187947eaca545e0280885de0d43f",
+    "bars-007.parquet": "d1defc98bdcfe8416841136465f00c4cf587a566c4031a807db768596754abb5",
+    "pb-007.parquet": "62840eb2a5db5b6b48822f958cd4a6934066b79e1a186ee23b1d6c1aae5cc7af",
+    "bars-008.parquet": "c2a85ac022c02093ae9a3ce2741bdba6e8c329131ef9160df5661396a960a7ef",
+    "pb-008.parquet": "6d143114d3d67413f1a32904ac72afbda9e33667d6efe81410b26f2bb7e744b4",
+    "bars-009.parquet": "054c2d147c22d7023849688bce6d56490cc92bccfdd67f55e436d4394175b69f",
+    "pb-009.parquet": "fb9471cf7763562be955bca41868101cef9207d93740080fb9fcd8ca1b1d499c",
+    "bars-010.parquet": "3b1891f5b63619cd3f235e75e1d159283a34b0d58c237a710dc85d3dcbba6525",
+    "pb-010.parquet": "228f6c20c6dcfcbf51a07213f44b5c243d4cb875d044451568e1006ff17dea1c",
+    "bars-011.parquet": "922b6590aa9aa63481faa1a81b6685f2d86351ae933c77d5ac42347df3be2301",
+    "pb-011.parquet": "a614872c455ee8b5a2aa0c5179bbd015b412f7b10f8cdd3569d9181743380963",
+    "bars-012.parquet": "9ba44fa84f933e4556619df07438203d74a12c1ba1c7a319203156880f9649b5",
+    "pb-012.parquet": "f0412e3ff1bcfdfcb302518a7c209e89b21713da752a4c3de992c7954bf9d55c",
+    "bars-013.parquet": "b178f207ca533d5e2ec976bb77bc842e4f5e0dc3d0f1e1470306107b9b6ac113",
+    "pb-013.parquet": "e320db232b3b3ae5c3e7c96cdb6cb6643e7fe879381ffb118390c50c7c7c2198",
+    "bars-014.parquet": "0a972467bffc5963693c3673813fac201e1e9605e9b604674cb13adf0d1be41e",
+    "pb-014.parquet": "767df9cdb64f4e12f19908d67f1791ff29b897f8811e703647c89178ea477950",
+    "bars-015.parquet": "b444a3319dab967207efa1f58baf335f909f58f959cdc1df4003ff06ec2c251e",
+    "pb-015.parquet": "f0b266f7dd28ae40ff2820eaa3f96032c19e7208efa25a4256d3f7f6581d5b6d",
+    "bars-016.parquet": "61849da59efbdf7c45de32ab22cd5b2135b41e0f3b5afeee197b1c7ba596a666",
+    "pb-016.parquet": "f8d444a7a277e3d37929808e1a7a1e2c87cc116a35ed6238ed0ca474954949cf",
+    "bars-017.parquet": "5cb069193283122469810b0c8980389678c621bbbbd9c429dd09bb1f3c0aa100",
+    "pb-017.parquet": "67d789879b019d3dc604f88e028ac31c27197d67185e7191270b9c52fbcbdfc8",
+    "bars-018.parquet": "d2d53f136924c9f7b2188130fda7bc033751d7f3f34d15e846a6145946d73fee",
+    "pb-018.parquet": "aaec410611fdb34906a75b73d955d089ac331a0f6cc0ab603a96374111fc3ce0",
+    "bars-019.parquet": "caf9e6dfd5f5864fac5efcf1cbfe9e96f575816ec4d214069b2121a84cd94118",
+    "pb-019.parquet": "d5ba9b40d206c72300082f6a89986d23c2a73d70a29d7992da6132da21808a7c",
+    "bars-020.parquet": "99e278ac2cc84004b985c2ccb560e580ae517a7e7526e75226f1ade36f8290ab",
+    "pb-020.parquet": "a18a0b4db0055cc5264b12f2671a424b105b6d63f195da9296b44140c27ab9d0",
+    "bars-021.parquet": "77e6c4b1b60ebbe46e337f48577a601cde1829e295ed69998ea3ac4545315cbc",
+    "pb-021.parquet": "d1c2c5abaff19214e1e29df76c0a496f67eed4f8befffacd36e2a4aa17024099",
+    "bars-022.parquet": "22b50e8a7a5ea7a2cad96f55680f5d5024d058db7d7df065f5148a51dcaadcae",
+    "pb-022.parquet": "7d088170477fc1a78b7f9e448b98af02445a058491f028eb86e017c1ff2f201e",
+    "bars-023.parquet": "ddcba4a41c2a57b7a66875d455dfd3fe921108dc72ed337225474bd6be645225",
+    "pb-023.parquet": "4b1a32f4ab99f7f24684958e57ea8c53cdd94863cf85d882d67cacfe00db88ed",
+    "bars-024.parquet": "9c6826f803e2b3dd22638ae2b85e756fb20633e7ba6724ce874da9ca85b0f9d3",
+    "pb-024.parquet": "a495380400a6ea9b1136505c39dac29e579ebf5826161beddc6bd8f238e9686a",
+    "benchmark.parquet": "0b8f88179c41f959275614dcdc780710e27dc0663a88fd1ef710de0a69c68c6c",
+    "source.zip": "7d59594ee7c2e2508dfc095a2fd55e247023833ab47e0b6c35bf282b1409870e"
+  },
+  "results": {
+    "fresh64": {
+      "panel_rows": 506653,
+      "panel_stocks": 4938,
+      "label_timing": {
+        "policy": "label_end < decision_date",
+        "train_rows": 183259,
+        "purged_rows": 3349,
+        "train_last_label_end": "2020-08-24",
+        "test_start": "2020-08-28"
+      },
+      "weights": {
+        "bull": {
+          "a158_ma60": 0.1899029895070283,
+          "a158_qtld60": 0.19651554147693526,
+          "a158_roc30": 0.1779845575133637,
+          "reversal20": 0.175212829142744,
+          "a158_min5": 0.17026331419520885,
+          "a158_imax10": 0.09012076816471985
+        },
+        "bear": {
+          "liquidity": -0.1589431336305317,
+          "a158_vstd10": -0.1299989126889203,
+          "a158_corr10": -0.15152767206697837,
+          "amplitude": -0.08526693487006634,
+          "a158_cord5": -0.14178536479286727,
+          "klow": -0.12171360226160705,
+          "kup": -0.09711862563879527,
+          "amount_zscore": -0.07930847015331087,
+          "a158_beta5": -0.034337283896922914
+        },
+        "chop": {
+          "liquidity": -0.27144767139567705,
+          "a158_vstd10": -0.22201589541706898,
+          "reversal20": 0.16433930030453836,
+          "a158_corr10": -0.25878333209537246,
+          "pb": -0.08341380078734309
+        }
+      },
+      "benchmark_kind": "total_return",
+      "ic_report": [
+        {
+          "factor": "liquidity",
+          "name": "成交额均值",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.1122,
+          "ic_ir": -0.7309,
+          "ic_positive_ratio": 0.2105,
+          "samples": 76
+        },
+        {
+          "factor": "a158_vstd10",
+          "name": "VSTD10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0933,
+          "ic_ir": -0.5978,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "vol",
+          "name": "年化波动",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "vol20",
+          "name": "年化波动(20)（兼容别名）",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "a158_ma60",
+          "name": "MA60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.08,
+          "ic_ir": 0.4796,
+          "ic_positive_ratio": 0.6575,
+          "samples": 73
+        },
+        {
+          "factor": "a158_qtld60",
+          "name": "QTLD60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0786,
+          "ic_ir": 0.4963,
+          "ic_positive_ratio": 0.6301,
+          "samples": 73
+        },
+        {
+          "factor": "a158_roc30",
+          "name": "ROC30",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.071,
+          "ic_ir": 0.4495,
+          "ic_positive_ratio": 0.6667,
+          "samples": 75
+        },
+        {
+          "factor": "reversal20",
+          "name": "反转(20)（兼容别名）",
+          "group": "反转",
+          "category": "技术面",
+          "ic_mean": 0.0684,
+          "ic_ir": 0.4425,
+          "ic_positive_ratio": 0.6579,
+          "samples": 76
+        },
+        {
+          "factor": "a158_corr10",
+          "name": "CORR10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0637,
+          "ic_ir": -0.6968,
+          "ic_positive_ratio": 0.1711,
+          "samples": 76
+        },
+        {
+          "factor": "amplitude",
+          "name": "振幅",
+          "group": "形态",
+          "category": "技术面",
+          "ic_mean": -0.0622,
+          "ic_ir": -0.3921,
+          "ic_positive_ratio": 0.3158,
+          "samples": 76
+        },
+        {
+          "factor": "a158_min5",
+          "name": "MIN5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0534,
+          "ic_ir": 0.43,
+          "ic_positive_ratio": 0.6842,
+          "samples": 76
+        },
+        {
+          "factor": "a158_cord5",
+          "name": "CORD5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.05,
+          "ic_ir": -0.652,
+          "ic_positive_ratio": 0.2632,
+          "samples": 76
+        },
+        {
+          "factor": "klow",
+          "name": "K线形态-下影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0442,
+          "ic_ir": -0.5597,
+          "ic_positive_ratio": 0.2368,
+          "samples": 76
+        },
+        {
+          "factor": "pb",
+          "name": "市净率",
+          "group": "估值",
+          "category": "基本面",
+          "ic_mean": -0.0423,
+          "ic_ir": -0.2246,
+          "ic_positive_ratio": 0.4737,
+          "samples": 76
+        },
+        {
+          "factor": "kup",
+          "name": "K线形态-上影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0361,
+          "ic_ir": -0.4466,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "amount_zscore",
+          "name": "成交额异动",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.0335,
+          "ic_ir": -0.3647,
+          "ic_positive_ratio": 0.3816,
+          "samples": 76
+        },
+        {
+          "factor": "a158_beta5",
+          "name": "BETA5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0217,
+          "ic_ir": -0.1579,
+          "ic_positive_ratio": 0.4342,
+          "samples": 76
+        },
+        {
+          "factor": "a158_imax10",
+          "name": "IMAX10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0203,
+          "ic_ir": 0.2276,
+          "ic_positive_ratio": 0.5526,
+          "samples": 76
+        }
+      ],
+      "scenarios": {
+        "0": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 0.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "1000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 1000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "100000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 100000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        }
+      }
+    },
+    "cached64": {
+      "panel_rows": 506653,
+      "panel_stocks": 4938,
+      "label_timing": {
+        "policy": "label_end < decision_date",
+        "train_rows": 183259,
+        "purged_rows": 3349,
+        "train_last_label_end": "2020-08-24",
+        "test_start": "2020-08-28"
+      },
+      "weights": {
+        "bull": {
+          "a158_ma60": 0.1899029895070283,
+          "a158_qtld60": 0.19651554147693526,
+          "a158_roc30": 0.1779845575133637,
+          "reversal20": 0.175212829142744,
+          "a158_min5": 0.17026331419520885,
+          "a158_imax10": 0.09012076816471985
+        },
+        "bear": {
+          "liquidity": -0.1589431336305317,
+          "a158_vstd10": -0.1299989126889203,
+          "a158_corr10": -0.15152767206697837,
+          "amplitude": -0.08526693487006634,
+          "a158_cord5": -0.14178536479286727,
+          "klow": -0.12171360226160705,
+          "kup": -0.09711862563879527,
+          "amount_zscore": -0.07930847015331087,
+          "a158_beta5": -0.034337283896922914
+        },
+        "chop": {
+          "liquidity": -0.27144767139567705,
+          "a158_vstd10": -0.22201589541706898,
+          "reversal20": 0.16433930030453836,
+          "a158_corr10": -0.25878333209537246,
+          "pb": -0.08341380078734309
+        }
+      },
+      "benchmark_kind": "total_return",
+      "ic_report": [
+        {
+          "factor": "liquidity",
+          "name": "成交额均值",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.1122,
+          "ic_ir": -0.7309,
+          "ic_positive_ratio": 0.2105,
+          "samples": 76
+        },
+        {
+          "factor": "a158_vstd10",
+          "name": "VSTD10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0933,
+          "ic_ir": -0.5978,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "vol",
+          "name": "年化波动",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "vol20",
+          "name": "年化波动(20)（兼容别名）",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "a158_ma60",
+          "name": "MA60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.08,
+          "ic_ir": 0.4796,
+          "ic_positive_ratio": 0.6575,
+          "samples": 73
+        },
+        {
+          "factor": "a158_qtld60",
+          "name": "QTLD60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0786,
+          "ic_ir": 0.4963,
+          "ic_positive_ratio": 0.6301,
+          "samples": 73
+        },
+        {
+          "factor": "a158_roc30",
+          "name": "ROC30",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.071,
+          "ic_ir": 0.4495,
+          "ic_positive_ratio": 0.6667,
+          "samples": 75
+        },
+        {
+          "factor": "reversal20",
+          "name": "反转(20)（兼容别名）",
+          "group": "反转",
+          "category": "技术面",
+          "ic_mean": 0.0684,
+          "ic_ir": 0.4425,
+          "ic_positive_ratio": 0.6579,
+          "samples": 76
+        },
+        {
+          "factor": "a158_corr10",
+          "name": "CORR10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0637,
+          "ic_ir": -0.6968,
+          "ic_positive_ratio": 0.1711,
+          "samples": 76
+        },
+        {
+          "factor": "amplitude",
+          "name": "振幅",
+          "group": "形态",
+          "category": "技术面",
+          "ic_mean": -0.0622,
+          "ic_ir": -0.3921,
+          "ic_positive_ratio": 0.3158,
+          "samples": 76
+        },
+        {
+          "factor": "a158_min5",
+          "name": "MIN5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0534,
+          "ic_ir": 0.43,
+          "ic_positive_ratio": 0.6842,
+          "samples": 76
+        },
+        {
+          "factor": "a158_cord5",
+          "name": "CORD5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.05,
+          "ic_ir": -0.652,
+          "ic_positive_ratio": 0.2632,
+          "samples": 76
+        },
+        {
+          "factor": "klow",
+          "name": "K线形态-下影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0442,
+          "ic_ir": -0.5597,
+          "ic_positive_ratio": 0.2368,
+          "samples": 76
+        },
+        {
+          "factor": "pb",
+          "name": "市净率",
+          "group": "估值",
+          "category": "基本面",
+          "ic_mean": -0.0423,
+          "ic_ir": -0.2246,
+          "ic_positive_ratio": 0.4737,
+          "samples": 76
+        },
+        {
+          "factor": "kup",
+          "name": "K线形态-上影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0361,
+          "ic_ir": -0.4466,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "amount_zscore",
+          "name": "成交额异动",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.0335,
+          "ic_ir": -0.3647,
+          "ic_positive_ratio": 0.3816,
+          "samples": 76
+        },
+        {
+          "factor": "a158_beta5",
+          "name": "BETA5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0217,
+          "ic_ir": -0.1579,
+          "ic_positive_ratio": 0.4342,
+          "samples": 76
+        },
+        {
+          "factor": "a158_imax10",
+          "name": "IMAX10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0203,
+          "ic_ir": 0.2276,
+          "ic_positive_ratio": 0.5526,
+          "samples": 76
+        }
+      ],
+      "scenarios": {
+        "0": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 0.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "1000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 1000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "100000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 100000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        }
+      }
+    },
+    "legacy32": {
+      "panel_rows": 506653,
+      "panel_stocks": 4938,
+      "label_timing": {
+        "policy": "label_end < decision_date",
+        "train_rows": 183259,
+        "purged_rows": 3349,
+        "train_last_label_end": "2020-08-24",
+        "test_start": "2020-08-28"
+      },
+      "weights": {
+        "bull": {
+          "a158_ma60": 0.1899029895070283,
+          "a158_qtld60": 0.19651554147693526,
+          "a158_roc30": 0.1779845575133637,
+          "reversal20": 0.175212829142744,
+          "a158_min5": 0.17026331419520885,
+          "a158_imax10": 0.09012076816471985
+        },
+        "bear": {
+          "liquidity": -0.1589431336305317,
+          "a158_vstd10": -0.1299989126889203,
+          "a158_corr10": -0.15152767206697837,
+          "amplitude": -0.08526693487006634,
+          "a158_cord5": -0.14178536479286727,
+          "klow": -0.12171360226160705,
+          "kup": -0.09711862563879527,
+          "amount_zscore": -0.07930847015331087,
+          "a158_beta5": -0.034337283896922914
+        },
+        "chop": {
+          "liquidity": -0.27144767139567705,
+          "a158_vstd10": -0.22201589541706898,
+          "reversal20": 0.16433930030453836,
+          "a158_corr10": -0.25878333209537246,
+          "pb": -0.08341380078734309
+        }
+      },
+      "benchmark_kind": "total_return",
+      "ic_report": [
+        {
+          "factor": "liquidity",
+          "name": "成交额均值",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.1122,
+          "ic_ir": -0.7309,
+          "ic_positive_ratio": 0.2105,
+          "samples": 76
+        },
+        {
+          "factor": "a158_vstd10",
+          "name": "VSTD10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0933,
+          "ic_ir": -0.5978,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "vol",
+          "name": "年化波动",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "vol20",
+          "name": "年化波动(20)（兼容别名）",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.0816,
+          "ic_ir": -0.475,
+          "ic_positive_ratio": 0.2763,
+          "samples": 76
+        },
+        {
+          "factor": "a158_ma60",
+          "name": "MA60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.08,
+          "ic_ir": 0.4796,
+          "ic_positive_ratio": 0.6575,
+          "samples": 73
+        },
+        {
+          "factor": "a158_qtld60",
+          "name": "QTLD60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0786,
+          "ic_ir": 0.4963,
+          "ic_positive_ratio": 0.6301,
+          "samples": 73
+        },
+        {
+          "factor": "a158_roc30",
+          "name": "ROC30",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.071,
+          "ic_ir": 0.4495,
+          "ic_positive_ratio": 0.6667,
+          "samples": 75
+        },
+        {
+          "factor": "reversal20",
+          "name": "反转(20)（兼容别名）",
+          "group": "反转",
+          "category": "技术面",
+          "ic_mean": 0.0684,
+          "ic_ir": 0.4425,
+          "ic_positive_ratio": 0.6579,
+          "samples": 76
+        },
+        {
+          "factor": "a158_corr10",
+          "name": "CORR10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0637,
+          "ic_ir": -0.6968,
+          "ic_positive_ratio": 0.1711,
+          "samples": 76
+        },
+        {
+          "factor": "amplitude",
+          "name": "振幅",
+          "group": "形态",
+          "category": "技术面",
+          "ic_mean": -0.0622,
+          "ic_ir": -0.3921,
+          "ic_positive_ratio": 0.3158,
+          "samples": 76
+        },
+        {
+          "factor": "a158_min5",
+          "name": "MIN5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0534,
+          "ic_ir": 0.43,
+          "ic_positive_ratio": 0.6842,
+          "samples": 76
+        },
+        {
+          "factor": "a158_cord5",
+          "name": "CORD5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.05,
+          "ic_ir": -0.652,
+          "ic_positive_ratio": 0.2632,
+          "samples": 76
+        },
+        {
+          "factor": "klow",
+          "name": "K线形态-下影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0442,
+          "ic_ir": -0.5597,
+          "ic_positive_ratio": 0.2368,
+          "samples": 76
+        },
+        {
+          "factor": "pb",
+          "name": "市净率",
+          "group": "估值",
+          "category": "基本面",
+          "ic_mean": -0.0423,
+          "ic_ir": -0.2246,
+          "ic_positive_ratio": 0.4737,
+          "samples": 76
+        },
+        {
+          "factor": "kup",
+          "name": "K线形态-上影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0361,
+          "ic_ir": -0.4466,
+          "ic_positive_ratio": 0.25,
+          "samples": 76
+        },
+        {
+          "factor": "amount_zscore",
+          "name": "成交额异动",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.0335,
+          "ic_ir": -0.3647,
+          "ic_positive_ratio": 0.3816,
+          "samples": 76
+        },
+        {
+          "factor": "a158_beta5",
+          "name": "BETA5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0217,
+          "ic_ir": -0.1579,
+          "ic_positive_ratio": 0.4342,
+          "samples": 76
+        },
+        {
+          "factor": "a158_imax10",
+          "name": "IMAX10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0203,
+          "ic_ir": 0.2276,
+          "ic_positive_ratio": 0.5526,
+          "samples": 76
+        }
+      ],
+      "scenarios": {
+        "0": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 0.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.202,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0456,
+            "cum_return": 2.016,
+            "max_drawdown": -0.4122,
+            "volatility": 0.3383,
+            "sharpe": 0.7023,
+            "win_rate": 0.5556,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.176,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "1000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 1000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.188,
+            "benchmark_annual": 0.1564,
+            "excess_annual": 0.0316,
+            "cum_return": 1.8106,
+            "max_drawdown": -0.4253,
+            "volatility": 0.3382,
+            "sharpe": 0.6673,
+            "win_rate": 0.5417,
+            "beat_ratio": 0.4444,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.1619,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        },
+        "100000000": {
+          "months": 72,
+          "skipped_months": 107,
+          "regime_counts": {
+            "bull": 32,
+            "chop": 10,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 100000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "avg_turnover": 0.9769
+          },
+          "metrics_monthly": {
+            "annual_return": 0.0679,
+            "benchmark_annual": 0.1564,
+            "excess_annual": -0.0885,
+            "cum_return": 0.4833,
+            "max_drawdown": -0.5314,
+            "volatility": 0.3377,
+            "sharpe": 0.3508,
+            "win_rate": 0.4861,
+            "beat_ratio": 0.3472,
+            "index_coverage": 1.0,
+            "index_annual": 0.026,
+            "excess_vs_index": 0.0419,
+            "grid_months": 72
+          },
+          "window": [
+            "2020-08-31",
+            "2026-07-31"
+          ]
+        }
+      }
+    },
+    "legacy3000": {
+      "panel_rows": 286434,
+      "panel_stocks": 2963,
+      "label_timing": {
+        "policy": "label_end < decision_date",
+        "train_rows": 91244,
+        "purged_rows": 1819,
+        "train_last_label_end": "2020-05-27",
+        "test_start": "2020-05-28"
+      },
+      "weights": {
+        "bull": {
+          "a158_ma60": 0.17988281250000002,
+          "a158_qtld60": 0.188671875,
+          "a158_roc30": 0.16484374999999998,
+          "reversal20": 0.1650669642857143,
+          "a158_min5": 0.17912946428571427,
+          "a158_imax10": 0.12240513392857141
+        },
+        "bear": {
+          "liquidity": -0.18470520104553065,
+          "a158_vstd10": -0.14510650952403312,
+          "a158_corr10": -0.13922148659435601,
+          "amplitude": -0.08012083078993912,
+          "a158_cord5": -0.12455588424034683,
+          "klow": -0.10866945266156423,
+          "amount_zscore": -0.08425286816609538,
+          "kup": -0.09434818675556808,
+          "a158_beta5": -0.03901958022256656
+        },
+        "chop": {
+          "liquidity": -0.2985705249841872,
+          "a158_vstd10": -0.23456040480708412,
+          "reversal20": 0.14967741935483872,
+          "a158_corr10": -0.22504743833017077,
+          "pb": -0.09214421252371917
+        }
+      },
+      "benchmark_kind": "total_return",
+      "ic_report": [
+        {
+          "factor": "liquidity",
+          "name": "成交额均值",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.1547,
+          "ic_ir": -1.1801,
+          "ic_positive_ratio": 0.1096,
+          "samples": 73
+        },
+        {
+          "factor": "a158_vstd10",
+          "name": "VSTD10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.1191,
+          "ic_ir": -0.9271,
+          "ic_positive_ratio": 0.1644,
+          "samples": 73
+        },
+        {
+          "factor": "a158_ma60",
+          "name": "MA60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0998,
+          "ic_ir": 0.6447,
+          "ic_positive_ratio": 0.7571,
+          "samples": 70
+        },
+        {
+          "factor": "a158_qtld60",
+          "name": "QTLD60",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0986,
+          "ic_ir": 0.6762,
+          "ic_positive_ratio": 0.7714,
+          "samples": 70
+        },
+        {
+          "factor": "vol",
+          "name": "年化波动",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.095,
+          "ic_ir": -0.5978,
+          "ic_positive_ratio": 0.274,
+          "samples": 73
+        },
+        {
+          "factor": "vol20",
+          "name": "年化波动(20)（兼容别名）",
+          "group": "波动",
+          "category": "技术面",
+          "ic_mean": -0.095,
+          "ic_ir": -0.5978,
+          "ic_positive_ratio": 0.274,
+          "samples": 73
+        },
+        {
+          "factor": "a158_roc30",
+          "name": "ROC30",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0865,
+          "ic_ir": 0.5908,
+          "ic_positive_ratio": 0.6944,
+          "samples": 72
+        },
+        {
+          "factor": "reversal20",
+          "name": "反转(20)（兼容别名）",
+          "group": "反转",
+          "category": "技术面",
+          "ic_mean": 0.0863,
+          "ic_ir": 0.5916,
+          "ic_positive_ratio": 0.7397,
+          "samples": 73
+        },
+        {
+          "factor": "a158_corr10",
+          "name": "CORR10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0781,
+          "ic_ir": -0.8895,
+          "ic_positive_ratio": 0.1644,
+          "samples": 73
+        },
+        {
+          "factor": "amplitude",
+          "name": "振幅",
+          "group": "形态",
+          "category": "技术面",
+          "ic_mean": -0.0741,
+          "ic_ir": -0.5119,
+          "ic_positive_ratio": 0.3151,
+          "samples": 73
+        },
+        {
+          "factor": "a158_min5",
+          "name": "MIN5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0678,
+          "ic_ir": 0.642,
+          "ic_positive_ratio": 0.7397,
+          "samples": 73
+        },
+        {
+          "factor": "a158_cord5",
+          "name": "CORD5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0641,
+          "ic_ir": -0.7958,
+          "ic_positive_ratio": 0.1918,
+          "samples": 73
+        },
+        {
+          "factor": "pb",
+          "name": "市净率",
+          "group": "估值",
+          "category": "基本面",
+          "ic_mean": -0.0584,
+          "ic_ir": -0.3642,
+          "ic_positive_ratio": 0.4247,
+          "samples": 73
+        },
+        {
+          "factor": "klow",
+          "name": "K线形态-下影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0502,
+          "ic_ir": -0.6943,
+          "ic_positive_ratio": 0.2192,
+          "samples": 73
+        },
+        {
+          "factor": "amount_zscore",
+          "name": "成交额异动",
+          "group": "量价",
+          "category": "技术面",
+          "ic_mean": -0.0493,
+          "ic_ir": -0.5383,
+          "ic_positive_ratio": 0.3014,
+          "samples": 73
+        },
+        {
+          "factor": "kup",
+          "name": "K线形态-上影",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.046,
+          "ic_ir": -0.6028,
+          "ic_positive_ratio": 0.2192,
+          "samples": 73
+        },
+        {
+          "factor": "a158_imax10",
+          "name": "IMAX10",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": 0.0351,
+          "ic_ir": 0.4387,
+          "ic_positive_ratio": 0.7123,
+          "samples": 73
+        },
+        {
+          "factor": "a158_beta5",
+          "name": "BETA5",
+          "group": "a158",
+          "category": "技术面",
+          "ic_mean": -0.0321,
+          "ic_ir": -0.2493,
+          "ic_positive_ratio": 0.3699,
+          "samples": 73
+        }
+      ],
+      "scenarios": {
+        "0": {
+          "months": 75,
+          "skipped_months": 94,
+          "regime_counts": {
+            "bull": 34,
+            "chop": 11,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 0.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.2406,
+            "benchmark_annual": 0.1437,
+            "excess_annual": 0.0968,
+            "cum_return": 2.8473,
+            "max_drawdown": -0.3945,
+            "volatility": 0.3389,
+            "sharpe": 0.798,
+            "win_rate": 0.5867,
+            "beat_ratio": 0.52,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.1799,
+            "avg_turnover": 0.9693
+          },
+          "metrics_monthly": {
+            "annual_return": 0.2406,
+            "benchmark_annual": 0.1437,
+            "excess_annual": 0.0968,
+            "cum_return": 2.8473,
+            "max_drawdown": -0.3945,
+            "volatility": 0.3389,
+            "sharpe": 0.798,
+            "win_rate": 0.5867,
+            "beat_ratio": 0.52,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.1799,
+            "grid_months": 75
+          },
+          "window": [
+            "2020-05-29",
+            "2026-07-31"
+          ]
+        },
+        "1000000": {
+          "months": 75,
+          "skipped_months": 94,
+          "regime_counts": {
+            "bull": 34,
+            "chop": 11,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 1000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.2236,
+            "benchmark_annual": 0.1437,
+            "excess_annual": 0.0798,
+            "cum_return": 2.5292,
+            "max_drawdown": -0.4101,
+            "volatility": 0.3386,
+            "sharpe": 0.7571,
+            "win_rate": 0.5733,
+            "beat_ratio": 0.5067,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.1629,
+            "avg_turnover": 0.9693
+          },
+          "metrics_monthly": {
+            "annual_return": 0.2236,
+            "benchmark_annual": 0.1437,
+            "excess_annual": 0.0798,
+            "cum_return": 2.5292,
+            "max_drawdown": -0.4101,
+            "volatility": 0.3386,
+            "sharpe": 0.7571,
+            "win_rate": 0.5733,
+            "beat_ratio": 0.5067,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.1629,
+            "grid_months": 75
+          },
+          "window": [
+            "2020-05-29",
+            "2026-07-31"
+          ]
+        },
+        "100000000": {
+          "months": 75,
+          "skipped_months": 94,
+          "regime_counts": {
+            "bull": 34,
+            "chop": 11,
+            "bear": 30
+          },
+          "cost_model": {
+            "account_size": 100000000.0,
+            "impact_k": 0.5,
+            "stamp": 0.0005
+          },
+          "metrics": {
+            "annual_return": 0.0794,
+            "benchmark_annual": 0.1437,
+            "excess_annual": -0.0644,
+            "cum_return": 0.6119,
+            "max_drawdown": -0.5345,
+            "volatility": 0.3369,
+            "sharpe": 0.3844,
+            "win_rate": 0.52,
+            "beat_ratio": 0.3733,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.0187,
+            "avg_turnover": 0.9693
+          },
+          "metrics_monthly": {
+            "annual_return": 0.0794,
+            "benchmark_annual": 0.1437,
+            "excess_annual": -0.0644,
+            "cum_return": 0.6119,
+            "max_drawdown": -0.5345,
+            "volatility": 0.3369,
+            "sharpe": 0.3844,
+            "win_rate": 0.52,
+            "beat_ratio": 0.3733,
+            "index_coverage": 1.0,
+            "index_annual": 0.0607,
+            "excess_vs_index": 0.0187,
+            "grid_months": 75
+          },
+          "window": [
+            "2020-05-29",
+            "2026-07-31"
+          ]
+        }
+      }
+    }
+  },
+  "cold_warm_equal": true,
+  "legacy_float32_report_equal": true,
+  "independent_source_verification": {
+    "verified": true,
+    "elapsed_seconds": [
+      179.12490366597194
+    ],
+    "result_sha256": "0ff40edd0ea31cf115cd74e6fddb5c0fc68e2003b24c1cd7e26d6a71c2ede1f0",
+    "source_directory": "/private/tmp/mqt-v7-frozen-source-20261008",
+    "business_source_matches_final_workspace": true
+  }
+}

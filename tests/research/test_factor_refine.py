@@ -24,6 +24,7 @@ def _panel() -> pd.DataFrame:
             rows.append(
                 {
                     "date": day,
+                    "label_end": day + pd.offsets.BDay(5),
                     "symbol": f"S{i}",
                     "fwd_ret": a[i] * 0.02 + rng.normal(scale=0.001),
                     "A": a[i],
@@ -93,6 +94,7 @@ def test_orthogonalize_reduces_explained_ic() -> None:
             rows.append(
                 {
                     "date": day,
+                    "label_end": day + pd.offsets.BDay(5),
                     "symbol": f"S{i}",
                     "fwd_ret": r[i] * 0.02 + rng.normal(scale=0.001),
                     "A": r[i] + rng.normal(scale=0.1),
@@ -120,6 +122,7 @@ def _style_break_panel() -> pd.DataFrame:
             rows.append(
                 {
                     "date": day,
+                    "label_end": day + pd.offsets.BDay(5),
                     "symbol": f"S{i}",
                     "fwd_ret": signal[i] * 0.03 + rng.normal(scale=0.005),
                     "alive": alive[i],

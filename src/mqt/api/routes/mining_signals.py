@@ -143,6 +143,8 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     if not bench_bars:
         raise ValueError("仓库无沪深300 基准，请先刷新")
     bench_df = pd.DataFrame(bench_bars)
+    benchmark_stats: dict = {}
+    index_fwd = _index_section_returns(db, panel, horizon, stats=benchmark_stats)
 
     if req.three_state:
         chop_weights = combo_weights([r for r in report if r["factor"] in chop_keys])
@@ -163,6 +165,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             periods_per_year=periods_per_year(req.freq),
             account_size=req.account_size,
             impact_k=req.impact_k,
+            index_fwd=index_fwd,
         )
         result["chop_keys"] = chop_keys
         result["chop_weights"] = {k: round(v, 4) for k, v in chop_weights.items()}
@@ -183,7 +186,10 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             periods_per_year=periods_per_year(req.freq),
             account_size=req.account_size,
             impact_k=req.impact_k,
+            index_fwd=index_fwd,
         )
+    if req.train_frac is not None:
+        result["label_timing"] = calib.attrs["label_timing"]
     result["bull_keys"] = bull_keys
     result["bear_keys"] = bear_keys
     result["bull_weights"] = {k: round(v, 4) for k, v in bull_weights.items()}
@@ -193,9 +199,7 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     result["top_k"] = req.top_k
     result["freq"] = req.freq
     _attach_monthly_grid(result)
-    from mqt.data.benchmark import benchmark_symbol as _bs
-
-    result["benchmark_symbol"], result["benchmark_kind"] = _bs(db)
+    result.update(benchmark_stats)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac
     return result
@@ -253,7 +257,7 @@ class TimingComboRequest(BaseModel):
     market: Literal["A", "HK"] = Field(default="A")
 
 
-def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
+def _index_section_returns(db: Session, panel, horizon: int, *, stats: dict | None = None) -> dict | None:
     """沪深300 在面板截面日的交易日前瞻收益，供超额对照。"""
     import pandas as pd
 
@@ -263,12 +267,15 @@ def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
     from mqt.research.tradable import trading_day_forward
 
     bench, bench_kind = benchmark_symbol(db)
-    bars = get_bars(db, bench, limit=8000)
+    bars = get_bars(db, bench, limit=8000, adjust="none" if bench_kind == "total_return" else "qfq")
     if not bars and bench != "000300":
         bars = get_bars(db, "000300", limit=8000)
-        bench_kind = "price"
+        bench, bench_kind = "000300", "price"
+    if stats is not None:
+        stats.update({"benchmark_symbol": bench if bars else None,
+                      "benchmark_kind": bench_kind if bars else "unavailable"})
     if not bars:
-        return None
+        return {}
     logger.info("回测基准: %s（%s）", bench, bench_kind)
     if bench_kind != "total_return":
         # 口径降级：个股 qfq 含分红，价格指数不含 → "超额"会被系统性高估（实测 ≈2.45pp/年）
@@ -288,7 +295,7 @@ def _index_section_returns(db: Session, panel, horizon: int) -> dict | None:
             continue
         out[ts] = ret
         out[day] = ret
-    return out or None
+    return out
 
 
 def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, object]:
@@ -341,6 +348,8 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     if missing_formula:
         raise ValueError(f"面板缺少因子列: {missing_formula}")
 
+    benchmark_stats: dict = {}
+    index_fwd = _index_section_returns(db, panel, horizon, stats=benchmark_stats)
     result = factor_timing(
         panel,
         factor_keys,
@@ -360,7 +369,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
         neutralize=True,
         liquidity_col="liquidity" if "liquidity" in panel.columns else None,
         liquidity_floor=0.2 if "liquidity" in panel.columns else 0.0,
-        index_fwd=_index_section_returns(db, panel, horizon),
+        index_fwd=index_fwd,
     )
     result["factor_keys"] = factor_keys
     result["learned_keys"] = learned_keys
@@ -374,9 +383,7 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
     result["hold_months"] = req.hold_months
     result["hold_periods"] = hold_periods(req.hold_months, req.freq)
     result["freq"] = req.freq
-    from mqt.data.benchmark import benchmark_symbol as _bs
-
-    result["benchmark_symbol"], result["benchmark_kind"] = _bs(db)
+    result.update(benchmark_stats)
     _attach_monthly_grid(result)
     if req.train_frac is not None:
         result["train_frac"] = req.train_frac

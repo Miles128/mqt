@@ -223,9 +223,14 @@ def _metrics(
         "win_rate": round(win, 4),
         "beat_ratio": round(beat, 4),
     }
-    if index_rets and len(index_rets) == len(combo):
+    if index_rets is not None:
         idx = pd.Series(index_rets, dtype=float)
-        if idx.notna().sum() >= 2:
+        covered = int(np.isfinite(idx).sum())
+        out["index_coverage"] = covered / len(combo)
+        out["index_annual"] = None
+        out["excess_vs_index"] = None
+        # 缺日期不能当成零收益；只有完整同窗口数据才允许比较年化超额。
+        if len(idx) == len(combo) and covered == len(combo):
             idx_ann = float((1 + idx).prod() ** (ppy / len(idx)) - 1)
             out["index_annual"] = round(idx_ann, 4)
             out["excess_vs_index"] = round(ann - idx_ann, 4)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
+import pytest
 
 from mqt.research.regime_combo import (
     regime_combo,
@@ -164,3 +166,36 @@ def test_regime_combo_charges_impact_and_stamp() -> None:
         t = bare["turnover"]
         assert abs((bare["combo"] - taxed["combo"]) - t * STAMP_DUTY_A) < 1e-6
         assert abs((bare["combo"] - impacted["combo"]) - t * 2 * side) < 1e-6
+
+
+
+
+@pytest.mark.parametrize("three_state", [False, True])
+def test_index_is_aligned_and_partial_coverage_never_becomes_zero(three_state):
+    from mqt.research.kernels import monthly_grid_metrics
+
+    panel = _panel()
+    dates = pd.to_datetime(panel["date"].unique())
+    index = dict(zip(dates, [0.0, 0.02, 0.03, 0.01, 0.0, -0.01], strict=True))
+    common = {"bull_keys": ["bull"], "bear_keys": ["bear"],
+              "bull_weights": {"bull": 1.0}, "bear_weights": {"bear": -1.0},
+              "top_k": 10}
+    if three_state:
+        run = regime_combo3
+        common.update(chop_keys=["bull"], chop_weights={"bull": 1.0})
+        regimes = pd.Series(["bull"] * len(dates), index=dates)
+    else:
+        run = regime_combo
+        regimes = pd.Series([1] * len(dates), index=dates)
+    result = run(panel, **common, regime=regimes, index_fwd=index)
+    expected = (np.prod(1 + np.array(list(index.values()))) ** (12 / len(dates))) - 1
+    assert result["monthly"][0]["index"] == 0
+    assert result["metrics"]["index_annual"] == pytest.approx(expected, abs=1e-4)
+    assert result["metrics"]["index_coverage"] == 1
+    assert monthly_grid_metrics(result["monthly"])["index_annual"] == result["metrics"]["index_annual"]
+    del index[dates[2]]
+    partial = run(panel, **common, regime=regimes, index_fwd=index)
+    assert partial["metrics"]["index_annual"] is None
+    assert partial["metrics"]["excess_vs_index"] is None
+    assert partial["metrics"]["index_coverage"] == pytest.approx(5 / 6)
+    assert monthly_grid_metrics(partial["monthly"])["excess_vs_index"] is None

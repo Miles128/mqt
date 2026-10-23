@@ -5,7 +5,7 @@
 稀释了动量权重。因子级择时的思路：不预先分组，每月用过去 W 期滚动 IC
 决定每个因子的启用与权重符号——信号"能用就用、失效自动归零"。
 
-无前瞻：t 月权重只用 t-W..t-1 月的截面 IC，从不使用当期/t+ 数据。
+t 日权重仅使用标签在 t 日之前全部到期的历史截面 IC，取最近 W 个完整截面。
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ def _rolling_weights(
     *,
     mode: str = "ic",
     vote_ic: pd.DataFrame | None = None,
+    label_ends: pd.Series | None = None,
 ) -> list[dict[str, float]]:
     """滚动窗口 IC → 每期因子权重（内核口径：ICIR 归一化 + 阈值过滤）。
 
@@ -61,9 +62,19 @@ def _rolling_weights(
     """
     from mqt.research.kernels import icir, normalise_icir
 
+    dates = pd.DatetimeIndex(pd.to_datetime(ic.index))
+    ends = (
+        pd.to_datetime(label_ends.reindex(ic.index))
+        if label_ends is not None
+        else pd.Series(dates, index=ic.index)
+    )
     periods: list[dict[str, float]] = []
     for i in range(window, len(ic)):
-        win = ic.iloc[i - window : i]
+        eligible = np.flatnonzero((dates < dates[i]) & (ends < dates[i]).to_numpy())
+        if len(eligible) < window:
+            periods.append({})
+            continue
+        win = ic.iloc[eligible[-window:]]
         scores: dict[str, float] = {}
         for key in ic.columns:
             valid = win[key].dropna()
@@ -77,7 +88,7 @@ def _rolling_weights(
             if abs(stat) < min_abs_ic:
                 continue
             if vote_ic is not None:
-                slow_win = vote_ic.iloc[max(0, i - 2 * window) : i]
+                slow_win = vote_ic.iloc[eligible[-2 * window :]]
                 slow_valid = slow_win[key].dropna()
                 if len(slow_valid) < 4:
                     continue
@@ -128,10 +139,13 @@ def factor_timing(
     if missing:
         raise ValueError(f"面板缺少因子列: {missing}")
 
+    from mqt.research.label_timing import section_label_ends
+
+    label_ends = section_label_ends(wide)
     ic = ic_matrix(wide, factor_keys)
     vote_ic = ic_matrix(wide, factor_keys) if vote else None
     periods = _rolling_weights(
-        ic, window, min_abs_ic, mode=mode, vote_ic=vote_ic
+        ic, window, min_abs_ic, mode=mode, vote_ic=vote_ic, label_ends=label_ends
     )
     # 只回测有效截面（≥50 只股票的日期，与 ic_matrix 对齐），跳过稀疏伪截面
     dates = sorted(ic.index)
@@ -139,7 +153,10 @@ def factor_timing(
         raise ValueError("滚动窗口与截面日期数不一致")
     dates = dates[window:]
 
+    n_train = 0
     if train_frac is not None:
+        if not 0 < train_frac < 1:
+            raise ValueError("train_frac 必须在 (0, 1) 内")
         n_train = int(len(dates) * train_frac)
         dates = dates[n_train:]
         periods = periods[n_train:]
@@ -171,6 +188,7 @@ def factor_timing(
                     "combo": round(bench, 6),
                     "benchmark": round(bench, 6),
                     "turnover": 0.0,
+                    "index": _index_ret(index_fwd, day),
                     "active_factors": [],
                     "top": [],
                 }
@@ -178,7 +196,8 @@ def factor_timing(
             combo_rets.append(bench)
             bench_rets.append(bench)
             if index_fwd is not None:
-                index_rets.append(_index_ret(index_fwd, day) or float("nan"))
+                idx_ret = _index_ret(index_fwd, day)
+                index_rets.append(idx_ret if idx_ret is not None else float("nan"))
             continue
 
         do_rebalance = months_since_rebalance >= hold_months or not prev_held
@@ -192,6 +211,7 @@ def factor_timing(
                         "combo": round(combo, 6),
                         "benchmark": round(bench, 6),
                         "turnover": 0.0,
+                        "index": _index_ret(index_fwd, day),
                         "active_factors": last_active,
                         "top": last_top,
                     }
@@ -199,7 +219,8 @@ def factor_timing(
                 combo_rets.append(combo)
                 bench_rets.append(bench)
                 if index_fwd is not None:
-                    index_rets.append(_index_ret(index_fwd, day) or float("nan"))
+                    idx_ret = _index_ret(index_fwd, day)
+                    index_rets.append(idx_ret if idx_ret is not None else float("nan"))
                 months_since_rebalance += 1
                 continue
             do_rebalance = True
@@ -248,19 +269,34 @@ def factor_timing(
         raise ValueError("无可回测期：截面不足或窗口覆盖全部日期")
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
-    metrics = _metrics(combo_rets, bench_rets, index_rets or None, periods_per_year=periods_per_year)
+    metrics = _metrics(
+        combo_rets,
+        bench_rets,
+        index_rets if index_fwd is not None else None,
+        periods_per_year=periods_per_year,
+    )
     metrics["avg_turnover"] = round(turnover_total / len(combo_rets), 4)
 
     usage: dict[str, int] = {}
     for row in monthly_rows:
         for k in row["active_factors"]:
             usage[k] = usage.get(k, 0) + 1
+    mature_ic = ic.loc[
+        (pd.to_datetime(ic.index) < pd.Timestamp(dates[-1]))
+        & (pd.to_datetime(label_ends.reindex(ic.index)) < pd.Timestamp(dates[-1])).to_numpy()
+    ]
     last_window_ic = {
-        k: round(float(ic[k].iloc[-window:].mean()), 4)
+        k: round(float(mature_ic[k].iloc[-window:].mean()), 4)
         for k in factor_keys
-        if k in ic.columns and ic[k].iloc[-window:].notna().any()
+        if k in ic.columns and mature_ic[k].iloc[-window:].notna().any()
     }
     out = {
+        "label_timing": {
+            "policy": "complete_section_label_end < decision_date",
+            "window": window,
+            "first_decision": str(dates[0])[:10],
+            "last_decision": str(dates[-1])[:10],
+        },
         "months": len(combo_rets),
         "inactive_months": inactive_months,
         "hold_months": hold_months,
@@ -281,7 +317,7 @@ def factor_timing(
     if train_frac is not None:
         return {
             "out_of_sample": out,
-            "train_months": int(len(dates) * train_frac),
+            "train_months": n_train,
             "last_window_ic": last_window_ic,
         }
     return out

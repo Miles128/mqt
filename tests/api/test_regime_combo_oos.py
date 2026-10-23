@@ -32,6 +32,7 @@ def _panel() -> pd.DataFrame:
             rows.append(
                 {
                     "date": day,
+                    "label_end": day + pd.offsets.BDay(5),
                     "symbol": f"S{i}",
                     "fwd_ret": (sign * flip[i] + stable[i]) * 0.02,
                     "f_flip": flip[i],
@@ -98,3 +99,22 @@ def test_default_train_frac_is_out_of_sample(monkeypatch) -> None:
     assert RegimeComboRequest().train_frac == 0.6
     result = _run(monkeypatch, RegimeComboRequest(bull_keys=_KEYS, bear_keys=_KEYS))
     assert result["bull_weights"]["f_flip"] < -0.2, result["bull_weights"]
+
+
+def test_unmatured_train_labels_cannot_change_regime_weights(monkeypatch):
+    import sys
+
+    original = _panel()
+    dates = sorted(original["date"].unique())
+    # 最后一个候选训练截面的标签跨过测试首日。
+    original.loc[original["date"] == dates[5], "label_end"] = dates[6] + pd.offsets.BDay(1)
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "_panel", lambda: original.copy())
+    req = RegimeComboRequest(bull_keys=_KEYS, bear_keys=_KEYS, train_frac=0.6)
+    first = _run(monkeypatch, req)
+    original.loc[original["date"] == dates[5], "fwd_ret"] *= -100
+    second = _run(monkeypatch, req)
+    assert first["bull_weights"] == second["bull_weights"]
+    assert first["bear_weights"] == second["bear_weights"]
+    assert first["label_timing"]["purged_rows"] == _SYMBOLS
+    assert pd.Timestamp(first["label_timing"]["train_last_label_end"]) < dates[6]

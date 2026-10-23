@@ -16,9 +16,10 @@ def _as_wide(panel: pd.DataFrame, features: list[str] | None = None) -> pd.DataF
     """
     if "factor" not in panel.columns:
         return panel
-    cols = ["date", "symbol", "fwd_ret", "factor", "value"]
+    metadata = ["label_end"] if "label_end" in panel.columns else []
+    cols = ["date", "symbol", "fwd_ret", "factor", "value", *metadata]
     sub = panel[cols]
-    fwd = sub.drop_duplicates(["date", "symbol"])[["date", "symbol", "fwd_ret"]]
+    fwd = sub.drop_duplicates(["date", "symbol"])[["date", "symbol", "fwd_ret", *metadata]]
     wide = sub.pivot_table(index=["date", "symbol"], columns="factor", values="value").reset_index()
     wide.columns.name = None
     return wide.merge(fwd, on=["date", "symbol"], how="left")
@@ -91,20 +92,22 @@ def cross_sectional_ml(
     if not set(features).issubset(wide.columns):
         missing = set(features) - set(wide.columns)
         raise ValueError(f"面板缺少特征列: {sorted(missing)}")
-    sub = wide[["date", "symbol", *features, "fwd_ret"]].copy()
+    from mqt.research.factor_refine import split_panel
+    from mqt.research.label_timing import label_end_dates
+
+    label_end_dates(wide)
+    sub = wide[["date", "symbol", *features, "fwd_ret", "label_end"]].copy()
     sub = sub.dropna(subset=["fwd_ret"]).sort_values("date")
     sub["fwd"] = sub["fwd_ret"]
-    sub = sub[["date", "symbol", *features, "fwd"]]
+    # 保留 fwd_ret 供统一切分器检查标签到期日。
     if len(sub) < 500:
         raise ValueError(f"面板样本不足：{len(sub)} 行（需 ≥500）")
 
-    dates = sub["date"].unique()
-    n_train = int(len(dates) * train_frac)
-    train_dates = set(dates[:n_train])
-    test = sub[~sub["date"].isin(train_dates)]
-
-    x_train = sub[sub["date"].isin(train_dates)][features].fillna(0)
-    y_train = sub[sub["date"].isin(train_dates)]["fwd"]
+    train, test = split_panel(sub, train_frac)
+    if len(train) < 50 or test.empty:
+        raise ValueError("到期隔离后训练或测试样本不足")
+    x_train = train[features].fillna(0)
+    y_train = train["fwd"]
     model = HistGradientBoostingRegressor(max_iter=200, learning_rate=0.08, random_state=42)
     model.fit(x_train, y_train)
 
@@ -142,6 +145,7 @@ def cross_sectional_ml(
         for k, v in sorted(zip(features, importances), key=lambda t: t[1], reverse=True)
     ]
     payload: dict[str, object] = {
+        "label_timing": train.attrs["label_timing"],
         "features": features,
         "test_ic": round(ic, 4),
         "rmse": round(rmse, 6),

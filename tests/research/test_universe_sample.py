@@ -34,3 +34,20 @@ def test_select_research_universe_stratifies_by_market_value() -> None:
     # 五个市值层都应有代表：最小 20% 与最大 20% 都要出现
     assert min(values) <= 25
     assert max(values) >= 80
+
+
+def test_panel_service_preserves_selected_pool_above_3000(monkeypatch) -> None:
+    from mqt.research import factor_service
+
+    symbols = [f"{i:06d}" for i in range(5000)]
+    seen = {}
+
+    def build(pool, factors, **kwargs):
+        seen.update(kwargs)
+        # 模拟真实缓存函数的默认上限。
+        return pool[:kwargs.get("max_stocks", 3000)]
+
+    monkeypatch.setattr(factor_service, "build_panel_cached", build)
+    result = factor_service.get_cross_panel(None, symbols, [])
+    assert len(result) == 5000
+    assert seen["max_stocks"] == 5000

@@ -119,14 +119,28 @@ def calibrated_threshold(noise_ics: np.ndarray, quantile: float = 0.95) -> float
 
 
 def split_panel(panel: pd.DataFrame, train_frac: float = 0.6) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """按时间分割面板：前 train_frac 期训练，其余验证（样本外）。"""
+    """按时间分割面板：前 train_frac 期候选训练，剔除测试首日前未到期标签，其余验证。"""
+    from mqt.research.label_timing import mature_labels
+
+    if not 0 < train_frac < 1:
+        raise ValueError("train_frac 必须在 (0, 1) 内")
     dates = sorted(panel["date"].unique())
     split_idx = int(len(dates) * train_frac)
     if split_idx < 3 or split_idx >= len(dates):
         raise ValueError(f"面板期数不足以分割（共 {len(dates)} 期）")
     split_date = dates[split_idx]
-    train = panel[panel["date"] < split_date]
-    test = panel[panel["date"] >= split_date]
+    candidate = panel[panel["date"] < split_date]
+    train = mature_labels(candidate, split_date)
+    test = panel[panel["date"] >= split_date].copy()
+    if train["date"].nunique() < 3:
+        raise ValueError("标签到期隔离后训练期不足 3 期")
+    train.attrs["label_timing"] = {
+        "policy": "label_end < decision_date",
+        "train_rows": len(train),
+        "purged_rows": len(candidate) - len(train),
+        "train_last_label_end": pd.to_datetime(train["label_end"]).max().strftime("%Y-%m-%d"),
+        "test_start": pd.Timestamp(split_date).strftime("%Y-%m-%d"),
+    }
     return train, test
 
 

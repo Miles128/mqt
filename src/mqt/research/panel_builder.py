@@ -61,6 +61,7 @@ class PanelRow:
     dates: list[str]
     factor_values: dict[str, list[float | None]]
     forward_returns: list[float | None]
+    label_ends: list[str | None] | None = None
 
 
 def _bars_to_frame(bars: list[dict[str, object]]) -> pd.DataFrame:
@@ -109,8 +110,11 @@ def _compute_panel(
         return None
 
     forward: list[float | None] = []
+    label_ends: list[str | None] = []
     for ts in section_ts:
         forward.append(trading_day_forward(close, ts, horizon))
+        end_idx = int(close.index.get_loc(ts)) + horizon
+        label_ends.append(close.index[end_idx].strftime("%Y-%m-%d") if end_idx < len(close) else None)
 
     factor_values: dict[str, list[float | None]] = {}
     from mqt.expressions.evaluator import _base_namespace
@@ -130,6 +134,7 @@ def _compute_panel(
         dates=[ts.strftime("%Y-%m-%d") for ts in section_ts],
         factor_values=factor_values,
         forward_returns=forward,
+        label_ends=label_ends,
     )
 def _preload_bars(
     symbols: list[str],
@@ -337,6 +342,8 @@ def _rows_to_frame(rows: list[PanelRow]) -> pd.DataFrame | None:
             "symbol": [row.symbol] * len(row.dates),
             "fwd_ret": row.forward_returns,
         }
+        if row.label_ends is not None:
+            frame["label_end"] = row.label_ends
         for key, values in row.factor_values.items():
             frame[key] = values
         frames.append(pd.DataFrame(frame))

@@ -300,6 +300,7 @@ class CrossMlResultImportance(ResponseModel):
 
 
 class CrossMlResult(ResponseModel):
+    label_timing: LabelTiming | None = None
     features: list[str]
     test_ic: float
     rmse: float
@@ -343,6 +344,17 @@ class MiningTaskInfo(ResponseModel):
         return TASK_RESULTS[kind].model_validate(value)
 
 
+class LabelTiming(ResponseModel):
+    policy: str
+    train_rows: int | None = None
+    purged_rows: int | None = None
+    train_last_label_end: str | None = None
+    test_start: str | None = None
+    window: int | None = None
+    first_decision: str | None = None
+    last_decision: str | None = None
+
+
 class ComboResultMetrics(ResponseModel):
     annual_return: float | None = None
     benchmark_annual: float | None = None
@@ -354,6 +366,7 @@ class ComboResultMetrics(ResponseModel):
     win_rate: float | None = None
     beat_ratio: float | None = None
     avg_turnover: float | None = None
+    index_coverage: float | None = None
     index_annual: float | None = None
     excess_vs_index: float | None = None
 
@@ -380,6 +393,9 @@ class ComboResultMonthly(ResponseModel):
 
 
 class ComboResult(ResponseModel):
+    label_timing: LabelTiming | None = None
+    benchmark_symbol: str | None = None
+    benchmark_kind: Literal["total_return", "price", "unavailable"] | None = None
     months: int
     factor_keys: list[str] | None = None
     top_k: int | None = None
@@ -658,6 +674,139 @@ class MarketTaskResponse(ResponseModel):
 
 class TaskStarted(ResponseModel):
     task_id: int
+
+
+class OverviewData(ResponseModel):
+    symbols: int
+    bars: int
+    first_date: str | None = None
+    last_date: str | None = None
+    benchmark_symbol: str | None = None
+    benchmark_last_date: str | None = None
+
+
+class OverviewRegime(ResponseModel):
+    label: Literal["bull", "chop", "bear", "unknown"]
+    label_cn: str
+    close: float | None = None
+    ma200: float | None = None
+    distance: float | None = None
+    as_of: str | None = None
+    spark: list[TimePoint]
+
+
+class OverviewFactor(ResponseModel):
+    factor: str
+    name: str
+    category: str
+    group: str
+    ic_mean: float
+    ic_ir: float
+    ic_positive_ratio: float
+    recent_ic: float | None = None
+    stale: bool = False
+    sign_flip: bool = False
+    recent_pass: bool | None = None
+    direction: Literal["正向", "反向"]
+    strength: float
+
+
+class OverviewStrategy(ResponseModel):
+    key: str
+    title: str
+    kind: str
+    status: Literal["validated", "watch", "research", "insufficient"]
+    status_label: str
+    run_at: str | None = None
+    task_id: int | None = None
+    months: int | None = None
+    out_of_sample: bool = False
+    metrics: ComboResultMetrics | None = None
+    equity: list[TimePoint]
+    benchmark_equity: list[TimePoint]
+    note: str
+
+
+class OverviewModel(ResponseModel):
+    key: str
+    name: str
+    kind: str
+    test_ic: float | None = None
+    baseline_ic: float | None = None
+    icir: float | None = None
+    beats_baseline: bool | None = None
+    n_stocks: int | None = None
+    train_months: int | None = None
+    test_months: int | None = None
+    note: str
+    run_at: str | None = None
+
+
+class OverviewCapacity(ResponseModel):
+    key: str
+    label: str
+    account_size: float | None = None
+    annual_return: float | None = None
+    excess_annual: float | None = None
+    excess_vs_index: float | None = None
+    max_drawdown: float | None = None
+    sharpe: float | None = None
+
+
+class OverviewInsight(ResponseModel):
+    key: str
+    title: str
+    body: str
+    tone: Literal["good", "warn", "bad", "neutral"]
+
+
+class OverviewPipelineStep(ResponseModel):
+    key: str
+    label: str
+    detail: str
+    status: Literal["done", "warn", "pending"]
+
+
+class OverviewLog(ResponseModel):
+    id: int
+    kind: str
+    kind_label: str
+    status: str
+    started_at: str | None = None
+    summary: str
+
+
+class OverviewRisk(ResponseModel):
+    key: str
+    title: str
+    detail: str
+    level: Literal["high", "medium", "low"]
+
+
+class OverviewVerdict(ResponseModel):
+    label: str
+    tone: Literal["good", "warn", "bad", "neutral"]
+    headline: str
+    subline: str
+    score: int
+
+
+class ResearchOverview(ResponseModel):
+    generated_at: str
+    snapshot_label: str | None = None
+    latest_factor_task_at: str | None = None
+    data: OverviewData
+    regime: OverviewRegime
+    verdict: OverviewVerdict
+    headline_metrics: dict[str, float | None]
+    factors: list[OverviewFactor]
+    strategies: list[OverviewStrategy]
+    models: list[OverviewModel]
+    capacity: list[OverviewCapacity]
+    insights: list[OverviewInsight]
+    pipeline: list[OverviewPipelineStep]
+    logs: list[OverviewLog]
+    risks: list[OverviewRisk]
 
 
 TASK_RESULTS = {

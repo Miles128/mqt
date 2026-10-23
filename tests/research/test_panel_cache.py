@@ -106,18 +106,18 @@ def test_pack_unpack_roundtrip() -> None:
     dates_json, values_blob, forward_blob = cs._panel_row_pack(row, ["mom", "vol"])
     restored = cs._panel_row_unpack("S1", dates_json, values_blob, forward_blob, ["mom", "vol"])
     assert restored.dates == row.dates
-    # float32 BLOB 有 ~1e-7 精度损失，用近似断言
+    # v7 缓存保留原始计算精度。
     for key in row.factor_values:
         for a, b in zip(restored.factor_values[key], row.factor_values[key]):
             if b is None:
                 assert a is None
             else:
-                assert a == pytest.approx(b, rel=1e-6)
+                assert a == b
     for a, b in zip(restored.forward_returns, row.forward_returns):
         if b is None:
             assert a is None
         else:
-            assert a == pytest.approx(b, rel=1e-6)
+            assert a == b
 
 
 def test_params_fp_deterministic() -> None:
@@ -149,3 +149,37 @@ def test_history_correction_recomputes_cached_panel(db) -> None:
     after = cs.build_panel_cached(["S1"], FACTORS, start="20230101", horizon=20, stats=stats)
     assert stats["hit"] == 0 and stats["computed"] == 1
     assert not before["mom"].equals(after["mom"])
+
+
+def test_cache_preserves_exact_values_near_rank_ties(db, monkeypatch) -> None:
+    from mqt.research import panel_cache
+
+    row = cs.PanelRow("S1", ["2023-01-31"], {"mom": [1.00000001]},
+                      [0.01000000001], ["2023-02-28"])
+    monkeypatch.setattr(panel_cache, "_compute_rows", lambda *a, **k: [row])
+    factors = [FactorDef("mom", "动量", "close")]
+    cold = cs.build_panel_cached(["S1"], factors)
+    warm = cs.build_panel_cached(["S1"], factors)
+    pd.testing.assert_frame_equal(cold, warm, check_exact=True)
+
+
+def test_partial_cache_update_keeps_requested_stock_order(db) -> None:
+    cold = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101")
+    with db() as session:
+        session.get(UniverseStock, "S1").last_bar_date = date(2025, 1, 31)
+        session.commit()
+    partial = cs.build_panel_cached(["S1", "S2"], FACTORS, start="20230101")
+    pd.testing.assert_frame_equal(cold, partial, check_exact=True)
+
+
+def test_legacy_float32_cache_is_readable() -> None:
+    import json
+
+    dates = ["2023-01-31", "2023-02-28"]
+    values = np.array([[0.5], [np.nan]], dtype=np.float32).tobytes()
+    forward = np.array([0.01, np.nan], dtype=np.float32).tobytes()
+    for metadata in (dates, {"dates": dates, "label_ends": ["2023-02-28", None]}):
+        row = cs._panel_row_unpack("S1", json.dumps(metadata), values, forward, ["mom"])
+        assert row.factor_values == {"mom": [0.5, None]}
+        assert row.forward_returns[0] == float(np.float32(0.01))
+        assert row.forward_returns[1] is None
