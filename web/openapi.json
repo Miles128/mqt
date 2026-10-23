@@ -829,6 +829,33 @@
             "title": "Benchmark Equity",
             "type": "array"
           },
+          "benchmark_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "total_return",
+                  "price",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Kind"
+          },
+          "benchmark_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Symbol"
+          },
           "cost_model": {
             "anyOf": [
               {
@@ -899,6 +926,16 @@
               }
             ],
             "title": "Inactive Months"
+          },
+          "label_timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_window_ic": {
             "anyOf": [
@@ -1183,6 +1220,17 @@
               }
             ],
             "title": "Index Annual"
+          },
+          "index_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Coverage"
           },
           "max_drawdown": {
             "anyOf": [
@@ -1810,6 +1858,16 @@
             },
             "title": "Importance",
             "type": "array"
+          },
+          "label_timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabelTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rmse": {
             "title": "Rmse",
@@ -2773,6 +2831,99 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LabelTiming": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "first_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Decision"
+          },
+          "last_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Decision"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "purged_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purged Rows"
+          },
+          "test_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Start"
+          },
+          "train_last_label_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Last Label End"
+          },
+          "train_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Rows"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
+          }
+        },
+        "required": [
+          "policy"
+        ],
+        "title": "LabelTiming",
+        "type": "object"
+      },
       "LearnedFactorInfo": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -3700,6 +3851,757 @@
         "title": "OrthoRow",
         "type": "object"
       },
+      "OverviewCapacity": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "account_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Size"
+          },
+          "annual_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Return"
+          },
+          "excess_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Annual"
+          },
+          "excess_vs_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Vs Index"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "OverviewCapacity",
+        "type": "object"
+      },
+      "OverviewData": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "benchmark_last_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Last Date"
+          },
+          "benchmark_symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Symbol"
+          },
+          "first_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Date"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "symbols": {
+            "title": "Symbols",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "symbols",
+          "bars"
+        ],
+        "title": "OverviewData",
+        "type": "object"
+      },
+      "OverviewFactor": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "正向",
+              "反向"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "ic_ir": {
+            "title": "Ic Ir",
+            "type": "number"
+          },
+          "ic_mean": {
+            "title": "Ic Mean",
+            "type": "number"
+          },
+          "ic_positive_ratio": {
+            "title": "Ic Positive Ratio",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recent_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Ic"
+          },
+          "recent_pass": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Pass"
+          },
+          "sign_flip": {
+            "default": false,
+            "title": "Sign Flip",
+            "type": "boolean"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "strength": {
+            "title": "Strength",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor",
+          "name",
+          "category",
+          "group",
+          "ic_mean",
+          "ic_ir",
+          "ic_positive_ratio",
+          "direction",
+          "strength"
+        ],
+        "title": "OverviewFactor",
+        "type": "object"
+      },
+      "OverviewInsight": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "good",
+              "warn",
+              "bad",
+              "neutral"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "body",
+          "tone"
+        ],
+        "title": "OverviewInsight",
+        "type": "object"
+      },
+      "OverviewLog": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "kind_label",
+          "status",
+          "summary"
+        ],
+        "title": "OverviewLog",
+        "type": "object"
+      },
+      "OverviewModel": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "baseline_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Ic"
+          },
+          "beats_baseline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beats Baseline"
+          },
+          "icir": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icir"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "n_stocks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Stocks"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run At"
+          },
+          "test_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Ic"
+          },
+          "test_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Months"
+          },
+          "train_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Months"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "note"
+        ],
+        "title": "OverviewModel",
+        "type": "object"
+      },
+      "OverviewPipelineStep": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "warn",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "detail",
+          "status"
+        ],
+        "title": "OverviewPipelineStep",
+        "type": "object"
+      },
+      "OverviewRegime": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance"
+          },
+          "label": {
+            "enum": [
+              "bull",
+              "chop",
+              "bear",
+              "unknown"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "label_cn": {
+            "title": "Label Cn",
+            "type": "string"
+          },
+          "ma200": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma200"
+          },
+          "spark": {
+            "items": {
+              "$ref": "#/components/schemas/TimePoint"
+            },
+            "title": "Spark",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "label_cn",
+          "spark"
+        ],
+        "title": "OverviewRegime",
+        "type": "object"
+      },
+      "OverviewRisk": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "detail",
+          "level"
+        ],
+        "title": "OverviewRisk",
+        "type": "object"
+      },
+      "OverviewStrategy": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "benchmark_equity": {
+            "items": {
+              "$ref": "#/components/schemas/TimePoint"
+            },
+            "title": "Benchmark Equity",
+            "type": "array"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/TimePoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComboResultMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "out_of_sample": {
+            "default": false,
+            "title": "Out Of Sample",
+            "type": "boolean"
+          },
+          "run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run At"
+          },
+          "status": {
+            "enum": [
+              "validated",
+              "watch",
+              "research",
+              "insufficient"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "kind",
+          "status",
+          "status_label",
+          "equity",
+          "benchmark_equity",
+          "note"
+        ],
+        "title": "OverviewStrategy",
+        "type": "object"
+      },
+      "OverviewVerdict": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "subline": {
+            "title": "Subline",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "good",
+              "warn",
+              "bad",
+              "neutral"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "tone",
+          "headline",
+          "subline",
+          "score"
+        ],
+        "title": "OverviewVerdict",
+        "type": "object"
+      },
       "PaperRebalanceRequest": {
         "properties": {
           "as_of": {
@@ -4539,6 +5441,135 @@
           }
         },
         "title": "RegimeComboRequest",
+        "type": "object"
+      },
+      "ResearchOverview": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "capacity": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewCapacity"
+            },
+            "title": "Capacity",
+            "type": "array"
+          },
+          "data": {
+            "$ref": "#/components/schemas/OverviewData"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewFactor"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "headline_metrics": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Headline Metrics",
+            "type": "object"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewInsight"
+            },
+            "title": "Insights",
+            "type": "array"
+          },
+          "latest_factor_task_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Factor Task At"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewLog"
+            },
+            "title": "Logs",
+            "type": "array"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "pipeline": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewPipelineStep"
+            },
+            "title": "Pipeline",
+            "type": "array"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/OverviewRegime"
+          },
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewRisk"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "snapshot_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Label"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewStrategy"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/OverviewVerdict"
+          }
+        },
+        "required": [
+          "generated_at",
+          "data",
+          "regime",
+          "verdict",
+          "headline_metrics",
+          "factors",
+          "strategies",
+          "models",
+          "capacity",
+          "insights",
+          "pipeline",
+          "logs",
+          "risks"
+        ],
+        "title": "ResearchOverview",
         "type": "object"
       },
       "RotationRequest": {
@@ -7265,6 +8296,25 @@
           }
         },
         "summary": "Ml Train"
+      }
+    },
+    "/api/v1/research/overview": {
+      "get": {
+        "description": "AI 研究简报：只读聚合最近一次落库研究，供结果页直接呈现。",
+        "operationId": "research_overview_api_v1_research_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Research Overview"
       }
     },
     "/api/v1/research/regime-combo": {

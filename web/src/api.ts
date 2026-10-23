@@ -500,3 +500,9 @@ export function rebalancePaper(weights: Record<string, number>): Promise<PaperSt
 export function settlePaper(): Promise<PaperState> {
   return request("/api/v1/paper/settle", { method: "POST" });
 }
+
+export type ResearchOverview = components["schemas"]["ResearchOverview"];
+
+export function getResearchOverview(): Promise<ResearchOverview> {
+  return request("/api/v1/research/overview");
+}

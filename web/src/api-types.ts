@@ -685,6 +685,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Research Overview
+         * @description AI 研究简报：只读聚合最近一次落库研究，供结果页直接呈现。
+         */
+        get: operations["research_overview_api_v1_research_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/regime-combo": {
         parameters: {
             query?: never;
@@ -1159,6 +1179,10 @@ export interface components {
         ComboResult: {
             /** Benchmark Equity */
             benchmark_equity: components["schemas"]["ComboResultBenchmarkEquity"][];
+            /** Benchmark Kind */
+            benchmark_kind?: ("total_return" | "price" | "unavailable") | null;
+            /** Benchmark Symbol */
+            benchmark_symbol?: string | null;
             /** Cost Model */
             cost_model?: {
                 [key: string]: number;
@@ -1175,6 +1199,7 @@ export interface components {
             hold_months?: number | null;
             /** Inactive Months */
             inactive_months?: number | null;
+            label_timing?: components["schemas"]["LabelTiming"] | null;
             /** Last Window Ic */
             last_window_ic?: {
                 [key: string]: number;
@@ -1244,6 +1269,8 @@ export interface components {
             excess_vs_index?: number | null;
             /** Index Annual */
             index_annual?: number | null;
+            /** Index Coverage */
+            index_coverage?: number | null;
             /** Max Drawdown */
             max_drawdown?: number | null;
             /** Sharpe */
@@ -1488,6 +1515,7 @@ export interface components {
             horizon: number;
             /** Importance */
             importance: components["schemas"]["CrossMlResultImportance"][];
+            label_timing?: components["schemas"]["LabelTiming"] | null;
             /** Rmse */
             rmse: number;
             /** Samples */
@@ -1864,6 +1892,27 @@ export interface components {
             symbol: string;
         };
         JsonValue: unknown;
+        /** LabelTiming */
+        LabelTiming: {
+            /** First Decision */
+            first_decision?: string | null;
+            /** Last Decision */
+            last_decision?: string | null;
+            /** Policy */
+            policy: string;
+            /** Purged Rows */
+            purged_rows?: number | null;
+            /** Test Start */
+            test_start?: string | null;
+            /** Train Last Label End */
+            train_last_label_end?: string | null;
+            /** Train Rows */
+            train_rows?: number | null;
+            /** Window */
+            window?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** LearnedFactorInfo */
         LearnedFactorInfo: {
             /** Id */
@@ -2181,6 +2230,254 @@ export interface components {
             ortho_ic_ir?: number | null;
             /** Ortho Ic Mean */
             ortho_ic_mean?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewCapacity */
+        OverviewCapacity: {
+            /** Account Size */
+            account_size?: number | null;
+            /** Annual Return */
+            annual_return?: number | null;
+            /** Excess Annual */
+            excess_annual?: number | null;
+            /** Excess Vs Index */
+            excess_vs_index?: number | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Max Drawdown */
+            max_drawdown?: number | null;
+            /** Sharpe */
+            sharpe?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewData */
+        OverviewData: {
+            /** Bars */
+            bars: number;
+            /** Benchmark Last Date */
+            benchmark_last_date?: string | null;
+            /** Benchmark Symbol */
+            benchmark_symbol?: string | null;
+            /** First Date */
+            first_date?: string | null;
+            /** Last Date */
+            last_date?: string | null;
+            /** Symbols */
+            symbols: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewFactor */
+        OverviewFactor: {
+            /** Category */
+            category: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "正向" | "反向";
+            /** Factor */
+            factor: string;
+            /** Group */
+            group: string;
+            /** Ic Ir */
+            ic_ir: number;
+            /** Ic Mean */
+            ic_mean: number;
+            /** Ic Positive Ratio */
+            ic_positive_ratio: number;
+            /** Name */
+            name: string;
+            /** Recent Ic */
+            recent_ic?: number | null;
+            /** Recent Pass */
+            recent_pass?: boolean | null;
+            /**
+             * Sign Flip
+             * @default false
+             */
+            sign_flip: boolean;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Strength */
+            strength: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewInsight */
+        OverviewInsight: {
+            /** Body */
+            body: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "good" | "warn" | "bad" | "neutral";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewLog */
+        OverviewLog: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Kind Label */
+            kind_label: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewModel */
+        OverviewModel: {
+            /** Baseline Ic */
+            baseline_ic?: number | null;
+            /** Beats Baseline */
+            beats_baseline?: boolean | null;
+            /** Icir */
+            icir?: number | null;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** N Stocks */
+            n_stocks?: number | null;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Run At */
+            run_at?: string | null;
+            /** Test Ic */
+            test_ic?: number | null;
+            /** Test Months */
+            test_months?: number | null;
+            /** Train Months */
+            train_months?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewPipelineStep */
+        OverviewPipelineStep: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "warn" | "pending";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewRegime */
+        OverviewRegime: {
+            /** As Of */
+            as_of?: string | null;
+            /** Close */
+            close?: number | null;
+            /** Distance */
+            distance?: number | null;
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "bull" | "chop" | "bear" | "unknown";
+            /** Label Cn */
+            label_cn: string;
+            /** Ma200 */
+            ma200?: number | null;
+            /** Spark */
+            spark: components["schemas"]["TimePoint"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewRisk */
+        OverviewRisk: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "high" | "medium" | "low";
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewStrategy */
+        OverviewStrategy: {
+            /** Benchmark Equity */
+            benchmark_equity: components["schemas"]["TimePoint"][];
+            /** Equity */
+            equity: components["schemas"]["TimePoint"][];
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            metrics?: components["schemas"]["ComboResultMetrics"] | null;
+            /** Months */
+            months?: number | null;
+            /** Note */
+            note: string;
+            /**
+             * Out Of Sample
+             * @default false
+             */
+            out_of_sample: boolean;
+            /** Run At */
+            run_at?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "validated" | "watch" | "research" | "insufficient";
+            /** Status Label */
+            status_label: string;
+            /** Task Id */
+            task_id?: number | null;
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewVerdict */
+        OverviewVerdict: {
+            /** Headline */
+            headline: string;
+            /** Label */
+            label: string;
+            /** Score */
+            score: number;
+            /** Subline */
+            subline: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "good" | "warn" | "bad" | "neutral";
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -2525,6 +2822,40 @@ export interface components {
              * @default 0.6
              */
             train_frac: number | null;
+        };
+        /** ResearchOverview */
+        ResearchOverview: {
+            /** Capacity */
+            capacity: components["schemas"]["OverviewCapacity"][];
+            data: components["schemas"]["OverviewData"];
+            /** Factors */
+            factors: components["schemas"]["OverviewFactor"][];
+            /** Generated At */
+            generated_at: string;
+            /** Headline Metrics */
+            headline_metrics: {
+                [key: string]: number | null;
+            };
+            /** Insights */
+            insights: components["schemas"]["OverviewInsight"][];
+            /** Latest Factor Task At */
+            latest_factor_task_at?: string | null;
+            /** Logs */
+            logs: components["schemas"]["OverviewLog"][];
+            /** Models */
+            models: components["schemas"]["OverviewModel"][];
+            /** Pipeline */
+            pipeline: components["schemas"]["OverviewPipelineStep"][];
+            regime: components["schemas"]["OverviewRegime"];
+            /** Risks */
+            risks: components["schemas"]["OverviewRisk"][];
+            /** Snapshot Label */
+            snapshot_label?: string | null;
+            /** Strategies */
+            strategies: components["schemas"]["OverviewStrategy"][];
+            verdict: components["schemas"]["OverviewVerdict"];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** RotationRequest */
         RotationRequest: {
@@ -4223,6 +4554,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    research_overview_api_v1_research_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchOverview"];
                 };
             };
         };

@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.overview import build_overview
 from mqt.db.models import MlModel, MlPrediction
 from mqt.db.session import get_request_session
 from mqt.expressions.engine import FactorDef
@@ -53,6 +54,12 @@ class MlTrainRequest(BaseModel):
     name: str = Field(default="", max_length=64)
     horizon: int = Field(default=5, ge=1, le=60)
     features: list[str] | None = None
+
+
+@router.get("/research/overview", response_model=response.ResearchOverview, response_model_exclude_unset=True)
+def research_overview(db: Session = Depends(get_request_session)) -> dict[str, object]:
+    """AI 研究简报：只读聚合最近一次落库研究，供结果页直接呈现。"""
+    return build_overview(db).model_dump(exclude_unset=True)
 
 
 @router.post("/research/factor-ic", response_model=response.IcReport, response_model_exclude_unset=True)
