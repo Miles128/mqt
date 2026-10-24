@@ -135,3 +135,42 @@ def mining_task(task_id: int, db: Session = Depends(get_request_session)) -> dic
     if task is None:
         raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")
     return task.to_dict()
+
+
+@router.post("/research/task/{task_id}/cancel", response_model=response.TaskCancelResponse)
+def cancel_mining_task(task_id: int, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    """取消任务：排队中立即移除；运行中在下一个检查点退出。"""
+    from mqt.tasks import cancel_task
+
+    task = db.get(MiningTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")
+    if task.status in ("done", "failed", "cancelled"):
+        return {"task_id": task_id, "status": task.status, "message": task.message}
+    if not cancel_task(task_id):
+        raise HTTPException(status_code=409, detail="任务不在本进程运行，无法取消")
+    db.expire_all()
+    row = db.get(MiningTask, task_id)
+    return {
+        "task_id": task_id,
+        "status": row.status if row else "cancelled",
+        "message": row.message if row else "",
+    }
+
+
+def _load_mining_task(task_id: int) -> dict[str, object] | None:
+    from mqt.db.session import SessionLocal
+
+    with SessionLocal() as session:
+        task = session.get(MiningTask, task_id)
+        return task.to_dict() if task is not None else None
+
+
+@router.get("/research/task/{task_id}/events", include_in_schema=False)
+def mining_task_events(task_id: int):
+    """任务进度 SSE（事件名 task，data 为 MiningTaskInfo JSON）。"""
+    if _load_mining_task(task_id) is None:
+        raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")
+    from mqt.api.sse import task_event_stream
+
+    return task_event_stream(lambda: _load_mining_task(task_id))

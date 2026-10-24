@@ -1,5 +1,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getResearchOverview, type ResearchOverview } from "../api";
 import { Overview } from "./Overview";
@@ -17,9 +18,10 @@ afterEach(() => {
 
 async function mount(node: ReactNode) {
   const container = document.createElement("div");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   root = createRoot(container);
   await act(async () => {
-    root?.render(node);
+    root?.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
     await Promise.resolve();
   });
   return container;
@@ -47,7 +49,9 @@ describe("AI 研究简报", () => {
   it("展示结论、信号与容量边界", async () => {
     vi.mocked(getResearchOverview).mockResolvedValue(overview);
     const container = await mount(<Overview onError={vi.fn()} />);
-    expect(container.textContent).toContain("信号有效，但容量与回撤不允许实盘");
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain("信号有效，但容量与回撤不允许实盘");
+    });
     expect(container.textContent).toContain("成交额均值");
     expect(container.textContent).toContain("-8.8%");
     expect(container.textContent).toContain("1 亿");
@@ -57,7 +61,9 @@ describe("AI 研究简报", () => {
     const onError = vi.fn();
     vi.mocked(getResearchOverview).mockRejectedValue(new Error("研究库不可读"));
     const container = await mount(<Overview onError={onError} />);
-    expect(onError).toHaveBeenCalledWith("研究库不可读");
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledWith("研究库不可读");
+    });
     expect(container.textContent).toContain("研究结果暂不可读");
     expect(container.textContent).toContain("重新读取");
   });

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getBars,
   getBacktestHistory,
@@ -9,13 +10,7 @@ import {
   refreshSymbol,
   runBacktest,
   type BacktestResult,
-  type Bar,
-  type FactorInfo,
-  type MlModelInfo,
-  type RunInfo,
-  type SavedStrategyInfo,
-  type StrategyInfo,
-  type SymbolStatus,
+  type ParamScanResult,
 } from "./api";
 import { KLineChart } from "./components/KLineChart";
 import { Sidebar } from "./components/Sidebar";
@@ -28,7 +23,6 @@ import { StrategyTab } from "./components/StrategyTab";
 import { PaperTab, PortfolioTab, ScreenerTab } from "./components/TradingTabs";
 import { Overview } from "./components/Overview";
 import { deleteMlModel as deleteMlModelApi, refreshFundamentals as refreshFundamentalsApi, scanBacktest } from "./api";
-import type { ParamScanResult } from "./api";
 
 const TABS = [
   { key: "overview", label: "研究简报", no: "01" },
@@ -44,9 +38,8 @@ const TABS = [
 type TabKey = (typeof TABS)[number]["key"];
 
 export default function App() {
-  const [symbols, setSymbols] = useState<SymbolStatus[]>([]);
+  const queryClient = useQueryClient();
   const [current, setCurrent] = useState<string>("600519");
-  const [bars, setBars] = useState<Bar[]>([]);
   const [mas, setMas] = useState<number[]>([5, 10, 20]);
   const [tab, setTab] = useState<TabKey>("overview");
   const [busy, setBusy] = useState(false);
@@ -54,10 +47,6 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [fundamentalNote, setFundamentalNote] = useState<string | null>(null);
 
-  const [strategies, setStrategies] = useState<StrategyInfo[]>([]);
-  const [userStrategies, setUserStrategies] = useState<SavedStrategyInfo[]>([]);
-  const [factors, setFactors] = useState<FactorInfo[]>([]);
-  const [mlModels, setMlModels] = useState<MlModelInfo[]>([]);
   const [selectedKind, setSelectedKind] = useState<string | null>(null);
   const [params, setParams] = useState<Record<string, number | boolean | string>>({});
   const [fee, setFee] = useState("0.0003");
@@ -65,11 +54,42 @@ export default function App() {
   const [useBenchmark, setUseBenchmark] = useState(true);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
-  const [history, setHistory] = useState<RunInfo[]>([]);
   const [screenerSymbols, setScreenerSymbols] = useState<string[]>([]);
   const [portfolioWeights, setPortfolioWeights] = useState<Record<string, number>>({});
   const [paramScan, setParamScan] = useState<ParamScanResult | null>(null);
   const [scanning, setScanning] = useState(false);
+
+  const statusQuery = useQuery({ queryKey: ["warehouse-status"], queryFn: getWarehouseStatus });
+  const barsQuery = useQuery({ queryKey: ["bars", current], queryFn: () => getBars(current) });
+  const strategiesQuery = useQuery({ queryKey: ["strategies"], queryFn: getStrategies });
+  const factorsQuery = useQuery({ queryKey: ["factors"], queryFn: getFactors });
+  const mlQuery = useQuery({ queryKey: ["ml-models"], queryFn: getMlModels });
+  const historyQuery = useQuery({ queryKey: ["backtest-history"], queryFn: () => getBacktestHistory() });
+
+  const symbols = statusQuery.data?.warehouse ?? [];
+  const bars = barsQuery.data?.bars ?? [];
+  const strategies = strategiesQuery.data?.builtin ?? [];
+  const userStrategies = strategiesQuery.data?.user ?? [];
+  const factors = factorsQuery.data?.factors ?? [];
+  const mlModels = mlQuery.data?.models ?? [];
+  const history = historyQuery.data?.runs ?? [];
+
+  const loadError =
+    statusQuery.error ?? barsQuery.error ?? strategiesQuery.error ??
+    factorsQuery.error ?? mlQuery.error;
+
+  useEffect(() => {
+    if (loadError) setError((loadError as Error).message);
+  }, [loadError]);
+
+  useEffect(() => {
+    if (symbols.length === 0) return;
+    setCurrent((c) => (symbols.some((s) => s.symbol === c) ? c : symbols[0].symbol));
+  }, [symbols]);
+
+  useEffect(() => {
+    if (strategies.length > 0) setSelectedKind((k) => k ?? strategies[0].kind);
+  }, [strategies]);
 
   const selectedStrategy = useMemo(
     () => strategies.find((s) => s.kind === selectedKind) ?? null,
@@ -78,80 +98,12 @@ export default function App() {
 
   const status = useMemo(() => symbols.find((s) => s.symbol === current) ?? null, [symbols, current]);
 
-  const loadStatus = useCallback(async () => {
-    try {
-      const r = await getWarehouseStatus();
-      setSymbols(r.warehouse);
-      if (r.warehouse.length > 0) {
-        setCurrent((c) => (r.warehouse.some((s) => s.symbol === c) ? c : r.warehouse[0].symbol));
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
-  const loadBars = useCallback(async (symbol: string) => {
-    try {
-      setError(null);
-      const r = await getBars(symbol);
-      setBars(r.bars);
-    } catch (e) {
-      setBars([]);
-      setError((e as Error).message);
-    }
-  }, []);
-
-  const loadStrategies = useCallback(async () => {
-    try {
-      const r = await getStrategies();
-      setStrategies(r.builtin);
-      setUserStrategies(r.user);
-      if (r.builtin.length > 0) {
-        setSelectedKind((k) => k ?? r.builtin[0].kind);
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
-  const loadFactors = useCallback(async () => {
-    try {
-      const r = await getFactors();
-      setFactors(r.factors);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
-  const loadMlModels = useCallback(async () => {
-    try {
-      const r = await getMlModels();
-      setMlModels(r.models);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
-
-  const loadHistory = useCallback(async () => {
-    try {
-      const r = await getBacktestHistory();
-      setHistory(r.runs);
-    } catch {
-      /* 历史加载失败不阻塞 */
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadStatus();
-    void loadStrategies();
-    void loadFactors();
-    void loadHistory();
-    void loadMlModels();
-  }, [loadStatus, loadStrategies, loadFactors, loadHistory, loadMlModels]);
-
-  useEffect(() => {
-    void loadBars(current);
-  }, [current, loadBars]);
+  const loadStatus = () => queryClient.invalidateQueries({ queryKey: ["warehouse-status"] });
+  const loadBars = (symbol: string) => queryClient.invalidateQueries({ queryKey: ["bars", symbol] });
+  const loadStrategies = () => queryClient.invalidateQueries({ queryKey: ["strategies"] });
+  const loadFactors = () => queryClient.invalidateQueries({ queryKey: ["factors"] });
+  const loadMlModels = () => queryClient.invalidateQueries({ queryKey: ["ml-models"] });
+  const loadHistory = () => queryClient.invalidateQueries({ queryKey: ["backtest-history"] });
 
   useEffect(() => {
     if (selectedStrategy) {

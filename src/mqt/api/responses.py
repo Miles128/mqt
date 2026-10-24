@@ -319,7 +319,7 @@ class CrossMlResult(ResponseModel):
 class MiningTaskInfo(ResponseModel):
     id: int
     kind: str
-    status: Literal["pending"] | Literal["running"] | Literal["done"] | Literal["failed"]
+    status: Literal["pending"] | Literal["running"] | Literal["done"] | Literal["failed"] | Literal["cancelled"]
     result: (
         CrossIcResult
         | CrossMlResult
@@ -674,6 +674,12 @@ class MarketTaskResponse(ResponseModel):
 
 class TaskStarted(ResponseModel):
     task_id: int
+
+
+class TaskCancelResponse(ResponseModel):
+    task_id: int
+    status: Literal["pending", "running", "done", "failed", "cancelled"]
+    message: str = ""
 
 
 class OverviewData(ResponseModel):

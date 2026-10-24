@@ -1,5 +1,6 @@
 
 
+import { CancelTaskButton } from "./CancelTaskButton";
 import { useDeep } from "./useDeep";
 
 export function DeepTab({ onError }: { onError: (msg: string) => void }) {
@@ -36,6 +37,7 @@ export function DeepTab({ onError }: { onError: (msg: string) => void }) {
           <button className="btn" disabled={busy} onClick={() => void run()}>
             {busy ? "训练中（数分钟）…" : "训练 LSTM 深度因子"}
           </button>
+          <CancelTaskButton visible={busy} onError={onError} />
         </div>
       </div>
       {result && (

@@ -10,6 +10,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.db.models import Factor
 from mqt.db.session import get_request_session
 from mqt.expressions.engine import (
@@ -110,7 +111,11 @@ def delete_factor(factor_id: int, db: Session = Depends(get_request_session)) ->
 
 
 @router.post("/factors/preview", response_model=response.FactorPreviewResult, response_model_exclude_unset=True)
-def preview_factor(req: FactorPreview, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def preview_factor(req: FactorPreview, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_preview_factor, db, req)
+
+
+def _preview_factor(db: Session, req: FactorPreview) -> dict[str, object]:
     from mqt.data.warehouse import get_bars
 
     bars = get_bars(db, req.symbol, limit=300)

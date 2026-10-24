@@ -58,6 +58,19 @@ def download_workers() -> int:
     return _int_env("MQT_DOWNLOAD_WORKERS", 6, 1, 12)
 
 
+def research_workers() -> int:
+    """研究任务并发（线程池，默认 2）。
+
+    重计算为 CPU/内存密集型，并发过高会互相拖慢并放大面板内存峰值。
+    """
+    return _int_env("MQT_RESEARCH_WORKERS", 2, 1, 8)
+
+
+def heavy_compute_workers() -> int:
+    """同步重计算请求并发上限（默认 2，避免占满 FastAPI 线程池）。"""
+    return _int_env("MQT_HEAVY_WORKERS", 2, 1, 8)
+
+
 # ── 研究面板 ──────────────────────────────────────────────
 def panel_workers() -> int:
     """面板构建并发（forkserver 在后台线程下有限制，默认 1）。"""

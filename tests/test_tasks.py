@@ -24,7 +24,7 @@ def _wait(maker, model, task_id, timeout=5.0):
     while time.time() < end:
         with maker() as s:
             row = s.get(model, task_id)
-            if row and row.status in ("done", "failed"):
+            if row and row.status in ("done", "failed", "cancelled"):
                 s.expunge(row)
                 return row
         time.sleep(0.05)
@@ -164,11 +164,11 @@ with open(sys.argv[1], 'a+') as handle:
 def test_failed_thread_start_releases_lease(maker, monkeypatch):
     from mqt.tasks import MarketTaskStore, run_async
 
-    def fail_start(self):
+    def fail_submit(_name, _fn):
         raise RuntimeError("cannot start")
 
     with monkeypatch.context() as patch:
-        patch.setattr("mqt.tasks.threading.Thread.start", fail_start)
+        patch.setattr("mqt.tasks._submit", fail_submit)
         with pytest.raises(RuntimeError, match="cannot start"):
             run_async(MarketTaskStore(), kind="bad", total=1, body=lambda s, r: "", db_factory=maker)
     tid = run_async(MarketTaskStore(), kind="good", total=1, body=lambda s, r: "", db_factory=maker)
@@ -194,3 +194,104 @@ def test_recover_stale_tasks_on_startup(maker) -> None:
         old_rows = s.query(MiningTask).filter(MiningTask.kind.in_(["old", "old_pending"])).all()
         assert all(r.status == "failed" for r in old_rows)
         assert s.query(MiningTask).filter_by(kind="live").one().status == "pending"
+
+
+def test_cancel_running_task_is_cooperative(maker) -> None:
+    from threading import Event
+
+    from mqt.tasks import MiningTaskStore, cancel_task, run_async, shutdown_tasks
+
+    shutdown_tasks(wait=True)
+    entered, release = Event(), Event()
+
+    def body(_session, report):
+        entered.set()
+        for i in range(200):
+            report(i)
+            release.wait(0.01)
+        return "不应完成"
+
+    tid = run_async(MiningTaskStore(), kind="slow", total=200, body=body, db_factory=maker)
+    assert entered.wait(5)
+    assert cancel_task(tid)
+    row = _wait(maker, MiningTask, tid)
+    assert row.status == "cancelled"
+    release.set()
+
+
+def test_cancel_queued_task_skips_body(maker, monkeypatch) -> None:
+    from threading import Event
+
+    from mqt.tasks import MiningTaskStore, cancel_task, run_async, shutdown_tasks
+
+    shutdown_tasks(wait=True)
+    monkeypatch.setattr("mqt.tasks.research_workers", lambda: 1)
+    blocker_entered, unblock = Event(), Event()
+    ran: list[int] = []
+
+    def blocker(_session, _report):
+        blocker_entered.set()
+        assert unblock.wait(5)
+        return "ok"
+
+    first = run_async(MiningTaskStore(), kind="blocker", total=1, body=blocker, db_factory=maker)
+    assert blocker_entered.wait(5)
+    second = run_async(
+        MiningTaskStore(),
+        kind="queued",
+        total=1,
+        body=lambda s, r: (ran.append(1), "不应执行")[1],
+        db_factory=maker,
+    )
+    assert cancel_task(second)
+    row = _wait(maker, MiningTask, second)
+    assert row.status == "cancelled"
+    assert ran == []
+    unblock.set()
+    assert _wait(maker, MiningTask, first).status == "done"
+
+
+def test_same_task_id_in_two_tables_is_independent(maker) -> None:
+    """下载表与研究表各自从 1 编号，取消必须按队列区分，不能误杀同名 ID。"""
+    from threading import Event
+
+    from mqt.tasks import (
+        MarketTaskStore,
+        MiningTaskStore,
+        cancel_task,
+        run_async,
+        shutdown_tasks,
+    )
+
+    shutdown_tasks(wait=True)
+    started, release = Event(), Event()
+
+    def blocking(_session, report):
+        started.set()
+        for i in range(500):
+            report(i)
+            if release.wait(0.01):
+                break
+        return "ok"
+
+    market_id = run_async(
+        MarketTaskStore(),
+        kind="market",
+        total=1,
+        body=blocking,
+        db_factory=maker,
+        queue_name="download",
+    )
+    mining_id = run_async(
+        MiningTaskStore(), kind="research", total=1, body=blocking, db_factory=maker
+    )
+    assert started.wait(5)
+    assert market_id == mining_id == 1
+
+    assert cancel_task(mining_id)
+    assert _wait(maker, MiningTask, mining_id).status == "cancelled"
+    with maker() as session:
+        assert session.get(MarketTask, market_id).status == "running"
+
+    release.set()
+    assert _wait(maker, MarketTask, market_id).status == "done"

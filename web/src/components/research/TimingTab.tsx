@@ -1,5 +1,6 @@
 import { ComboResultPanel } from "../ComboResultPanel";
 
+import { CancelTaskButton } from "./CancelTaskButton";
 import { useTiming } from "./useTiming";
 
 export function TimingTab({ onError }: { onError: (msg: string) => void }) {
@@ -62,6 +63,7 @@ export function TimingTab({ onError }: { onError: (msg: string) => void }) {
           <button className="btn btn-ghost" disabled={busy !== null} onClick={() => void doRegime()}>
             {busy === "regime" ? "Regime 中…" : "Regime 轮动"}
           </button>
+          <CancelTaskButton visible={busy !== null} onError={onError} />
         </div>
       </div>
       {timing && (

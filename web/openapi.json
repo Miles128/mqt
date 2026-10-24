@@ -3327,6 +3327,10 @@
               {
                 "const": "failed",
                 "type": "string"
+              },
+              {
+                "const": "cancelled",
+                "type": "string"
               }
             ],
             "title": "Status"
@@ -6342,6 +6346,39 @@
         "title": "SymbolStatusOut",
         "type": "object"
       },
+      "TaskCancelResponse": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "title": "TaskCancelResponse",
+        "type": "object"
+      },
       "TaskStarted": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -7559,6 +7596,46 @@
         "summary": "Task Status"
       }
     },
+    "/api/v1/market/task/{task_id}/cancel": {
+      "post": {
+        "description": "取消下载任务：进程池 worker 在下一个完成事件处停止派发。",
+        "operationId": "cancel_market_task_api_v1_market_task__task_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCancelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Market Task"
+      }
+    },
     "/api/v1/market/universe/refresh": {
       "post": {
         "operationId": "refresh_api_v1_market_universe_refresh_post",
@@ -8463,6 +8540,46 @@
           }
         },
         "summary": "Mining Task"
+      }
+    },
+    "/api/v1/research/task/{task_id}/cancel": {
+      "post": {
+        "description": "取消任务：排队中立即移除；运行中在下一个检查点退出。",
+        "operationId": "cancel_mining_task_api_v1_research_task__task_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCancelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Mining Task"
       }
     },
     "/api/v1/research/timing-combo": {

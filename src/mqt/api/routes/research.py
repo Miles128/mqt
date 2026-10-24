@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.api.overview import build_overview
 from mqt.db.models import MlModel, MlPrediction
 from mqt.db.session import get_request_session
@@ -57,13 +58,17 @@ class MlTrainRequest(BaseModel):
 
 
 @router.get("/research/overview", response_model=response.ResearchOverview, response_model_exclude_unset=True)
-def research_overview(db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def research_overview(db: Session = Depends(get_request_session)) -> dict[str, object]:
     """AI 研究简报：只读聚合最近一次落库研究，供结果页直接呈现。"""
-    return build_overview(db).model_dump(exclude_unset=True)
+    return await run_heavy(lambda: build_overview(db).model_dump(exclude_unset=True))
 
 
 @router.post("/research/factor-ic", response_model=response.IcReport, response_model_exclude_unset=True)
-def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_factor_ic, db, req)
+
+
+def _factor_ic(db: Session, req: IcRequest) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = analyze_factor(
         df,
@@ -78,7 +83,11 @@ def factor_ic(req: IcRequest, db: Session = Depends(get_request_session)) -> dic
 
 
 @router.post("/research/discover", response_model=response.DiscoveryResponse, response_model_exclude_unset=True)
-def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_discover, db, req)
+
+
+def _discover(db: Session, req: DiscoverRequest) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     rows = discover_factors(
         df,
@@ -90,7 +99,11 @@ def discover(req: DiscoverRequest, db: Session = Depends(get_request_session)) -
 
 
 @router.post("/research/ml-train", response_model=response.MlReport, response_model_exclude_unset=True)
-def ml_train(req: MlTrainRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def ml_train(req: MlTrainRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_ml_train, db, req)
+
+
+def _ml_train(db: Session, req: MlTrainRequest) -> dict[str, object]:
     df = _bars_df(db, req.symbol)
     report = train_ml(
         df,

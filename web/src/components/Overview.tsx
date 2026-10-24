@@ -1,5 +1,6 @@
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
-import { getResearchOverview, type ResearchOverview } from "../api";
+import { type CSSProperties, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getResearchOverview } from "../api";
 import { Sparkline } from "./Sparkline";
 
 const pct = (value: number | null | undefined, digits = 1, signed = true) => {
@@ -34,29 +35,23 @@ function Skeleton() {
 }
 
 export function Overview({ onError }: { onError: (msg: string) => void }) {
-  const [data, setData] = useState<ResearchOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const query = useQuery({ queryKey: ["research-overview"], queryFn: getResearchOverview });
+  const data = query.data ?? null;
   const [failure, setFailure] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setFailure(null);
-    try {
-      setData(await getResearchOverview());
-    } catch (error) {
-      const message = (error as Error).message;
-      setFailure(message);
-      onError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [onError]);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!query.error) return;
+    const message = (query.error as Error).message;
+    setFailure(message);
+    onError(message);
+  }, [query.error, onError]);
 
-  if (loading && !data) return <Skeleton />;
+  const load = () => {
+    setFailure(null);
+    void query.refetch();
+  };
+
+  if (query.isPending && !data) return <Skeleton />;
   if (!data) {
     return (
       <div className="ov-error">

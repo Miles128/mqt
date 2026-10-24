@@ -1,9 +1,21 @@
-import { useState } from "react";
-import { comboBacktest, crossIc, crossMl, getMarketStatus, refreshUniverse, startMarketDownload, type ComboResult, type CrossIcResult, type CrossIcRow, type CrossMlResult, type MarketStatus } from "../../api";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cancelMarketTask, comboBacktest, crossIc, crossMl, getMarketStatus, refreshUniverse, startMarketDownload, type ComboResult, type CrossIcResult, type CrossIcRow, type CrossMlResult, type MarketStatus } from "../../api";
 import { pollMiningTask } from "../../researchTask";
 
 export function useMining({ onError }: { onError: (msg: string) => void }) {
-  const [status, setStatus] = useState<MarketStatus | null>(null);
+  const queryClient = useQueryClient();
+  const statusQuery = useQuery({
+    queryKey: ["market-status"],
+    queryFn: getMarketStatus,
+    refetchInterval: (query) =>
+      query.state.data?.task?.status === "running" ? 2000 : false,
+  });
+  const status = (statusQuery.data ?? null) as MarketStatus | null;
+
+  useEffect(() => {
+    if (statusQuery.error) onError((statusQuery.error as Error).message);
+  }, [statusQuery.error, onError]);
   const [maxStocks, setMaxStocks] = useState("600");
   const [horizon, setHorizon] = useState("20");
   const [start, setStart] = useState("20230101");
@@ -21,8 +33,15 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
   const [busy, setBusy] = useState<"universe" | "download" | "ic" | "ml" | "combo" | null>(null);
 
   const loadStatus = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["market-status"] });
+  };
+
+  const doCancelDownload = async () => {
+    if (!status?.task) return;
     try {
-      setStatus(await getMarketStatus());
+      const r = await cancelMarketTask(status.task.id);
+      onError(r.message || `下载任务${r.status === "cancelled" ? "已取消" : "取消请求已提交"}`);
+      await loadStatus();
     } catch (e) {
       onError((e as Error).message);
     }
@@ -192,5 +211,5 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
   const taskRunning = task?.status === "running";
   const taskPct = task && task.total > 0 ? Math.round((task.done / task.total) * 100) : 0;
 
-  return { status, maxStocks, setMaxStocks, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doMine, doMl, doCombo, task, taskRunning, taskPct };
+  return { status, maxStocks, setMaxStocks, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doCancelDownload, doMine, doMl, doCombo, task, taskRunning, taskPct };
 }

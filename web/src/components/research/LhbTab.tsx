@@ -1,9 +1,10 @@
 import { OrthoTable } from "./OrthoTable";
 
+import { CancelTaskButton } from "./CancelTaskButton";
 import { useLhb } from "./useLhb";
 
 export function LhbTab({ onError }: { onError: (msg: string) => void }) {
-  const { maxStocks, setMaxStocks, start, setStart, busy, result, loadStatus, doDownload, doIc, task, taskRunning, taskPct } = useLhb({ onError });
+  const { maxStocks, setMaxStocks, start, setStart, busy, result, loadStatus, doDownload, doCancelDownload, doIc, task, taskRunning, taskPct } = useLhb({ onError });
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
@@ -24,6 +25,11 @@ export function LhbTab({ onError }: { onError: (msg: string) => void }) {
             <button className="btn btn-ghost" disabled={busy !== null || taskRunning} onClick={() => void doDownload()}>
               {busy === "download" ? "启动中…" : "下载龙虎榜"}
             </button>
+            {taskRunning && (
+              <button className="btn btn-ghost" onClick={() => void doCancelDownload()}>
+                取消下载
+              </button>
+            )}
           </div>
         </div>
         {task && taskRunning && (
@@ -44,6 +50,7 @@ export function LhbTab({ onError }: { onError: (msg: string) => void }) {
           <button className="btn" disabled={busy !== null} onClick={() => void doIc()}>
             {busy === "ic" ? "计算中…" : "龙虎榜截面 IC"}
           </button>
+          <CancelTaskButton visible={busy === "ic"} onError={onError} />
         </div>
       </div>
       {result && <OrthoTable result={result} />}

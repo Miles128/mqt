@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.api.routes.mining_common import (  # noqa: F401  共享符号
     _save_learned,
     _spawn_task,
@@ -214,11 +215,11 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
 
 
 @router.post("/research/regime-combo", response_model=response.TaskStarted | response.ComboResult, response_model_exclude_unset=True)
-def regime_combo_endpoint(
+async def regime_combo_endpoint(
     req: RegimeComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
-            return _compute_regime_combo(db, req)
+        return await run_heavy(_compute_regime_combo, db, req)
     return {"task_id": _spawn_task(db, "regime", lambda s: _compute_regime_combo(s, req))}
 
 
@@ -406,11 +407,11 @@ def _compute_timing_combo(db: Session, req: TimingComboRequest) -> dict[str, obj
 
 
 @router.post("/research/timing-combo", response_model=response.TaskStarted | response.ComboResult, response_model_exclude_unset=True)
-def timing_combo_endpoint(
+async def timing_combo_endpoint(
     req: TimingComboRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
-            return _compute_timing_combo(db, req)
+        return await run_heavy(_compute_timing_combo, db, req)
     return {"task_id": _spawn_task(db, "timing", lambda s: _compute_timing_combo(s, req))}
 
 
@@ -606,11 +607,11 @@ def _compute_deep_factor(db: Session, req: DeepFactorRequest) -> dict[str, objec
 
 
 @router.post("/research/deep-factor", response_model=response.TaskStarted | response.DeepFactorResult, response_model_exclude_unset=True)
-def deep_factor_endpoint(
+async def deep_factor_endpoint(
     req: DeepFactorRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
     if not req.async_run:
-            return _compute_deep_factor(db, req)
+        return await run_heavy(_compute_deep_factor, db, req)
     return {"task_id": _spawn_task(db, "deep_factor", lambda s: _compute_deep_factor(s, req))}
 
 
@@ -666,8 +667,8 @@ def _compute_lhb_ic(db: Session, req: LhbIcRequest) -> dict[str, object]:
 
 
 @router.post("/research/lhb-ic", response_model=response.TaskStarted | response.OrthoResult, response_model_exclude_unset=True)
-def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def lhb_ic(req: LhbIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_lhb_ic(db, req)
+        return await run_heavy(_compute_lhb_ic, db, req)
     return {"task_id": _spawn_task(db, "lhb_ic", lambda s: _compute_lhb_ic(s, req))}
 

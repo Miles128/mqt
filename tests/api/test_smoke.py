@@ -295,3 +295,37 @@ def test_response_contracts_are_explicit(client: TestClient) -> None:
     status = client.get("/api/v1/bars/status").json()
     assert set(status) == {"symbols", "warehouse"}
     assert client.get("/health").json() == {"status": "ok", "service": "mqt"}
+
+
+def test_task_cancel_404_and_conflict(client: TestClient) -> None:
+    assert client.post("/api/v1/research/task/99999/cancel").status_code == 404
+    assert client.post("/api/v1/market/task/99999/cancel").status_code == 404
+
+    from mqt.db.models import MiningTask
+    from mqt.db.session import SessionLocal
+
+    with SessionLocal() as session:
+        task = MiningTask(kind="cross_ic", status="running")
+        session.add(task)
+        session.commit()
+        task_id = task.id
+    # 行存在但不在本进程 _ACTIVE 中（例如上一进程残留）→ 拒绝而不是假装取消
+    assert client.post(f"/api/v1/research/task/{task_id}/cancel").status_code == 409
+
+
+def test_task_events_streams_terminal_state(client: TestClient) -> None:
+    from mqt.db.models import MiningTask
+    from mqt.db.session import SessionLocal
+
+    with SessionLocal() as session:
+        task = MiningTask(kind="cross_ic", status="done", message="完成", result={"ok": True})
+        session.add(task)
+        session.commit()
+        task_id = task.id
+
+    with client.stream("GET", f"/api/v1/research/task/{task_id}/events") as resp:
+        assert resp.status_code == 200
+        body = "".join(resp.iter_text())
+    assert "event: task" in body
+    assert '"status":"done"' in body
+    assert '"ok":true' in body

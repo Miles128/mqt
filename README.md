@@ -74,6 +74,20 @@ cd web && npm run gen:api                 # 生成 src/api-types.ts
 
 SQLite 落在 `mqt.db`（相对启动进程工作目录，可设 `QUANTTRADE_DATABASE_URL`）。
 
+**数据库迁移**：启动时 `init_db()` 自动执行 Alembic `upgrade head`；旧的 `create_all` 库首次
+启动会补齐历史增量列并标记基线。手动排查：
+
+```bash
+uv run alembic current                    # 当前版本
+uv run alembic upgrade head               # 升级到最新
+uv run alembic revision --autogenerate -m "描述"   # 改模型后生成迁移
+```
+
+**后台任务与进度**：研究任务进研究线程池（`MQT_RESEARCH_WORKERS`，默认 2），下载任务独占
+下载线程池；`POST /api/v1/{research|market}/task/{id}/cancel` 为协作式取消（排队中立即移除，
+运行中在当前步骤结束后退出）。前端用 SSE（`/task/{id}/events`）接收进度，连接不可用时自动
+回退 2 秒轮询。
+
 ## 路线图
 
 - ✅ P0 骨架 + 数据仓库 + K线页

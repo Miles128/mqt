@@ -1,9 +1,10 @@
 import { ComboResultPanel } from "../ComboResultPanel";
 
+import { CancelTaskButton } from "./CancelTaskButton";
 import { useMining } from "./useMining";
 
 export function MiningTab({ onError }: { onError: (msg: string) => void }) {
-  const { status, maxStocks, setMaxStocks, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doMine, doMl, doCombo, task, taskRunning, taskPct } = useMining({ onError });
+  const { status, maxStocks, setMaxStocks, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doCancelDownload, doMine, doMl, doCombo, task, taskRunning, taskPct } = useMining({ onError });
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
@@ -31,6 +32,11 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
             <button className="btn" disabled={busy !== null || taskRunning} onClick={() => void doDownload("missing")}>
               {taskRunning ? "下载中…" : market === "HK" ? "下载港股日线" : "下载全市场日线"}
             </button>
+            {taskRunning && (
+              <button className="btn btn-ghost" onClick={() => void doCancelDownload()}>
+                取消下载
+              </button>
+            )}
           </div>
         </div>
         {task && taskRunning && (
@@ -76,6 +82,7 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
           <button className="btn" disabled={busy !== null || ranking.length < 3} onClick={() => void doMl()}>
             {busy === "ml" ? "训练中…" : "截面 ML（Top 因子）"}
           </button>
+          <CancelTaskButton visible={busy === "ic" || busy === "ml" || busy === "combo"} onError={onError} />
         </div>
         {cacheInfo && <div className="muted small">面板缓存：{cacheInfo}</div>}
       </div>

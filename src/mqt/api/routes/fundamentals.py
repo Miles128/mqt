@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_io
 from mqt.data.fundamental import (
     board_status,
     refresh_all_boards,
@@ -35,9 +36,13 @@ class BoardRequest(BaseModel):
 
 
 @router.post("/fundamentals/refresh", response_model=response.FundamentalsRefresh, response_model_exclude_unset=True)
-def refresh_fundamentals(
+async def refresh_fundamentals(
     req: SymbolRequest, db: Session = Depends(get_request_session)
 ) -> dict[str, object]:
+    return await run_io(_refresh_fundamentals, db, req)
+
+
+def _refresh_fundamentals(db: Session, req: SymbolRequest) -> dict[str, object]:
     try:
         valuation = refresh_valuation(db, req.symbol)
     except RuntimeError as exc:
@@ -57,14 +62,13 @@ def boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
 
 
 @router.post("/boards/refresh", response_model=response.BoardsRefresh, response_model_exclude_unset=True)
-def refresh_boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
-    result = refresh_all_boards(db)
-    return result
+async def refresh_boards(db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_io(refresh_all_boards, db)
 
 
 @router.post("/boards/refresh_one", response_model=response.BoardRefresh, response_model_exclude_unset=True)
-def refresh_one_board(req: BoardRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
-    return refresh_board(db, req.board, start=req.start)
+async def refresh_one_board(req: BoardRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_io(refresh_board, db, req.board, start=req.start)
 
 
 @router.get("/boards/bars", response_model=response.BoardBars, response_model_exclude_unset=True)
@@ -89,8 +93,12 @@ class RotationRequest(BaseModel):
 
 
 @router.post("/research/sector-rotation", response_model=response.RotationResponse, response_model_exclude_unset=True)
-def sector_rotation(req: RotationRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def sector_rotation(req: RotationRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     """行业轮动：各板块动量 / 反转 / 相对强度（vs 沪深300）排名。"""
+    return await run_io(_sector_rotation, db, req)
+
+
+def _sector_rotation(db: Session, req: RotationRequest) -> dict[str, object]:
     from mqt.data.warehouse import get_bars
 
     rows = db.scalars(select(BoardBar.symbol).distinct()).all()

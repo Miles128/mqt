@@ -337,6 +337,7 @@ def _new_download_task(
         body=lambda session, report: body(session, report, targets),
         db_factory=SessionLocal,
         on_success=(lambda: _run_post_maintenance(maintenance_label)) if maintenance_label else None,
+        queue_name="download",
     )
     task = db.get(MarketTask, task_id)
     assert task is not None
@@ -355,13 +356,18 @@ def _pooled_body(
         import time
         from concurrent.futures import ProcessPoolExecutor, as_completed
 
+        from mqt.tasks import raise_if_cancelled
+
         done = 0
         errors: list[str] = []
         last_progress = time.time()
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        pool = ProcessPoolExecutor(max_workers=workers)
+        try:
             pending = {pool.submit(worker, item): item for item in targets}
             while pending:
+                raise_if_cancelled()
                 for future in as_completed(list(pending), timeout=watchdog_sec):
+                    raise_if_cancelled()
                     item = pending.pop(future)
                     done += 1
                     last_progress = time.time()
@@ -373,6 +379,10 @@ def _pooled_body(
                         logger.info("%s 进度 %d/%d", label, done, len(targets))
                 if time.time() - last_progress > watchdog_sec * 2:
                     raise TimeoutError(timeout_msg)
+        finally:
+            # 取消时也要等在跑的单只下载收尾：否则文件锁释放后新任务会与残留
+            # worker 并发写同一个库。单只耗时通常几秒，可接受。
+            pool.shutdown(wait=True, cancel_futures=True)
         return (
             f"完成 {done}/{len(targets)}，失败 {len(errors)}"
             + (f"：{'; '.join(errors[:5])}" if errors else "")

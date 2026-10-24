@@ -43,6 +43,9 @@ async def lifespan(_app: FastAPI):
     start_auto_sync_loop()
     logger.info("QuantTrade API ready (SQLite warehouse initialized)")
     yield
+    from mqt.tasks import shutdown_tasks
+
+    shutdown_tasks()
 
 
 class HealthOut(BaseModel):

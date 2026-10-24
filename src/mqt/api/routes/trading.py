@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.config import DATA_START
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_request_session
@@ -78,7 +79,11 @@ def _build_screen_panel(db: Session, req: ScreenRequest):
 
 
 @router.post("/screener/run", response_model=response.ScreenResult, response_model_exclude_unset=True)
-def run_screener(req: ScreenRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def run_screener(req: ScreenRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_run_screener, db, req)
+
+
+def _run_screener(db: Session, req: ScreenRequest) -> dict[str, object]:
     panel, cache = _build_screen_panel(db, req)
     snap = screen_snapshot(panel, [c.model_dump() for c in req.conditions])
     show_cols = ["symbol", "date", *[c.key for c in req.conditions]]
@@ -103,7 +108,11 @@ class PortfolioRequest(BaseModel):
 
 
 @router.post("/portfolio/optimize", response_model=response.PortfolioResult, response_model_exclude_unset=True)
-def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_portfolio_optimize, db, req)
+
+
+def _portfolio_optimize(db: Session, req: PortfolioRequest) -> dict[str, object]:
     import pandas as pd
 
     closes: dict[str, pd.Series] = {}
@@ -117,8 +126,7 @@ def portfolio_optimize(req: PortfolioRequest, db: Session = Depends(get_request_
             name=symbol,
         )
         closes[symbol] = series
-    result = optimize_portfolio(closes, method=req.method, max_weight=req.max_weight)
-    return result
+    return optimize_portfolio(closes, method=req.method, max_weight=req.max_weight)
 
 
 @router.get("/paper", response_model=response.PaperState, response_model_exclude_unset=True)

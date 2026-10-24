@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from mqt.api.execution import run_io
 from mqt.data.warehouse import (
     get_bars,
     refill_symbol,
@@ -82,9 +83,8 @@ class BarsRefreshOut(BaseModel):
 
 
 @router.post("/bars/refresh", response_model=BarsRefreshOut)
-def refresh(req: RefreshRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
-    result = refill_symbol(db, req.symbol, start=req.start)
-    return result
+async def refresh(req: RefreshRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_io(refill_symbol, db, req.symbol, start=req.start)
 
 
 @router.get("/bars/status", response_model=WarehouseStatusOut)

@@ -362,6 +362,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/task/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Market Task
+         * @description 取消下载任务：进程池 worker 在下一个完成事件处停止派发。
+         */
+        post: operations["cancel_market_task_api_v1_market_task__task_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/universe/refresh": {
         parameters: {
             query?: never;
@@ -753,6 +773,26 @@ export interface paths {
         get: operations["mining_task_api_v1_research_task__task_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/task/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Mining Task
+         * @description 取消任务：排队中立即移除；运行中在下一个检查点退出。
+         */
+        post: operations["cancel_mining_task_api_v1_research_task__task_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2052,7 +2092,7 @@ export interface components {
             /** Started At */
             started_at: string | null;
             /** Status */
-            status: "pending" | "running" | "done" | "failed";
+            status: "pending" | "running" | "done" | "failed" | "cancelled";
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -3132,6 +3172,23 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** TaskCancelResponse */
+        TaskCancelResponse: {
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "done" | "failed" | "cancelled";
+            /** Task Id */
+            task_id: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** TaskStarted */
         TaskStarted: {
             /** Task Id */
@@ -3985,6 +4042,37 @@ export interface operations {
             };
         };
     };
+    cancel_market_task_api_v1_market_task__task_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCancelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refresh_api_v1_market_universe_refresh_post: {
         parameters: {
             query?: never;
@@ -4680,6 +4768,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MiningTaskInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_mining_task_api_v1_research_task__task_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCancelResponse"];
                 };
             };
             /** @description Validation Error */

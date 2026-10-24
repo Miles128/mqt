@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.backtest.runner import count_runs, list_runs, run_backtest, save_run
 from mqt.data.warehouse import get_bars
 from mqt.db.session import get_request_session
@@ -55,9 +56,10 @@ def _serialize(out: Any) -> dict[str, object]:
 
 
 @router.post("/backtests/run", response_model=response.BacktestResult, response_model_exclude_unset=True)
-def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     try:
-        out = run_backtest(
+        out = await run_heavy(
+            run_backtest,
             db,
             req.symbol,
             req.kind,
@@ -122,7 +124,11 @@ class ScanRequest(BaseModel):
 
 
 @router.post("/backtests/scan", response_model=response.ParamScanResult, response_model_exclude_unset=True)
-def param_scan(req: ScanRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def param_scan(req: ScanRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    return await run_heavy(_scan, db, req)
+
+
+def _scan(db: Session, req: ScanRequest) -> dict[str, object]:
     from mqt.backtest.scan import scan_params
     from mqt.data.fundamental import enrich_fundamental_columns
     from mqt.expressions.registry import all_factor_defs

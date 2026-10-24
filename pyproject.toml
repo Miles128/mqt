@@ -23,6 +23,7 @@ dependencies = [
     "torch>=2.3.0",
     "baostock>=0.9.3",
     "duckdb>=1.5.5",
+    "alembic>=1.13.0",
 ]
 
 [dependency-groups]

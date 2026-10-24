@@ -336,7 +336,7 @@ class MarketTask(Base):
     kind: Mapped[str] = mapped_column(String(32), default="bars")
     total: Mapped[int] = mapped_column(default=0)
     done: Mapped[int] = mapped_column(default=0)
-    status: Mapped[str] = mapped_column(String(16), default="running")  # running|done|failed
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running|done|failed|cancelled
     message: Mapped[str] = mapped_column(String(512), default="")
     started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -485,14 +485,14 @@ class MiningTask(Base):
     """挖掘后台任务（截面 IC / 截面 ML）：状态 + 结果 JSON。
 
     长计算（全市场首算 ~分钟级）不阻塞 API 线程池：
-    提交 → 后台线程计算 → 前端轮询 GET /research/task/{id} 取结果。
+    提交 → 有界线程池计算 → 前端通过 SSE（/research/task/{id}/events）取进度与结果。
     """
 
     __tablename__ = "mining_tasks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(32), default="cross_ic")  # cross_ic|cross_ml
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|running|done|failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|running|done|failed|cancelled
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     message: Mapped[str] = mapped_column(String(512), default="")
     started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

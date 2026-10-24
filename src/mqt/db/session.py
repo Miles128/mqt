@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from mqt.config import database_url as _database_url
-from mqt.db.models import Base
 
 _DATABASE_URL = _database_url()
 
@@ -36,25 +35,12 @@ if _IS_SQLITE:
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def _ensure_schema() -> None:
-    """存量 SQLite 补列（create_all 不会 ALTER 已有表）。"""
-    with engine.connect() as conn:
-        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(universe)"))}
-        if cols and "market" not in cols:
-            conn.execute(text("ALTER TABLE universe ADD COLUMN market VARCHAR(8) DEFAULT 'A'"))
-            conn.execute(text("UPDATE universe SET market='A' WHERE market IS NULL OR market=''"))
-            conn.commit()
-        if cols and "status" not in cols:
-            conn.execute(text("ALTER TABLE universe ADD COLUMN status VARCHAR(16) DEFAULT 'active'"))
-            conn.execute(text("UPDATE universe SET status='active' WHERE status IS NULL OR status=''"))
-            conn.commit()
-
-
 def init_db() -> None:
-    Base.metadata.create_all(engine)
-    _ensure_schema()
+    """建库/升级到最新 schema，并写入显式 schema 版本。"""
+    from mqt.db.migrate import upgrade_to_head
     from mqt.db.schema import ensure_schema_version
 
+    upgrade_to_head()
     with SessionLocal() as session:
         ensure_schema_version(session)
 

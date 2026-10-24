@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_heavy
 from mqt.api.routes.mining_common import (  # noqa: F401  共享符号（供兼容引用）
     _save_learned,
     _spawn_task,
@@ -190,9 +191,9 @@ def _compute_cross_ml(db: Session, req: CrossMlRequest) -> dict[str, object]:
 
 
 @router.post("/research/cross-ic", response_model=response.TaskStarted | response.CrossIcResult, response_model_exclude_unset=True)
-def cross_ic(req: CrossIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def cross_ic(req: CrossIcRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_cross_ic(db, req)
+        return await run_heavy(_compute_cross_ic, db, req)
     # 后台线程不能创建 forkserver 进程池（macOS 会挂起）：任务模式强制串行；
     # 串行全市场 ~2-3 分钟，可接受。
     task_req = req.model_copy(update={"workers": 1})
@@ -200,9 +201,9 @@ def cross_ic(req: CrossIcRequest, db: Session = Depends(get_request_session)) ->
 
 
 @router.post("/research/cross-ml", response_model=response.TaskStarted | response.CrossMlResult, response_model_exclude_unset=True)
-def cross_ml(req: CrossMlRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def cross_ml(req: CrossMlRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_cross_ml(db, req)
+        return await run_heavy(_compute_cross_ml, db, req)
     return {"task_id": _spawn_task(db, "cross_ml", lambda s: _compute_cross_ml(s, req))}
 
 
@@ -334,9 +335,9 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
 
 
 @router.post("/research/combo-backtest", response_model=response.TaskStarted | response.ComboResult, response_model_exclude_unset=True)
-def combo_backtest(req: ComboRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def combo_backtest(req: ComboRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_combo(db, req)
+        return await run_heavy(_compute_combo, db, req)
     return {"task_id": _spawn_task(db, "combo", lambda s: _compute_combo(s, req))}
 
 
@@ -385,9 +386,9 @@ def _compute_refine(db: Session, req: RefineRequest) -> dict[str, object]:
 
 
 @router.post("/research/factor-refine", response_model=response.TaskStarted | response.RefineResult, response_model_exclude_unset=True)
-def factor_refine(req: RefineRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def factor_refine(req: RefineRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_refine(db, req)
+        return await run_heavy(_compute_refine, db, req)
     return {"task_id": _spawn_task(db, "refine", lambda s: _compute_refine(s, req))}
 
 
@@ -432,9 +433,9 @@ def _compute_ortho(db: Session, req: OrthoRequest) -> dict[str, object]:
 
 
 @router.post("/research/factor-ortho", response_model=response.TaskStarted | response.OrthoResult, response_model_exclude_unset=True)
-def factor_ortho(req: OrthoRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+async def factor_ortho(req: OrthoRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
     if not req.async_run:
-            return _compute_ortho(db, req)
+        return await run_heavy(_compute_ortho, db, req)
     return {"task_id": _spawn_task(db, "ortho", lambda s: _compute_ortho(s, req))}
 
 

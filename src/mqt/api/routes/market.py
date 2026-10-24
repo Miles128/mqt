@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
+from mqt.api.execution import run_io
 from mqt.config import DATA_START
 from mqt.data.auto_sync import auto_sync_status
 from mqt.data.universe import (
@@ -40,11 +41,12 @@ class UniverseRefreshRequest(BaseModel):
 
 
 @router.post("/market/universe/refresh", response_model=response.UniverseRefresh, response_model_exclude_unset=True)
-def refresh(
+async def refresh(
     req: UniverseRefreshRequest | None = None,
     db: Session = Depends(get_request_session),
 ) -> dict[str, object]:
-    return refresh_universe(db, market=(req.market if req is not None else "A"))
+    market = req.market if req is not None else "A"
+    return await run_io(refresh_universe, db, market=market)
 
 
 @router.get("/market/status", response_model=response.MarketStatus, response_model_exclude_unset=True)
@@ -89,3 +91,44 @@ def download_lhb(req: DownloadRequest, db: Session = Depends(get_request_session
 @router.get("/market/task", response_model=response.MarketTaskResponse, response_model_exclude_unset=True)
 def task_status(db: Session = Depends(get_request_session)) -> dict[str, object]:
     return {"task": current_task(db)}
+
+
+@router.post("/market/task/{task_id}/cancel", response_model=response.TaskCancelResponse)
+def cancel_market_task(task_id: int, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    """取消下载任务：进程池 worker 在下一个完成事件处停止派发。"""
+    from mqt.db.models import MarketTask
+    from mqt.tasks import cancel_task
+
+    task = db.get(MarketTask, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")
+    if task.status in ("done", "failed", "cancelled"):
+        return {"task_id": task_id, "status": task.status, "message": task.message}
+    if not cancel_task(task_id, queue_name="download"):
+        raise HTTPException(status_code=409, detail="任务不在本进程运行，无法取消")
+    db.expire_all()
+    row = db.get(MarketTask, task_id)
+    return {
+        "task_id": task_id,
+        "status": row.status if row else "cancelled",
+        "message": row.message if row else "",
+    }
+
+
+def _load_market_task(task_id: int) -> dict[str, object] | None:
+    from mqt.db.models import MarketTask
+    from mqt.db.session import SessionLocal
+
+    with SessionLocal() as session:
+        task = session.get(MarketTask, task_id)
+        return task.to_dict() if task is not None else None
+
+
+@router.get("/market/task/{task_id}/events", include_in_schema=False)
+def market_task_events(task_id: int):
+    """下载任务进度 SSE（事件名 task，data 为 MarketTaskInfo JSON）。"""
+    if _load_market_task(task_id) is None:
+        raise HTTPException(status_code=404, detail=f"任务 {task_id} 不存在")
+    from mqt.api.sse import task_event_stream
+
+    return task_event_stream(lambda: _load_market_task(task_id))

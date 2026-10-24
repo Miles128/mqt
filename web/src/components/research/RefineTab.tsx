@@ -1,5 +1,6 @@
 import { OrthoTable } from "./OrthoTable";
 
+import { CancelTaskButton } from "./CancelTaskButton";
 import { useRefine } from "./useRefine";
 
 export function RefineTab({ onError }: { onError: (msg: string) => void }) {
@@ -35,6 +36,7 @@ export function RefineTab({ onError }: { onError: (msg: string) => void }) {
           <button className="btn" disabled={busy !== null} onClick={() => void doRefine()}>
             {busy === "refine" ? "精炼中…" : "假因子校准 + 去重"}
           </button>
+          <CancelTaskButton visible={busy !== null} onError={onError} />
         </div>
       </div>
 

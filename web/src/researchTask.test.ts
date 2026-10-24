@@ -1,9 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pollMiningTask, runMiningJob } from "./researchTask";
 import * as api from "./api";
 
+beforeEach(() => {
+  // 单测不连网：SSE 连接失败后应静默回退轮询。
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("no sse"))));
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -11,6 +17,33 @@ const done = (status: "done" | "failed", result?: unknown, message = "") =>
   ({ id: 1, status, result, message }) as unknown as api.MiningTaskInfo;
 
 describe("pollMiningTask", () => {
+  it("优先消费 SSE 进度流", async () => {
+    const encoder = new TextEncoder();
+    const body = [
+      `event: task\ndata: {"id":1,"status":"running","done":1}\n\n`,
+      `event: task\ndata: {"id":1,"status":"done","result":{"x":1}}\n\n`,
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              for (const chunk of body) controller.enqueue(encoder.encode(chunk));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        ),
+      ),
+    );
+    const poll = vi.spyOn(api, "getMiningTask");
+    const task = await pollMiningTask(1, () => {});
+    expect(task.status).toBe("done");
+    expect(task.result).toEqual({ x: 1 });
+    expect(poll).not.toHaveBeenCalled();
+  });
+
   it("状态 done 时返回任务", async () => {
     vi.spyOn(api, "getMiningTask").mockResolvedValue(done("done", { x: 1 }));
     const task = await pollMiningTask(1, () => {});

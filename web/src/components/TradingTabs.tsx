@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getLearnedFactors,
   getPaper,
@@ -7,7 +8,6 @@ import {
   runScreener,
   settlePaper,
   type FactorInfo,
-  type PaperState,
   type PortfolioResult,
   type ScreenResult,
 } from "../api";
@@ -32,7 +32,14 @@ export function ScreenerTab({
   onError: (msg: string) => void;
   onPicks: (symbols: string[]) => void;
 }) {
-  const [learned, setLearned] = useState<{ key: string; name: string }[]>([]);
+  const learnedQuery = useQuery({
+    queryKey: ["learned-factors"],
+    queryFn: getLearnedFactors,
+  });
+  const learned = useMemo(
+    () => (learnedQuery.data?.factors ?? []).map((f) => ({ key: f.key, name: f.name })),
+    [learnedQuery.data],
+  );
   const [maxStocks, setMaxStocks] = useState("600");
   const [conds, setConds] = useState<Cond[]>([
     { key: "mom20", op: "top_n", n: "50", value: "" },
@@ -42,10 +49,8 @@ export function ScreenerTab({
   const [result, setResult] = useState<ScreenResult | null>(null);
 
   useEffect(() => {
-    void getLearnedFactors()
-      .then((r) => setLearned(r.factors.map((f) => ({ key: f.key, name: f.name }))))
-      .catch((e) => onError((e as Error).message));
-  }, [onError]);
+    if (learnedQuery.error) onError((learnedQuery.error as Error).message);
+  }, [learnedQuery.error, onError]);
 
   const options = useMemo(() => {
     const extra = learned.map((f) => ({ key: f.key, name: `${f.name}（学习）` }));
@@ -273,24 +278,14 @@ export function PaperTab({
   weights: Record<string, number>;
   onError: (msg: string) => void;
 }) {
-  const [state, setState] = useState<PaperState | null>(null);
+  const queryClient = useQueryClient();
+  const paperQuery = useQuery({ queryKey: ["paper"], queryFn: getPaper });
+  const state = paperQuery.data ?? null;
   const [busy, setBusy] = useState<"load" | "reb" | "settle" | null>(null);
 
-  const load = async () => {
-    setBusy("load");
-    try {
-      setState(await getPaper());
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   useEffect(() => {
-    void load();
-  }, []);
-
+    if (paperQuery.error) onError((paperQuery.error as Error).message);
+  }, [paperQuery.error, onError]);
   const doRebalance = async () => {
     if (Object.keys(weights).length < 1) {
       onError("请先在组合页算出权重，或先扫描器出池再等权优化");
@@ -298,7 +293,7 @@ export function PaperTab({
     }
     setBusy("reb");
     try {
-      setState(await rebalancePaper(weights));
+      queryClient.setQueryData(["paper"], await rebalancePaper(weights));
       onError("再平衡完成（含单票上限与止损）");
     } catch (e) {
       onError((e as Error).message);
@@ -310,7 +305,7 @@ export function PaperTab({
   const doSettle = async () => {
     setBusy("settle");
     try {
-      setState(await settlePaper());
+      queryClient.setQueryData(["paper"], await settlePaper());
       onError("今日结算已写入资金曲线");
     } catch (e) {
       onError((e as Error).message);
