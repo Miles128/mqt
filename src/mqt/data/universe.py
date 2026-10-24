@@ -353,32 +353,35 @@ def _pooled_body(
     与三个 *_one/*_day worker 的既有元组形状兼容。
     """
     def _body(session, report, targets) -> str:
-        import time
-        from concurrent.futures import ProcessPoolExecutor, as_completed
+        from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 
         from mqt.tasks import raise_if_cancelled
 
         done = 0
         errors: list[str] = []
-        last_progress = time.time()
         pool = ProcessPoolExecutor(max_workers=workers)
         try:
-            pending = {pool.submit(worker, item): item for item in targets}
+            items = {pool.submit(worker, item): item for item in targets}
+            pending = set(items)
             while pending:
                 raise_if_cancelled()
-                for future in as_completed(list(pending), timeout=watchdog_sec):
+                # 看门狗按"进度"计时：watchdog_sec 内没有任何一只完成才判超时，
+                # 不设总时长上限（全市场 5000+ 只增量下载必然超过 10 分钟）。
+                finished, pending = wait(
+                    pending, timeout=watchdog_sec, return_when=FIRST_COMPLETED
+                )
+                if not finished:
+                    raise TimeoutError(timeout_msg)
+                for future in finished:
                     raise_if_cancelled()
-                    item = pending.pop(future)
+                    item = items[future]
                     done += 1
-                    last_progress = time.time()
                     error = future.result()[-1]
                     if error:
                         errors.append(f"{item}: {error}")
                     if progress_every and done % progress_every == 0:
                         report(done)
                         logger.info("%s 进度 %d/%d", label, done, len(targets))
-                if time.time() - last_progress > watchdog_sec * 2:
-                    raise TimeoutError(timeout_msg)
         finally:
             # 取消时也要等在跑的单只下载收尾：否则文件锁释放后新任务会与残留
             # worker 并发写同一个库。单只耗时通常几秒，可接受。
