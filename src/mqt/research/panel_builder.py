@@ -28,6 +28,15 @@ def panel_workers() -> int:
 
 _WORKERS = panel_workers()
 
+MIN_HISTORY_BARS = 120
+"""截面日之前至少要有 120 根 bar（约半年）才纳入因子计算。
+
+只判断 `len(df)`（整段历史）等于「等它上市满半年再回头补算」，新股上市
+第 4 天就能进截面：2018 年 300747 以 4 根 bar 的因子值入池，吃满上市连板
+（fwd_ret +133%）。2026-10 审计发现，Regime 2018-2023 的超额大半来自这类
+新股与新板封板票，故在截面日期上做历史长度约束。
+"""
+
 
 def _section_dates(index: pd.DatetimeIndex, freq: str) -> pd.DatetimeIndex:
     """交易日索引 → 完整截面日。
@@ -80,7 +89,7 @@ def _compute_panel(
     factors: list[FactorDef] | tuple[FactorDef, ...] = (),
 ) -> PanelRow | None:
     """纯计算（无 I/O）：月末或周末截面 → 因子值 + 未来收益。"""
-    if len(df) < 120:
+    if len(df) < MIN_HISTORY_BARS:
         return None
     close = df["close"].astype(float)
     # 涨停判定用 qfq 相邻收盘推导：bars.change_pct 恒为 NULL（sina 主源没有
@@ -95,6 +104,12 @@ def _compute_panel(
         section = section[section.index >= pd.Timestamp(start)]
         if len(section) < 6:
             return None
+    # 上市不足 MIN_HISTORY_BARS 根的截面不参与：df 是整段历史，只看 len(df)
+    # 等于「上市满半年后回头补算」，新股首日就进池（2026-10 审计）。
+    positions = close.index.get_indexer(section.index)
+    section = section[positions >= MIN_HISTORY_BARS - 1]
+    if len(section) < 6:
+        return None
     section_ts = [
         ts
         for ts in section.index
@@ -104,6 +119,7 @@ def _compute_panel(
             change_pct=pct_change.loc[ts],
             close=close.loc[ts],
             high=high.loc[ts] if high is not None else None,
+            date=ts,
         )
     ]
     if len(section_ts) < 6:

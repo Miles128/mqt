@@ -13,7 +13,7 @@ from mqt.research.panel_cache import _panel_row_pack, _panel_row_unpack, _slice_
 
 
 def test_end_dates_follow_each_stocks_actual_bars() -> None:
-    dates = pd.bdate_range("2023-01-02", periods=220).delete([132, 133, 139])
+    dates = pd.bdate_range("2023-01-02", periods=320).delete([132, 133, 139])
     prices = pd.Series(np.linspace(100, 110, len(dates)), index=dates)
     frame = pd.DataFrame({"close": prices, "high": prices * 1.01, "volume": 1e6})
     row = _compute_panel("S1", frame, horizon=20)

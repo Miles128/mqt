@@ -30,7 +30,9 @@ from mqt.research.panel_builder import (
 #     → v4 及更早的面板把封死的一字板日当成可成交截面，必须重算。
 # v6：携带真实标签结束交易日，训练和定权不得读未到期收益。
 # v7：保留计算精度，首次计算/缓存命中/部分重算使用相同数值及股票行序。
-_PANEL_VERSION = "v7"
+# v8：涨停阈值按制度日期判定（创业板 2020-08-24 前 10%）+ 截面日历史不足
+#     120 根的票不入池（此前新股上市首日就进截面，吃满连板收益）。
+_PANEL_VERSION = "v8"
 
 
 def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:

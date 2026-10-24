@@ -15,13 +15,43 @@ def is_st_name(name: str) -> bool:
     return upper.startswith(("*ST", "ST", "SST", "PT")) or compact.startswith("＊ST")
 
 
-def limit_up_threshold(symbol: str) -> float | None:
-    """涨停幅度（小数）。港股无涨跌停，返回 None。"""
+CHINEXT_REFORM_DATE = "2020-08-24"
+"""创业板注册制改革日：此前涨跌幅 10%，此后 20%。"""
+
+BSE_CODE_DATE = "2021-11-15"
+"""920xxx 代码段启用日（北交所）：此前该段不适用 30% 涨跌幅。"""
+
+
+def _iso_date(date: object) -> str | None:
+    """日期入参统一成 ``YYYY-MM-DD``，便于与制度日期做字典序比较。"""
+    if date is None:
+        return None
+    stamp = pd.Timestamp(date)
+    return stamp.strftime("%Y-%m-%d")
+
+
+def limit_up_threshold(symbol: str, *, date: object = None) -> float | None:
+    """涨停幅度（小数）。港股无涨跌停，返回 None。
+
+    涨跌幅是**随时间变化**的制度参数，不能只按代码段判定：创业板在
+    2020-08-24 注册制改革前是 10%，之后才是 20%。只按代码段给 20% 会让
+    改革前的封板日漏判，把一字涨停当成可成交截面（2026-10 审计发现：
+    2018 年 300747/300748 以此途径进入持仓，吃到上市连板收益）。
+    """
     if is_hk(symbol):
         return None
-    if symbol.startswith(("300", "301", "688", "689")):
+    stamp = _iso_date(date)
+    if symbol.startswith(("300", "301")):
+        if stamp is not None and stamp < CHINEXT_REFORM_DATE:
+            return 0.10
         return 0.20
-    if symbol.startswith(("8", "4")) or symbol.startswith("92"):
+    if symbol.startswith(("688", "689")):
+        return 0.20
+    if symbol.startswith("92"):
+        if stamp is not None and stamp < BSE_CODE_DATE:
+            return 0.10
+        return 0.30
+    if symbol.startswith(("8", "4")):
         return 0.30
     return 0.10
 
@@ -46,6 +76,7 @@ def is_tradable_bar(
     change_pct: Any,
     close: Any = None,
     high: Any = None,
+    date: object = None,
 ) -> bool:
     """截面日是否可成交：停牌/零成交剔除，收盘封涨停剔除。
 
@@ -61,7 +92,7 @@ def is_tradable_bar(
         return False
     if vol != vol or vol <= 0:
         return False
-    threshold = limit_up_threshold(symbol)
+    threshold = limit_up_threshold(symbol, date=date)
     if threshold is None:
         return True
     frac = _change_as_fraction(change_pct)

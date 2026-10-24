@@ -33,12 +33,39 @@ def test_limit_up_threshold_by_board() -> None:
     assert limit_up_threshold("hk00700") is None
 
 
+def test_limit_up_threshold_follows_regime_change_dates() -> None:
+    """涨跌幅是制度参数：创业板 2020-08-24 前 10%，920xxx 段 2021-11 前不按 30%。"""
+    assert limit_up_threshold("300750", date="2018-06-29") == 0.10
+    assert limit_up_threshold("300750", date="2020-08-21") == 0.10
+    assert limit_up_threshold("300750", date="2020-08-24") == 0.20
+    assert limit_up_threshold("300747", date=pd.Timestamp("2018-06-29")) == 0.10
+    assert limit_up_threshold("920185", date="2018-06-29") == 0.10
+    assert limit_up_threshold("920185", date="2022-01-04") == 0.30
+    assert limit_up_threshold("688981", date="2019-08-01") == 0.20
+
+
 def test_is_tradable_bar_drops_halt_and_limit_up() -> None:
     assert is_tradable_bar("600519", volume=1e6, change_pct=1.2) is True
     assert is_tradable_bar("600519", volume=0, change_pct=0.0) is False
     assert is_tradable_bar("600519", volume=1e6, change_pct=10.0) is False
     assert is_tradable_bar("300750", volume=1e6, change_pct=10.0) is True
     assert is_tradable_bar("hk00700", volume=1e6, change_pct=12.0) is True
+
+
+def test_is_tradable_bar_applies_historical_limit() -> None:
+    """创业板改革前 10% 封板必须不可成交（此前按 20% 阈值漏判）。"""
+    assert (
+        is_tradable_bar(
+            "300747", volume=9e4, change_pct=9.99, close=17.94, high=17.94, date="2018-06-29"
+        )
+        is False
+    )
+    assert (
+        is_tradable_bar(
+            "300747", volume=9e4, change_pct=9.99, close=17.94, high=17.94, date="2021-06-29"
+        )
+        is True
+    )
 
 
 def test_limit_up_only_drops_when_sealed_at_high() -> None:
@@ -62,7 +89,7 @@ def test_trading_day_forward_uses_index_offset_not_calendar() -> None:
     assert abs(got - calendar) > 1e-9
 
 
-def _bars(n: int = 160, *, halt_last_month: bool = False, limit_up_last: bool = False) -> pd.DataFrame:
+def _bars(n: int = 300, *, halt_last_month: bool = False, limit_up_last: bool = False) -> pd.DataFrame:
     from mqt.research.panel_builder import _section_dates
 
     days = pd.bdate_range("2024-01-02", periods=n)
@@ -93,10 +120,24 @@ def test_compute_panel_forward_is_horizon_trading_days() -> None:
     df = _bars()
     row = _compute_panel("000002", df, horizon=5, start="2024-01-02", freq="M")
     assert row is not None
-    last = pd.Timestamp(row.dates[-1])
-    idx = int(df.index.get_loc(last))
+    pairs = [(d, f) for d, f in zip(row.dates, row.forward_returns, strict=True) if f is not None]
+    last, got = pairs[-1]
+    idx = int(df.index.get_loc(pd.Timestamp(last)))
     expected = float(df["close"].iloc[idx + 5] / df["close"].iloc[idx] - 1)
-    assert abs(row.forward_returns[-1] - expected) < 1e-9
+    assert abs(got - expected) < 1e-9
+
+
+def test_compute_panel_skips_sections_without_enough_history() -> None:
+    """上市不足 120 根的截面不入池（此前只有整段 len(df) 校验，新股首日即入池）。"""
+    from mqt.research.panel_builder import MIN_HISTORY_BARS
+
+    df = _bars(n=330)
+    row = _compute_panel("300747", df, horizon=5, start="2024-01-02", freq="M")
+    assert row is not None
+    first_pos = int(df.index.get_loc(pd.Timestamp(row.dates[0])))
+    assert first_pos >= MIN_HISTORY_BARS - 1
+    # 老股从第一个截面起就满足条件，序列更长
+    assert len(row.dates) >= 6
 
 
 def test_compute_panel_drops_halted_and_limit_up_section() -> None:
