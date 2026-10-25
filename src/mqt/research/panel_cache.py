@@ -268,7 +268,7 @@ def build_panel_cached(
                 "cached_at": None,
                 "cache_skipped": f"预估 {est_mb:.0f}MB > 预算 {budget_mb}MB（freq={freq}）",
             })
-        return _rows_to_frame(rows_nc)
+        return _rows_to_frame(rows_nc, freq=freq)
 
     session = SessionLocal()
     cached: dict[str, object] = {}  # 提前绑定：查询抛错时 stats 块不会 NameError
@@ -347,5 +347,5 @@ def build_panel_cached(
             else None
         )
     by_symbol = {r.symbol: r for r in [*fresh, *rows]}
-    return _rows_to_frame([by_symbol[s] for s in symbols if s in by_symbol])
+    return _rows_to_frame([by_symbol[s] for s in symbols if s in by_symbol], freq=freq)
 

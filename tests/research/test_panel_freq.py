@@ -166,3 +166,25 @@ def test_monthly_grid_metrics_handles_empty() -> None:
     from mqt.research.kernels import monthly_grid_metrics
 
     assert monthly_grid_metrics([]) == {}
+
+
+def test_partial_month_sections_keep_only_breadth_date() -> None:
+    """月末停牌票产生的孤儿截面（1~3 只）不能参与 IC / 训练切分。"""
+    from mqt.research.panel_builder import PanelRow, _rows_to_frame
+
+    def row(symbol: str, dates: list[str]) -> PanelRow:
+        return PanelRow(
+            symbol=symbol,
+            dates=dates,
+            factor_values={"x": [1.0] * len(dates)},
+            forward_returns=[0.0] * len(dates),
+        )
+
+    rows = [
+        row("600000", ["2024-05-28", "2024-05-31", "2024-06-28"]),
+        row("600001", ["2024-05-31", "2024-06-28"]),
+        row("600002", ["2024-05-31", "2024-06-28"]),
+    ]
+    frame = _rows_to_frame(rows, freq="M")
+    assert frame is not None
+    assert sorted(frame["date"].unique()) == ["2024-05-31", "2024-06-28"]

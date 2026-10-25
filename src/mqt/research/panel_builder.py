@@ -347,7 +347,25 @@ def _compute_rows(
     return rows
 
 
-def _rows_to_frame(rows: list[PanelRow]) -> pd.DataFrame | None:
+def _drop_partial_sections(frame: pd.DataFrame, freq: str) -> pd.DataFrame:
+    """每个周期只保留「市场截面最完整」的那一天。
+
+    每只股票用自己的最后一根 bar 当月截面日：月末停牌的票会落在 05-28，
+    正常票在 05-31，于是同一月份出现多个只有 1~3 只股票的孤儿截面。
+    这些截面会把 `split_panel` 的训练/回测边界提前（实测 2021-01 → 2021-04），
+    也会以同等日期权重进入 IC 均值。只保留每期行数最多的日期即可。
+    """
+    if freq == "D" or frame.empty:
+        return frame
+    counts = frame.groupby("date").size()
+    table = pd.DataFrame({"date": frame["date"].unique()})
+    table["n"] = table["date"].map(counts)
+    table["p"] = pd.to_datetime(table["date"]).dt.to_period("W" if freq == "W" else "M")
+    keep = table.sort_values(["p", "n", "date"]).groupby("p").tail(1)["date"]
+    return frame[frame["date"].isin(set(keep))].copy()
+
+
+def _rows_to_frame(rows: list[PanelRow], freq: str = "M") -> pd.DataFrame | None:
     """PanelRow 列表 → 宽表 (date, symbol, fwd_ret, <每因子一列>)。"""
     if not rows:
         return None
@@ -363,7 +381,7 @@ def _rows_to_frame(rows: list[PanelRow]) -> pd.DataFrame | None:
         for key, values in row.factor_values.items():
             frame[key] = values
         frames.append(pd.DataFrame(frame))
-    return pd.concat(frames, ignore_index=True)
+    return _drop_partial_sections(pd.concat(frames, ignore_index=True), freq)
 
 
 def build_panel(
@@ -394,7 +412,7 @@ def build_panel(
         symbols, factors, start=start, horizon=horizon, workers=workers,
         fundamental_cols=fundamental_cols, freq=freq,
     )
-    return _rows_to_frame(rows)
+    return _rows_to_frame(rows, freq=freq)
 
 
 # ── 因子面板持久化缓存 ─────────────────────────────────────────────

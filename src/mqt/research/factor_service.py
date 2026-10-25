@@ -33,13 +33,30 @@ def get_symbol_panel(db: Session, symbol: str, limit: int = 5000) -> pd.DataFram
     return enrich_fundamental_columns(db, df, symbol)
 
 
+_BSE_PREFIXES = ("4", "8", "920")
+
+
+def is_main_board_a(symbol: str) -> bool:
+    """研究池是否属于沪深 A 股：排除北交所/新三板（4/8/920 段）。
+
+    北交所 30% 涨跌幅、50 万投资者门槛、极低流动性，且 920 段历史由新三板
+    代码迁移而来；混进全市场截面会放大单期收益（简报 15.2：30 只组合里
+    12% 仓位落在北交所，单月超额被一只票抬到 +21pp）。
+    """
+    return not str(symbol).startswith(_BSE_PREFIXES)
+
+
 def select_research_universe(
     stocks: list[tuple[str, str]],
     max_stocks: int,
     market_values: dict[str, float] | None = None,
 ) -> list[str]:
-    """剔 ST 后按市值分层（无市值则等距）抽样，避免代码序截断偏深市。"""
-    live = [(sym, name) for sym, name in stocks if not is_st_name(name)]
+    """剔 ST 与北交所后按市值分层（无市值则等距）抽样，避免代码序截断偏深市。"""
+    live = [
+        (sym, name)
+        for sym, name in stocks
+        if is_main_board_a(sym) and not is_st_name(name)
+    ]
     if len(live) <= max_stocks:
         return [sym for sym, _ in live]
     if market_values:

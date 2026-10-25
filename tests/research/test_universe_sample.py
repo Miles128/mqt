@@ -51,3 +51,14 @@ def test_panel_service_preserves_selected_pool_above_3000(monkeypatch) -> None:
     result = factor_service.get_cross_panel(None, symbols, [])
     assert len(result) == 5000
     assert seen["max_stocks"] == 5000
+
+
+def test_select_research_universe_drops_bse() -> None:
+    """北交所/新三板（4/8/920 段）不进研究池：30% 涨跌幅与低流动性会污染截面。"""
+    stocks = [
+        ("000001", "平安银行"),
+        ("920174", "五新智能"),
+        ("830799", "艾融软件"),
+        ("430047", "诺思兰德"),
+    ]
+    assert select_research_universe(stocks, max_stocks=10) == ["000001"]
