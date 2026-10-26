@@ -17,8 +17,8 @@ export function LineChart({ title, series, area }: Props) {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: "#11151c" },
-        textColor: "#94a3b8",
+        background: { type: ColorType.Solid, color: "#ffffff" },
+        textColor: "#64748b",
         fontFamily: "SF Mono, Menlo, monospace",
         fontSize: 11,
       },
@@ -26,12 +26,12 @@ export function LineChart({ title, series, area }: Props) {
         vertLines: { color: "rgba(37, 45, 59, 0.5)" },
         horzLines: { color: "rgba(37, 45, 59, 0.5)" },
       },
-      rightPriceScale: { borderColor: "#252d3b" },
-      timeScale: { borderColor: "#252d3b" },
+      rightPriceScale: { borderColor: "#e2e8f0" },
+      timeScale: { borderColor: "#e2e8f0" },
       autoSize: true,
       crosshair: {
-        vertLine: { color: "#354055", labelBackgroundColor: "#1c2433" },
-        horzLine: { color: "#354055", labelBackgroundColor: "#1c2433" },
+        vertLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
+        horzLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
       },
     });
     chartRef.current = chart;

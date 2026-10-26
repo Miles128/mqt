@@ -1,156 +1,110 @@
 import { useState } from "react";
+
 import { type FactorInfo, type MlModelInfo } from "../api";
-import { DiscoveryTab, FactorIcTab, MiningTab, MlTab, RotationTab } from "./Research";
-import { DeepTab, LhbTab, RefineTab, TimingTab } from "./ResearchAdvanced";
+import { DeepTab } from "./research/DeepTab";
+import { FactorIcTab } from "./research/FactorIcTab";
+import { LhbTab } from "./research/LhbTab";
+import { MiningTab } from "./research/MiningTab";
+import { MlModelsPanel } from "./research/MlModelsPanel";
+import { MlTab } from "./research/MlTab";
+import { RefineTab } from "./research/RefineTab";
+import { TimingTab } from "./research/TimingTab";
+
+type LabKey = "factors" | "timing" | "models";
+
+const TABS: { key: LabKey; label: string; desc: string }[] = [
+  {
+    key: "factors",
+    label: "1. 全市场因子有效性排行",
+    desc: "扫描 75 个选股指标，找出长期有效且近期未失效的信号，并支持一键净化去重",
+  },
+  {
+    key: "timing",
+    label: "2. 大盘牛熊择时与组合回测",
+    desc: "检验结合大盘牛熊状态动态切换选股因子的历史超额与最大回撤",
+  },
+  {
+    key: "models",
+    label: "3. AI 预测模型与龙虎榜",
+    desc: "训练机器学习 / 深度学习预测模型，或检验龙虎榜大资金席位信号",
+  },
+];
 
 export function ResearchTab({
   current,
-  factors,
   running,
+  models,
   onError,
   onRunMl,
-  onReloadMlModels,
-  onReloadFactors,
+  onDeleteModel,
 }: {
   current: string;
   factors: FactorInfo[];
   running: boolean;
+  models: MlModelInfo[];
   onError: (msg: string) => void;
   onRunMl: (kind: string, params: Record<string, number | boolean | string>) => void;
-  onReloadMlModels: () => Promise<void>;
   onReloadFactors: () => Promise<void>;
+  onDeleteModel: (id: number) => Promise<void>;
 }) {
-  const [sub, setSub] = useState<
-    "ic" | "discover" | "ml" | "rotation" | "mining" | "refine" | "timing" | "deep" | "lhb"
-  >("ic");
-  return (
-    <div className="subtab-root">
-      <nav className="subtabbar">
-        <button className={`tab${sub === "ic" ? " active" : ""}`} onClick={() => setSub("ic")}>
-          因子 IC
-        </button>
-        <button className={`tab${sub === "discover" ? " active" : ""}`} onClick={() => setSub("discover")}>
-          因子发现
-        </button>
-        <button className={`tab${sub === "ml" ? " active" : ""}`} onClick={() => setSub("ml")}>
-          简易 ML
-        </button>
-        <button className={`tab${sub === "rotation" ? " active" : ""}`} onClick={() => setSub("rotation")}>
-          行业轮动
-        </button>
-        <button className={`tab${sub === "mining" ? " active" : ""}`} onClick={() => setSub("mining")}>
-          全量挖掘
-        </button>
-        <button className={`tab${sub === "refine" ? " active" : ""}`} onClick={() => setSub("refine")}>
-          精炼
-        </button>
-        <button className={`tab${sub === "timing" ? " active" : ""}`} onClick={() => setSub("timing")}>
-          择时
-        </button>
-        <button className={`tab${sub === "deep" ? " active" : ""}`} onClick={() => setSub("deep")}>
-          深度
-        </button>
-        <button className={`tab${sub === "lhb" ? " active" : ""}`} onClick={() => setSub("lhb")}>
-          龙虎榜
-        </button>
-      </nav>
-      {sub === "ic" && <FactorIcTab current={current} onError={onError} />}
-      {sub === "discover" && (
-        <DiscoveryTab
-          current={current}
-          factors={factors}
-          onError={onError}
-          onFactorAdded={async () => {
-            await onReloadFactors();
-          }}
-        />
-      )}
-      {sub === "ml" && (
-        <MlTab
-          current={current}
-          running={running}
-          onError={onError}
-          onTrain={(modelId) => {
-            onRunMl("ml", { model_id: modelId, entry_pct: 60, exit_pct: 40 });
-            onReloadMlModels();
-          }}
-        />
-      )}
-      {sub === "rotation" && <RotationTab onError={onError} />}
-      {sub === "mining" && <MiningTab onError={onError} />}
-      {sub === "refine" && <RefineTab onError={onError} />}
-      {sub === "timing" && <TimingTab onError={onError} />}
-      {sub === "deep" && <DeepTab onError={onError} />}
-      {sub === "lhb" && <LhbTab onError={onError} />}
-    </div>
-  );
-}
+  const [lab, setLab] = useState<LabKey>("factors");
 
-export function MlModelsPanel({
-  models,
-  running,
-  onRun,
-  onDelete,
-  onError,
-}: {
-  models: MlModelInfo[];
-  running: boolean;
-  onRun: (kind: string, params: Record<string, number | boolean | string>) => void;
-  onDelete: (id: number) => Promise<void>;
-  onError: (msg: string) => void;
-}) {
-  const [deleting, setDeleting] = useState<number | null>(null);
   return (
-    <aside className="right-panel">
-      <div className="panel-card">
-        <div className="panel-card-title">ML 模型（{models.length}）</div>
-        {models.length === 0 && <div className="muted small">在「简易 ML」训练模型，walk-forward 无前视预测可直接回测</div>}
-        {models.map((m) => (
-          <div key={m.id} className="history-item">
-            <div>
-              <span className="history-main">
-                {m.name} · {m.symbol}
-              </span>
-              <span className="history-meta">
-                {m.created_at ? m.created_at.slice(0, 16).replace("T", " ") : ""}
-                {" · IC "}
-                {typeof m.metrics.test_ic === "number" ? m.metrics.test_ic.toFixed(4) : "--"}
-                {" · "}
-                {typeof m.metrics.beats_baseline === "boolean"
-                  ? m.metrics.beats_baseline
-                    ? "超基线"
-                    : "未超基线"
-                  : ""}
-              </span>
-            </div>
-            <div className="list-item-actions">
-              <button
-                className="btn btn-ghost"
-                disabled={running}
-                onClick={() => onRun("ml", { model_id: m.id, entry_pct: 60, exit_pct: 40 })}
-              >
-                回测
-              </button>
-              <button
-                className="btn btn-ghost"
-                disabled={deleting === m.id}
-                onClick={async () => {
-                  setDeleting(m.id);
-                  try {
-                    await onDelete(m.id);
-                  } catch (e) {
-                    onError((e as Error).message);
-                  } finally {
-                    setDeleting(null);
-                  }
-                }}
-              >
-                删除
-              </button>
-            </div>
-          </div>
+    <div className="subtab-root research-page">
+      <nav className="clean-lab-nav" aria-label="因子实验室功能">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            className={`clean-lab-tab${lab === t.key ? " active" : ""}`}
+            onClick={() => setLab(t.key)}
+            aria-current={lab === t.key ? "page" : undefined}
+          >
+            <b>{t.label}</b>
+            <span>{t.desc}</span>
+          </button>
         ))}
+      </nav>
+
+      <div className="lab-body">
+        {lab === "factors" && (
+          <div className="subtab-scroll">
+            <MiningTab onError={onError} />
+            <details className="advanced-block">
+              <summary>进阶工具：假信号净化 · 单因子检验（当前标的 {current}）</summary>
+              <RefineTab onError={onError} />
+              <FactorIcTab current={current} onError={onError} />
+            </details>
+          </div>
+        )}
+
+        {lab === "timing" && <TimingTab onError={onError} />}
+
+        {lab === "models" && (
+          <div className="subtab-scroll">
+            <MlTab
+              current={current}
+              running={running}
+              onError={onError}
+              onTrain={(modelId) => onRunMl("ml", { model_id: modelId, entry_pct: 60, exit_pct: 40 })}
+            />
+            <MlModelsPanel
+              models={models}
+              running={running}
+              onRun={onRunMl}
+              onDelete={onDeleteModel}
+              onError={onError}
+            />
+            <details className="advanced-block">
+              <summary>进阶实验：训练跨股票 LSTM 深度学习因子（耗时长）</summary>
+              <DeepTab onError={onError} />
+            </details>
+            <details className="advanced-block">
+              <summary>事件信号：东财龙虎榜席位净买入因子检验</summary>
+              <LhbTab onError={onError} />
+            </details>
+          </div>
+        )}
       </div>
-    </aside>
+    </div>
   );
 }

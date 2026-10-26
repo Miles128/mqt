@@ -92,10 +92,11 @@ export function ScreenerTab({
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          用最新月末截面做 2–3 个条件过滤。学习因子（截面 GBM / LSTM）需先在研究页保存。此处出股票池，不是默认月度高换手组合。
+          用最新数据做 2–3 个条件筛选。例：20 日动量排前 50，且波动率低于 0.4。
+          这里只负责「选出一篮子股票」，下一步再决定每只买多少。
         </div>
         <div className="form-row">
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">股票数上限</span>
             <input type="number" min={50} max={5000} value={maxStocks} onChange={(e) => setMaxStocks(e.target.value)} />
           </label>
@@ -109,15 +110,15 @@ export function ScreenerTab({
               <span className="field-label">条件 {i + 1}</span>
               <select value={c.key} onChange={(e) => setCond(i, { key: e.target.value })}>
                 {options.map((o) => (
-                  <option key={o.key} value={o.key}>{o.key} · {o.name}</option>
+                  <option key={o.key} value={o.key}>{o.name.replace("（兼容别名）", "")}</option>
                 ))}
               </select>
             </label>
             <label className="field">
-              <span className="field-label">算子</span>
+              <span className="field-label">条件</span>
               <select value={c.op} onChange={(e) => setCond(i, { op: e.target.value as CondOp })}>
-                <option value="top_n">截面 TopN</option>
-                <option value="bottom_n">截面 BottomN</option>
+                <option value="top_n">排名前 N</option>
+                <option value="bottom_n">排名后 N</option>
                 <option value="gt">大于</option>
                 <option value="lt">小于</option>
               </select>
@@ -192,7 +193,7 @@ export function PortfolioTab({
 
   const run = async () => {
     if (symbols.length < 2) {
-      onError("请先在扫描器筛出至少 2 只股票");
+      onError("请先在「选股」步骤筛出至少 2 只股票");
       return;
     }
     setBusy(true);
@@ -211,7 +212,10 @@ export function PortfolioTab({
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
-        <div className="muted small">输入来自扫描器股票池（当前 {symbols.length} 只）。等权 / 波动率倒数加权 / 最大夏普 / 有效前沿采样。</div>
+        <div className="muted small">
+          当前候选 {symbols.length} 只。等权最简单；「波动率倒数」让波动小的股票占比更高；
+          「最大夏普」追求性价比；「有效前沿」给出多组风险收益组合。
+        </div>
         <div className="form-row">
           <label className="field">
             <span className="field-label">方法</span>
@@ -222,13 +226,13 @@ export function PortfolioTab({
               <option value="frontier">有效前沿</option>
             </select>
           </label>
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">单票上限（%）</span>
             <input type="number" min={5} max={100} step={1} value={maxWeight}
               onChange={(e) => setMaxWeight(Number(e.target.value))} />
           </label>
           <button className="btn" disabled={busy} onClick={() => void run()}>
-            {busy ? "优化中…" : "优化权重"}
+            {busy ? "计算中…" : "算出每只的权重"}
           </button>
         </div>
       </div>
@@ -249,7 +253,7 @@ export function PortfolioTab({
       )}
       {result && result.frontier.length > 0 && (
         <div className="chart-card">
-          <div className="chart-card-title">有效前沿采样</div>
+          <div className="chart-card-title">不同风险偏好的组合（有效前沿）</div>
           <div className="table-scroll">
             <table className="data-table">
               <thead><tr><th className="num">目标收益</th><th className="num">年化</th><th className="num">波动</th><th className="num">夏普</th></tr></thead>
@@ -288,7 +292,7 @@ export function PaperTab({
   }, [paperQuery.error, onError]);
   const doRebalance = async () => {
     if (Object.keys(weights).length < 1) {
-      onError("请先在组合页算出权重，或先扫描器出池再等权优化");
+      onError("请先在「配权」步骤算出权重");
       return;
     }
     setBusy("reb");
@@ -317,7 +321,10 @@ export function PaperTab({
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
-        <div className="muted small">本地模拟盘：按收盘价成交。手动「今日结算」盯市，不做实盘、不挂日历守护进程。</div>
+        <div className="muted small">
+          本地模拟盘：按收盘价记账，用来跟踪组合表现，不会真的下单。
+          每次看盘后点「今日结算」更新市值。
+        </div>
         <div className="form-row">
           <button className="btn" disabled={busy !== null} onClick={() => void doRebalance()}>
             {busy === "reb" ? "下单中…" : "按组合权重再平衡"}

@@ -9,8 +9,8 @@ export function LhbTab({ onError }: { onError: (msg: string) => void }) {
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          东财龙虎榜月度因子：上榜次数、净买入 log。截面 IC
-          验证事件因子；经验上净买入多为反向（散户接盘）。先下载明细再跑 IC。
+          龙虎榜信号：统计每月上榜次数和净买入金额，检验大资金动向能不能预测涨跌。
+          经验上「净买入多」有时反而是反向信号（散户接盘）。先下载明细，再检查预测力。
         </div>
         <div className="list-head">
           <span className="muted">
@@ -39,16 +39,16 @@ export function LhbTab({ onError }: { onError: (msg: string) => void }) {
         )}
         {task && !taskRunning && task.message && <div className="muted small">{task.message}</div>}
         <div className="form-row">
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">股票数上限</span>
             <input type="number" min={50} max={5000} value={maxStocks} onChange={(e) => setMaxStocks(e.target.value)} />
           </label>
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">起始日期</span>
             <input value={start} onChange={(e) => setStart(e.target.value)} />
           </label>
           <button className="btn" disabled={busy !== null} onClick={() => void doIc()}>
-            {busy === "ic" ? "计算中…" : "龙虎榜截面 IC"}
+            {busy === "ic" ? "计算中…" : "检查龙虎榜预测力"}
           </button>
           <CancelTaskButton visible={busy === "ic"} onError={onError} />
         </div>

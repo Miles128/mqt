@@ -2279,6 +2279,31 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** OverviewAdvice */
+        OverviewAdvice: {
+            /** As Of */
+            as_of?: string | null;
+            /** Picks */
+            picks?: components["schemas"]["OverviewStockPick"][];
+            /** Principles */
+            principles?: components["schemas"]["OverviewPrinciple"][];
+            /**
+             * Score Method
+             * @default
+             */
+            score_method: string;
+            /**
+             * Source Label
+             * @default
+             */
+            source_label: string;
+            /** Style Headline */
+            style_headline: string;
+            /** Style Summary */
+            style_summary: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** OverviewCapacity */
         OverviewCapacity: {
             /** Account Size */
@@ -2390,6 +2415,36 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** OverviewMarketJudgment */
+        OverviewMarketJudgment: {
+            /** Headline */
+            headline: string;
+            /** Position Range */
+            position_range: string;
+            /** Ret 20D */
+            ret_20d?: number | null;
+            /** Ret 60D */
+            ret_60d?: number | null;
+            /** Sectors As Of */
+            sectors_as_of?: string | null;
+            /**
+             * Stance
+             * @enum {string}
+             */
+            stance: "attack" | "balance" | "defend" | "unknown";
+            /** Stance Label */
+            stance_label: string;
+            /** Summary */
+            summary: string;
+            /** Target Position */
+            target_position: number;
+            /** Top Sectors */
+            top_sectors?: components["schemas"]["OverviewSector"][];
+            /** Weak Sectors */
+            weak_sectors?: components["schemas"]["OverviewSector"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** OverviewModel */
         OverviewModel: {
             /** Baseline Ic */
@@ -2435,6 +2490,19 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** OverviewPrinciple */
+        OverviewPrinciple: {
+            /** Detail */
+            detail: string;
+            /** Direction */
+            direction: string;
+            /** Factor Name */
+            factor_name: string;
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** OverviewRegime */
         OverviewRegime: {
             /** As Of */
@@ -2470,6 +2538,63 @@ export interface components {
             level: "high" | "medium" | "low";
             /** Title */
             title: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * OverviewScoreFactor
+         * @description 算法分明细行：因子截面百分位 × ICIR 归一化权重 = 贡献（百分制）。
+         */
+        OverviewScoreFactor: {
+            /** Contribution */
+            contribution: number;
+            /** Factor */
+            factor: string;
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+            /** Weight */
+            weight: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewSector */
+        OverviewSector: {
+            /** Board */
+            board: string;
+            /** Momentum 20D */
+            momentum_20d: number;
+            /** Rel Strength 20D */
+            rel_strength_20d: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewStockPick */
+        OverviewStockPick: {
+            /** Breakdown */
+            breakdown?: components["schemas"]["OverviewScoreFactor"][];
+            /** Close */
+            close?: number | null;
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Ret 20D */
+            ret_20d?: number | null;
+            /** Score */
+            score?: number | null;
+            /** Symbol */
+            symbol: string;
+            /** Tags */
+            tags?: string[];
+            /** Weight */
+            weight: number;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -2877,6 +3002,7 @@ export interface components {
         };
         /** ResearchOverview */
         ResearchOverview: {
+            advice?: components["schemas"]["OverviewAdvice"] | null;
             /** Capacity */
             capacity: components["schemas"]["OverviewCapacity"][];
             data: components["schemas"]["OverviewData"];
@@ -2894,6 +3020,7 @@ export interface components {
             latest_factor_task_at?: string | null;
             /** Logs */
             logs: components["schemas"]["OverviewLog"][];
+            market_judgment?: components["schemas"]["OverviewMarketJudgment"] | null;
             /** Models */
             models: components["schemas"]["OverviewModel"][];
             /** Pipeline */
@@ -3169,6 +3296,11 @@ export interface components {
             first_date: string;
             /** Last Date */
             last_date: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
             /** Symbol */
             symbol: string;
         };

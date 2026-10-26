@@ -13,10 +13,10 @@ export function DiscoveryTab({ current, factors, onError, onFactorAdded }: {
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          参数模板扫描（动量/反转/波动/RSI/布林/流动性/振幅），按 |IC| 排名，|IC|&gt;0.03 起算
+          只研究当前股票：快速试动量、反转、波动、RSI 等常见指标，按预测力排序（|IC| &gt; 0.03 起算）。
         </div>
         <div className="form-row">
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">预测期（日）</span>
             <input type="number" min={1} max={120} value={horizon} onChange={(e) => setHorizon(e.target.value)} />
           </label>

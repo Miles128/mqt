@@ -13,15 +13,15 @@ export function MlTab({ current, running, onError, onTrain }: {
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          特征 = 8 个默认量价因子（shift 1 防前视）；目标 = 未来 {horizon} 日收益；walk-forward 滚动训练（初始 2 年，每 3 月重训）；
-          GBM 主模型 + Lasso 线性基准对照
+          用 8 个常用量价指标，预测未来 {horizon} 日涨跌。按时间滚动训练（初始 2 年，每 3 个月重训），
+          并和一个简单线性模型对照；跑不赢简单模型，说明复杂模型没有价值。
         </div>
         <div className="form-row">
           <label className="field">
             <span className="field-label">模型名</span>
             <input value={name} placeholder={`${current} ML`} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">预测期（日）</span>
             <input type="number" min={1} max={60} value={horizon} onChange={(e) => setHorizon(e.target.value)} />
           </label>
@@ -34,17 +34,17 @@ export function MlTab({ current, running, onError, onTrain }: {
         <>
           <div className="metric-strip">
             <div className="metric">
-              <div className="metric-label">GBM 测试 IC</div>
+              <div className="metric-label">测试预测力</div>
               <div className={`metric-value ${report.test_ic >= 0.03 ? "up" : report.test_ic <= -0.03 ? "down" : ""}`}>
                 {report.test_ic.toFixed(4)}
               </div>
             </div>
             <div className="metric">
-              <div className="metric-label">Lasso 基准 IC</div>
+              <div className="metric-label">线性基准预测力</div>
               <div className="metric-value">{report.lasso_test_ic.toFixed(4)}</div>
             </div>
             <div className="metric">
-              <div className="metric-label">ICIR（月度）</div>
+              <div className="metric-label">稳定性</div>
               <div className="metric-value">{report.test_ic_ir.toFixed(2)}</div>
             </div>
             <div className="metric">
@@ -54,14 +54,14 @@ export function MlTab({ current, running, onError, onTrain }: {
               </div>
             </div>
             <div className="metric">
-              <div className="metric-label">多空价差</div>
+              <div className="metric-label">最好与最差组收益差</div>
               <div className={`metric-value ${report.quantile_spread >= 0 ? "up" : "down"}`}>
                 {(report.quantile_spread * 100).toFixed(2)}%
               </div>
             </div>
           </div>
           <div className="chart-card">
-            <div className="chart-card-title">特征重要性（随机森林）</div>
+            <div className="chart-card-title">哪些指标贡献最大</div>
             <div className="quantile-bars">
               {report.importance.map((i) => (
                 <div key={i.feature} className="quantile-row">
@@ -91,7 +91,7 @@ export function MlTab({ current, running, onError, onTrain }: {
               disabled={running || report.model_id == null}
               onClick={() => report.model_id != null && onTrain(report.model_id)}
             >
-              用此模型回测（60% / 40% 分位）
+              用这个模型回测
             </button>
           </div>
         </>

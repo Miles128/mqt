@@ -8,15 +8,16 @@ export function RotationTab({ onError }: { onError: (msg: string) => void }) {
     <div className="subtab-scroll">
       <div className="card-form form">
         <div className="muted small">
-          东财一级行业板块 · 动量 = N 日涨幅排名（做多 Top、回避 Bottom）；相对强度 = 板块涨幅 − 沪深300 涨幅
+          看哪些行业最近在走强：动量 = 过去 N 日涨幅排名；相对强度 = 比沪深 300 多涨多少。
+          强势行业可能延续，也可能反转，只作为线索。
         </div>
         <div className="form-row">
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">动量回看期（日）</span>
             <input type="number" min={5} max={120} value={horizon} onChange={(e) => setHorizon(e.target.value)} />
           </label>
           <button className="btn" disabled={busy} onClick={() => void run()}>
-            {busy ? "计算中…" : "行业轮动排名"}
+            {busy ? "计算中…" : "看行业强弱"}
           </button>
           <button className="btn btn-ghost" disabled={busy} onClick={() => void refreshData()}>
             刷新板块数据（约 30s）
@@ -26,7 +27,7 @@ export function RotationTab({ onError }: { onError: (msg: string) => void }) {
       {rows.length > 0 && (
         <div className="chart-card">
           <div className="chart-card-title">
-            行业动量排名（{rows.length} 板块 · {asOf ?? ""}）
+            行业强弱排名（{rows.length} 个板块 · {asOf ?? ""}）
           </div>
           <div className="table-scroll">
             <table className="data-table">

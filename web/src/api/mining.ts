@@ -11,6 +11,7 @@ function postTask(
 }
 
 export function comboBacktest(req: {
+  freq?: "D" | "W" | "M";
   factor_keys?: string[];
   top_n_factors?: number;
   max_stocks?: number;
@@ -29,6 +30,7 @@ export function comboBacktest(req: {
 }
 
 export function crossIc(req: {
+  freq?: "D" | "W" | "M";
   max_stocks?: number;
   horizon?: number;
   min_abs_ic?: number;
@@ -46,6 +48,7 @@ export function crossIc(req: {
 }
 
 export function crossMl(req: {
+  freq?: "D" | "W" | "M";
   features: string[];
   max_stocks?: number;
   horizon?: number;

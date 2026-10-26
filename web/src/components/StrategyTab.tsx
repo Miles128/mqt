@@ -36,13 +36,13 @@ export function StrategyTab({
     <div className="subtab-root">
       <nav className="subtabbar">
         <button className={`tab${sub === "builtin" ? " active" : ""}`} onClick={() => setSub("builtin")}>
-          内置策略
+          现成策略
         </button>
         <button className={`tab${sub === "mine" ? " active" : ""}`} onClick={() => setSub("mine")}>
-          我的策略（{userStrategies.length}）
+          我保存的（{userStrategies.length}）
         </button>
         <button className={`tab${sub === "factors" ? " active" : ""}`} onClick={() => setSub("factors")}>
-          因子库（{factors.length}）
+          指标库（{factors.length}）
         </button>
       </nav>
       {sub === "builtin" && (

@@ -8,9 +8,9 @@ interface Props {
   mas: number[];
 }
 
-const UP = "#f04a3a";
-const DOWN = "#0fa47f";
-const MA_COLORS = ["#3b9eff", "#c9a227", "#b07ae8", "#5cb0ff"];
+const UP = "#dc2626";
+const DOWN = "#059669";
+const MA_COLORS = ["#3b9eff", "#c9a227", "#8b5cf6", "#059669"];
 
 export function KLineChart({ bars, symbol, mas }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -23,8 +23,8 @@ export function KLineChart({ bars, symbol, mas }: Props) {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: "#11151c" },
-        textColor: "#94a3b8",
+        background: { type: ColorType.Solid, color: "#ffffff" },
+        textColor: "#64748b",
         fontFamily: "SF Mono, Menlo, monospace",
         fontSize: 11,
       },
@@ -34,11 +34,11 @@ export function KLineChart({ bars, symbol, mas }: Props) {
       },
       crosshair: {
         mode: 0,
-        vertLine: { color: "#354055", labelBackgroundColor: "#1c2433" },
-        horzLine: { color: "#354055", labelBackgroundColor: "#1c2433" },
+        vertLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
+        horzLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
       },
-      rightPriceScale: { borderColor: "#252d3b" },
-      timeScale: { borderColor: "#252d3b", timeVisible: false },
+      rightPriceScale: { borderColor: "#e2e8f0" },
+      timeScale: { borderColor: "#e2e8f0", timeVisible: false },
       autoSize: true,
     });
     candleRef.current = chart.addCandlestickSeries({
@@ -78,7 +78,7 @@ export function KLineChart({ bars, symbol, mas }: Props) {
     const volColors = bars.map((b) => ({
       time: b.date,
       value: b.volume,
-      color: b.close >= b.open ? "rgba(240, 74, 58, 0.45)" : "rgba(15, 164, 127, 0.45)",
+      color: b.close >= b.open ? "rgba(220, 38, 38, 0.45)" : "rgba(5, 150, 105, 0.45)",
     }));
     volume.setData(volColors);
   }, [bars]);

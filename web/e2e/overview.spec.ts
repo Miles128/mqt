@@ -74,6 +74,46 @@ const overview = {
   pipeline: [{ key: "data", label: "数据更新", detail: "截止 2026-09-11", status: "done" }],
   logs: [],
   risks: [{ key: "capacity", title: "容量", detail: "1 亿规模超额为负。", level: "high" }],
+  market_judgment: {
+    stance: "defend",
+    stance_label: "防守控仓",
+    position_range: "10% – 30%",
+    target_position: 0.2,
+    headline: "大盘位于年线下方弱势区（低于年线 2.8%），建议防守控仓",
+    summary: "沪深300处于 200 日年线下方，建议控制回撤。",
+    ret_20d: -0.032,
+    ret_60d: -0.068,
+    sectors_as_of: "2026-09-18",
+    top_sectors: [{ board: "贵金属", momentum_20d: 0.152, rel_strength_20d: 0.184 }],
+    weak_sectors: [{ board: "半导体", momentum_20d: -0.121, rel_strength_20d: -0.089 }],
+  },
+  advice: {
+    as_of: "2026-09-18",
+    source_label: "因子级择时",
+    style_headline: "当前算法偏好：低换手筹码沉淀 + 低波动抗跌 + 缩量回调蓄势",
+    style_summary: "综合低换手、低波动的多因子打分。",
+    principles: [
+      {
+        title: "避开放量爆炒，优选筹码沉淀",
+        detail: "近期成交温和、换手偏低的股票。",
+        factor_name: "成交额均值",
+        direction: "越低越好",
+      },
+    ],
+    picks: [
+      {
+        rank: 1,
+        symbol: "000551",
+        name: "创元科技",
+        score: 95.5,
+        weight: 0.125,
+        close: 11.37,
+        ret_20d: -0.051,
+        tags: ["筹码沉淀", "低波动优选"],
+        reason: "符合低换手 + 低波动",
+      },
+    ],
+  },
 };
 
 async function mockApi(page: Page) {
@@ -100,21 +140,22 @@ async function mockApi(page: Page) {
   });
 }
 
-test("默认进入研究简报并展示核心结论", async ({ page }) => {
+test("默认进入今日建议并展示大盘判断与因子投资建议", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page.locator(".shell.is-overview")).toBeVisible();
-  await expect(page.getByText("信号有效，但容量与回撤不允许实盘")).toBeVisible();
-  await expect(page.getByText("成交额均值")).toBeVisible();
+  await expect(page.getByText("大盘位于年线下方弱势区（低于年线 2.8%），建议防守控仓")).toBeVisible();
+  await expect(page.getByText("10% – 30%", { exact: true })).toBeVisible();
+  await expect(page.getByText("创元科技")).toBeVisible();
+  await page.locator(".ov-more > summary").click();
   await expect(page.getByText("1 亿", { exact: true })).toBeVisible();
-  await expect(page.getByText("标的 · 本地研究库")).toBeVisible();
 });
 
-test("可从侧栏切换到行情页再返回", async ({ page }) => {
+test("可从顶栏切换到看盘与回测再返回今日建议", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: /02\s*行情/ }).click();
+  await page.getByRole("button", { name: "看盘与回测", exact: true }).click();
   await expect(page.locator(".shell.has-sidebar")).toBeVisible();
-  await page.getByRole("button", { name: /01\s*研究简报/ }).click();
-  await expect(page.getByText("信号有效，但容量与回撤不允许实盘")).toBeVisible();
+  await page.getByRole("button", { name: "今日建议", exact: true }).click();
+  await expect(page.getByText("大盘位于年线下方弱势区（低于年线 2.8%），建议防守控仓")).toBeVisible();
 });

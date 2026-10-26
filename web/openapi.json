@@ -3863,6 +3863,62 @@
         "title": "OrthoRow",
         "type": "object"
       },
+      "OverviewAdvice": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewStockPick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "principles": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewPrinciple"
+            },
+            "title": "Principles",
+            "type": "array"
+          },
+          "score_method": {
+            "default": "",
+            "title": "Score Method",
+            "type": "string"
+          },
+          "source_label": {
+            "default": "",
+            "title": "Source Label",
+            "type": "string"
+          },
+          "style_headline": {
+            "title": "Style Headline",
+            "type": "string"
+          },
+          "style_summary": {
+            "title": "Style Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "style_headline",
+          "style_summary"
+        ],
+        "title": "OverviewAdvice",
+        "type": "object"
+      },
       "OverviewCapacity": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -4191,6 +4247,100 @@
         "title": "OverviewLog",
         "type": "object"
       },
+      "OverviewMarketJudgment": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "position_range": {
+            "title": "Position Range",
+            "type": "string"
+          },
+          "ret_20d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ret 20D"
+          },
+          "ret_60d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ret 60D"
+          },
+          "sectors_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sectors As Of"
+          },
+          "stance": {
+            "enum": [
+              "attack",
+              "balance",
+              "defend",
+              "unknown"
+            ],
+            "title": "Stance",
+            "type": "string"
+          },
+          "stance_label": {
+            "title": "Stance Label",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "target_position": {
+            "title": "Target Position",
+            "type": "number"
+          },
+          "top_sectors": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSector"
+            },
+            "title": "Top Sectors",
+            "type": "array"
+          },
+          "weak_sectors": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSector"
+            },
+            "title": "Weak Sectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stance",
+          "stance_label",
+          "position_range",
+          "target_position",
+          "headline",
+          "summary"
+        ],
+        "title": "OverviewMarketJudgment",
+        "type": "object"
+      },
       "OverviewModel": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -4346,6 +4496,37 @@
         "title": "OverviewPipelineStep",
         "type": "object"
       },
+      "OverviewPrinciple": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "factor_name": {
+            "title": "Factor Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "detail",
+          "factor_name",
+          "direction"
+        ],
+        "title": "OverviewPrinciple",
+        "type": "object"
+      },
       "OverviewRegime": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -4459,6 +4640,152 @@
           "level"
         ],
         "title": "OverviewRisk",
+        "type": "object"
+      },
+      "OverviewScoreFactor": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "算法分明细行：因子截面百分位 × ICIR 归一化权重 = 贡献（百分制）。",
+        "properties": {
+          "contribution": {
+            "title": "Contribution",
+            "type": "number"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "number"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor",
+          "name",
+          "weight",
+          "rank",
+          "contribution"
+        ],
+        "title": "OverviewScoreFactor",
+        "type": "object"
+      },
+      "OverviewSector": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "board": {
+            "title": "Board",
+            "type": "string"
+          },
+          "momentum_20d": {
+            "title": "Momentum 20D",
+            "type": "number"
+          },
+          "rel_strength_20d": {
+            "title": "Rel Strength 20D",
+            "type": "number"
+          }
+        },
+        "required": [
+          "board",
+          "momentum_20d",
+          "rel_strength_20d"
+        ],
+        "title": "OverviewSector",
+        "type": "object"
+      },
+      "OverviewStockPick": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewScoreFactor"
+            },
+            "title": "Breakdown",
+            "type": "array"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "ret_20d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ret 20D"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rank",
+          "symbol",
+          "name",
+          "weight"
+        ],
+        "title": "OverviewStockPick",
         "type": "object"
       },
       "OverviewStrategy": {
@@ -5468,6 +5795,16 @@
           "$ref": "#/components/schemas/JsonValue"
         },
         "properties": {
+          "advice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewAdvice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capacity": {
             "items": {
               "$ref": "#/components/schemas/OverviewCapacity"
@@ -5527,6 +5864,16 @@
             },
             "title": "Logs",
             "type": "array"
+          },
+          "market_judgment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewMarketJudgment"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "models": {
             "items": {
@@ -6330,6 +6677,11 @@
           },
           "last_date": {
             "title": "Last Date",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
             "type": "string"
           },
           "symbol": {

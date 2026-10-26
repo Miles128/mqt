@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cancelMarketTask, comboBacktest, crossIc, crossMl, getMarketStatus, refreshUniverse, startMarketDownload, type ComboResult, type CrossIcResult, type CrossIcRow, type CrossMlResult, type MarketStatus } from "../../api";
+import { cancelMarketTask, comboBacktest, crossIc, crossMl, getMarketStatus, getResearchOverview, refreshUniverse, startMarketDownload, type ComboResult, type CrossIcResult, type CrossIcRow, type CrossMlResult, type MarketStatus } from "../../api";
 import { pollMiningTask } from "../../researchTask";
 
 export function useMining({ onError }: { onError: (msg: string) => void }) {
@@ -11,18 +11,53 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
     refetchInterval: (query) =>
       query.state.data?.task?.status === "running" ? 2000 : false,
   });
+  const overviewQuery = useQuery({
+    queryKey: ["research-overview"],
+    queryFn: getResearchOverview,
+  });
   const status = (statusQuery.data ?? null) as MarketStatus | null;
 
   useEffect(() => {
     if (statusQuery.error) onError((statusQuery.error as Error).message);
   }, [statusQuery.error, onError]);
+  type Freq = "D" | "W" | "M";
+  const DEFAULT_HORIZON: Record<Freq, string> = { D: "1", W: "5", M: "20" };
   const [maxStocks, setMaxStocks] = useState("600");
-  const [horizon, setHorizon] = useState("20");
+  const [freq, setFreq] = useState<Freq>("W");
+  const [horizon, setHorizon] = useState("5");
   const [start, setStart] = useState("20230101");
+
+  const changeFreq = (next: Freq) => {
+    setFreq(next);
+    setHorizon(DEFAULT_HORIZON[next]);
+  };
   const [fundamentalCols, setFundamentalCols] = useState("");
   const [ranking, setRanking] = useState<CrossIcRow[]>([]);
   const [screened, setScreened] = useState(0);
   const [staleCount, setStaleCount] = useState(0);
+
+  useEffect(() => {
+    const ovFactors = overviewQuery.data?.factors;
+    if (ranking.length === 0 && ovFactors && ovFactors.length > 0) {
+      const mapped: CrossIcRow[] = ovFactors.map((f) => ({
+        factor: f.factor,
+        name: f.name,
+        group: f.group,
+        category: f.category,
+        ic_mean: f.ic_mean,
+        ic_ir: f.ic_ir,
+        ic_positive_ratio: f.ic_positive_ratio,
+        samples: 0,
+        recent_ic: f.recent_ic ?? null,
+        stale: f.stale,
+        sign_flip: f.sign_flip,
+        recent_pass: f.recent_pass ?? null,
+      }));
+      setRanking(mapped);
+      setScreened(mapped.length);
+      setStaleCount(mapped.filter((x) => x.stale).length);
+    }
+  }, [overviewQuery.data, ranking.length]);
   const [cacheInfo, setCacheInfo] = useState<string | null>(null);
   const [mlResult, setMlResult] = useState<CrossMlResult | null>(null);
   const [comboResult, setComboResult] = useState<ComboResult | null>(null);
@@ -85,8 +120,9 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
     setBusy("ic");
     try {
       const { task_id } = await crossIc({
+        freq,
         max_stocks: Number(maxStocks) || 600,
-        horizon: Number(horizon) || 20,
+        horizon: Number(horizon) || Number(DEFAULT_HORIZON[freq]),
         start: start.trim() || undefined,
         refresh,
         fundamental_cols: parseCols(fundamentalCols),
@@ -131,6 +167,7 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
     try {
       const features = ranking.slice(0, 8).map((r) => r.factor);
       const { task_id } = await crossMl({
+        freq,
         features,
         max_stocks: Number(maxStocks) || 600,
         horizon: Number(horizon) || 20,
@@ -167,9 +204,10 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
     setBusy("combo");
     try {
       const { task_id } = await comboBacktest({
+        freq,
         top_n_factors: Number(topNFactors) || 10,
         max_stocks: Number(maxStocks) || 600,
-        horizon: Number(horizon) || 20,
+        horizon: Number(horizon) || Number(DEFAULT_HORIZON[freq]),
         start: start.trim() || undefined,
         top_k: Number(topK) || 20,
         fee: Number(fee) || 0,
@@ -211,5 +249,5 @@ export function useMining({ onError }: { onError: (msg: string) => void }) {
   const taskRunning = task?.status === "running";
   const taskPct = task && task.total > 0 ? Math.round((task.done / task.total) * 100) : 0;
 
-  return { status, maxStocks, setMaxStocks, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doCancelDownload, doMine, doMl, doCombo, task, taskRunning, taskPct };
+  return { status, maxStocks, setMaxStocks, freq, setFreq: changeFreq, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doCancelDownload, doMine, doMl, doCombo, task, taskRunning, taskPct };
 }

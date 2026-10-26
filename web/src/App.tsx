@@ -1,38 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  deleteMlModel as deleteMlModelApi,
   getBars,
   getBacktestHistory,
   getFactors,
   getMlModels,
   getStrategies,
   getWarehouseStatus,
+  rebalancePaper,
+  refreshFundamentals as refreshFundamentalsApi,
   refreshSymbol,
   runBacktest,
+  scanBacktest,
   type BacktestResult,
   type ParamScanResult,
 } from "./api";
-import { KLineChart } from "./components/KLineChart";
-import { Sidebar } from "./components/Sidebar";
-import { RightPanel } from "./components/RightPanel";
-import { LineChart } from "./components/LineChart";
-import { MetricsStrip, MonthlyHeatmap, ParamHeatmap, TradesTable } from "./components/Results";
-import { StrategyParamsForm } from "./components/StrategyParamsForm";
-import { MlModelsPanel, ResearchTab } from "./components/ResearchTab";
-import { StrategyTab } from "./components/StrategyTab";
-import { PaperTab, PortfolioTab, ScreenerTab } from "./components/TradingTabs";
+import { BacktestPage } from "./components/BacktestPage";
+import { Glossary } from "./components/Glossary";
 import { Overview } from "./components/Overview";
-import { deleteMlModel as deleteMlModelApi, refreshFundamentals as refreshFundamentalsApi, scanBacktest } from "./api";
+import { ResearchTab } from "./components/ResearchTab";
+import { Sidebar } from "./components/Sidebar";
+import { TradeWorkspace } from "./components/TradeWorkspace";
 
 const TABS = [
-  { key: "overview", label: "研究简报", no: "01" },
-  { key: "kline", label: "行情", no: "02" },
-  { key: "strategies", label: "策略", no: "03" },
-  { key: "backtest", label: "回测", no: "04" },
-  { key: "screener", label: "扫描器", no: "05" },
-  { key: "portfolio", label: "组合", no: "06" },
-  { key: "paper", label: "模拟盘", no: "07" },
-  { key: "research", label: "研究台", no: "08" },
+  { key: "today", label: "今日建议" },
+  { key: "stock", label: "看盘与回测" },
+  { key: "trade", label: "模拟盘与选股" },
+  { key: "research", label: "因子实验室" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -41,7 +36,8 @@ export default function App() {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState<string>("600519");
   const [mas, setMas] = useState<number[]>([5, 10, 20]);
-  const [tab, setTab] = useState<TabKey>("overview");
+  const [tab, setTab] = useState<TabKey>("today");
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -100,7 +96,6 @@ export default function App() {
 
   const loadStatus = () => queryClient.invalidateQueries({ queryKey: ["warehouse-status"] });
   const loadBars = (symbol: string) => queryClient.invalidateQueries({ queryKey: ["bars", symbol] });
-  const loadStrategies = () => queryClient.invalidateQueries({ queryKey: ["strategies"] });
   const loadFactors = () => queryClient.invalidateQueries({ queryKey: ["factors"] });
   const loadMlModels = () => queryClient.invalidateQueries({ queryKey: ["ml-models"] });
   const loadHistory = () => queryClient.invalidateQueries({ queryKey: ["backtest-history"] });
@@ -130,7 +125,7 @@ export default function App() {
   const handleRefreshAll = async () => {
     setRefreshing(true);
     try {
-      for (const s of symbols) await refreshSymbol(s.symbol);
+      for (const s of symbols.slice(0, 30)) await refreshSymbol(s.symbol);
       await loadStatus();
       await loadBars(current);
     } catch (e) {
@@ -186,7 +181,8 @@ export default function App() {
         benchmark: useBenchmark ? "000300" : null,
       });
       setResult(r);
-      setTab("backtest");
+      setParamScan(null);
+      setTab("stock");
       void loadHistory();
     } catch (e) {
       setError((e as Error).message);
@@ -214,53 +210,65 @@ export default function App() {
     }
   };
 
-  const showSidebar = tab === "kline" || tab === "strategies" || tab === "backtest";
-  const showRight =
-    tab === "kline" || tab === "strategies" || tab === "backtest" || tab === "research";
+  const handleInspectSymbol = (symbol: string) => {
+    setCurrent(symbol);
+    setTab("stock");
+  };
+
+  const handleApplyPicksToPaper = async (weights: Record<string, number>) => {
+    setPortfolioWeights(weights);
+    setScreenerSymbols(Object.keys(weights));
+    setTab("trade");
+    try {
+      const updated = await rebalancePaper(weights);
+      queryClient.setQueryData(["paper"], updated);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const showSidebar = tab === "stock";
   const shellClass = [
     "shell",
     showSidebar ? "has-sidebar" : "",
-    showRight ? "has-panel" : "",
-    tab === "overview" ? "is-overview" : "",
+    tab === "today" ? "is-overview" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
   return (
-    <div className="app">
+    <div className="app mode-simple">
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">M</span>
           <div className="brand-text">
             <b>MQT</b>
-            <span>QUANT RESEARCH SYSTEM</span>
+            <span>A 股量化决策助手</span>
           </div>
         </div>
-        <div className="topbar-center">
-          <span className="live-dot" />
-          AI 自主研究 · 结果优先
-        </div>
-        <div className="topbar-meta">
-          <span>{symbols.length} 标的 · 本地研究库</span>
+
+        <nav className="mainnav" aria-label="主导航">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              className={`mainnav-item${tab === t.key ? " active" : ""}`}
+              onClick={() => setTab(t.key)}
+              aria-current={tab === t.key ? "page" : undefined}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="topbar-actions">
+          <button className="topbar-link" onClick={() => setGlossaryOpen(true)}>
+            白话术语表
+          </button>
+          <span className="topbar-meta">{symbols.length.toLocaleString()} 只股票已入库</span>
         </div>
       </header>
 
       <div className={shellClass}>
-        <nav className="rail" aria-label="主导航">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              className={`rail-item${tab === t.key ? " active" : ""}`}
-              onClick={() => setTab(t.key)}
-              aria-current={tab === t.key ? "page" : undefined}
-            >
-              <span className="rail-no">{t.no}</span>
-              <span className="rail-label">{t.label}</span>
-            </button>
-          ))}
-          <div className="rail-foot">RESEARCH<br />2026</div>
-        </nav>
-
         {showSidebar && (
           <Sidebar
             symbols={symbols}
@@ -272,217 +280,83 @@ export default function App() {
           />
         )}
 
-        <main className={`center${tab === "overview" ? " ov-center" : ""}`}>
-          {tab === "overview" && <Overview onError={setError} />}
-          {tab === "kline" && <KLineChart bars={bars} symbol={current} mas={mas} />}
-          {tab === "strategies" && (
-            <StrategyTab
+        <main className={`center${tab === "today" ? " ov-center" : ""}`}>
+          {tab === "today" && (
+            <Overview
+              onError={setError}
+              onInspectSymbol={handleInspectSymbol}
+              onApplyPicksToPaper={(w) => void handleApplyPicksToPaper(w)}
+            />
+          )}
+
+          {tab === "stock" && (
+            <BacktestPage
+              current={current}
+              status={status}
+              bars={bars}
+              mas={mas}
+              onToggleMa={toggleMa}
+              onRefreshCurrent={handleRefreshCurrent}
+              onRefreshFundamentals={handleRefreshFundamentals}
+              busyData={busy}
+              fundamentalNote={fundamentalNote}
               strategies={strategies}
               userStrategies={userStrategies}
-              factors={factors}
               selectedKind={selectedKind}
-              current={current}
+              selectedStrategy={selectedStrategy}
               running={running}
+              params={params}
+              fee={fee}
+              slippage={slippage}
+              useBenchmark={useBenchmark}
+              result={result}
+              paramScan={paramScan}
+              scanning={scanning}
+              history={history}
               onSelect={setSelectedKind}
+              onParamChange={(key, value) => setParams((p) => ({ ...p, [key]: value }))}
+              onFee={setFee}
+              onSlippage={setSlippage}
+              onBenchmark={setUseBenchmark}
               onRun={executeBacktest}
-              onReloadStrategies={loadStrategies}
-              onReloadFactors={loadFactors}
-              onError={setError}
+              onRescan={() => void executeScan()}
             />
           )}
-          {tab === "backtest" &&
-            (result ? (
-              <div className="result-scroll">
-                <div className="result-head">
-                  <div>
-                    <span className="result-title">{result.strategy_name}</span>
-                    <span className="muted">
-                      {" "}
-                      · {result.symbol} · {result.start} ~ {result.end}
-                    </span>
-                  </div>
-                  <div className="form-row">
-                    <button
-                      className="btn"
-                      disabled={running}
-                      onClick={() => void executeBacktest(result.kind, result.params)}
-                    >
-                      {running ? "回测中…" : "重新回测"}
-                    </button>
-                    <button
-                      className="btn btn-ghost"
-                      disabled={scanning || result.kind === "ml"}
-                      onClick={() => void executeScan()}
-                    >
-                      {scanning ? "扫描中…" : "参数扫描"}
-                    </button>
-                  </div>
-                </div>
-                <MetricsStrip result={result} />
-                {paramScan && <ParamHeatmap scan={paramScan} />}
-                <LineChart
-                  title="净值曲线"
-                  series={[
-                    { name: "策略", data: result.equity, color: "var(--accent)" },
-                    ...(result.benchmark_equity.length > 0
-                      ? [
-                          {
-                            name: `${result.benchmark ?? "基准"}`,
-                            data: result.benchmark_equity,
-                            color: "var(--muted)",
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-                <LineChart
-                  title="回撤"
-                  area={{ name: "回撤", data: result.drawdown, color: "var(--accent)" }}
-                  series={[]}
-                />
-                <MonthlyHeatmap monthly={result.monthly} />
-                <TradesTable trades={result.trades} />
-              </div>
-            ) : (
-              <div className="placeholder">
-                <div className="placeholder-title">尚未运行回测</div>
-                <div>在「策略」页选择策略与参数后运行</div>
-              </div>
-            ))}
-          {tab === "screener" && (
-            <ScreenerTab factors={factors} onError={setError} onPicks={setScreenerSymbols} />
-          )}
-          {tab === "portfolio" && (
-            <PortfolioTab
+
+          {tab === "trade" && (
+            <TradeWorkspace
+              factors={factors}
+              warehouseSymbols={symbols}
               symbols={screenerSymbols}
-              onError={setError}
+              weights={portfolioWeights}
+              onPicks={setScreenerSymbols}
               onWeights={setPortfolioWeights}
+              onInspectSymbol={handleInspectSymbol}
+              onError={setError}
             />
           )}
-          {tab === "paper" && <PaperTab weights={portfolioWeights} onError={setError} />}
+
           {tab === "research" && (
             <ResearchTab
               current={current}
               factors={factors}
               running={running}
+              models={mlModels}
               onError={setError}
               onRunMl={executeBacktest}
-              onReloadMlModels={loadMlModels}
               onReloadFactors={loadFactors}
+              onDeleteModel={async (id) => {
+                await deleteMlModelApi(id);
+                await loadMlModels();
+              }}
             />
           )}
         </main>
-
-        {tab === "kline" && (
-          <RightPanel
-            symbol={current}
-            status={status}
-            bars={bars}
-            mas={mas}
-            onToggleMa={toggleMa}
-            onRefresh={handleRefreshCurrent}
-            onRefreshFundamentals={handleRefreshFundamentals}
-            busy={busy}
-            error={error}
-            fundamentalNote={fundamentalNote}
-          />
-        )}
-        {tab === "strategies" && (
-          <aside className="right-panel">
-            <div className="panel-card">
-              <div className="panel-card-title">策略参数 · {current}</div>
-              <StrategyParamsForm
-                strategy={selectedStrategy}
-                params={params}
-                onChange={(k, v) => setParams((p) => ({ ...p, [k]: v }))}
-              />
-            </div>
-            <div className="panel-card">
-              <div className="panel-card-title">回测配置</div>
-              <label className="field">
-                <span className="field-label">手续费（单向）</span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  min="0"
-                  value={fee}
-                  onChange={(e) => setFee(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">滑点</span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  min="0"
-                  value={slippage}
-                  onChange={(e) => setSlippage(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">对比基准 沪深300</span>
-                <input
-                  type="checkbox"
-                  checked={useBenchmark}
-                  onChange={(e) => setUseBenchmark(e.target.checked)}
-                />
-              </label>
-              <button
-                className="btn full"
-                disabled={running || !selectedStrategy}
-                onClick={() => void executeBacktest(selectedKind ?? "", params)}
-              >
-                {running ? "回测中…" : "运行回测"}
-              </button>
-              {error && <div className="error-box">{error}</div>}
-            </div>
-          </aside>
-        )}
-        {tab === "backtest" && (
-          <aside className="right-panel">
-            <div className="panel-card">
-              <div className="panel-card-title">运行历史</div>
-              {history.length === 0 && <div className="muted small">暂无记录</div>}
-              {history.map((h) => (
-                <div key={h.id} className="history-item">
-                  <div>
-                    <span className="history-main">
-                      {h.strategy_name} · {h.symbol}
-                    </span>
-                    <span className="history-meta">
-                      {h.created_at ? h.created_at.slice(0, 16).replace("T", " ") : ""}
-                      {" · "}
-                      年化 {(h.metrics.annual_return ?? 0) * 100 >= 0 ? "+" : ""}
-                      {((h.metrics.annual_return ?? 0) * 100).toFixed(1)}%
-                    </span>
-                  </div>
-                  <button
-                    className="btn btn-ghost"
-                    disabled={running}
-                    onClick={() => void executeBacktest(h.kind, h.params)}
-                  >
-                    重跑
-                  </button>
-                </div>
-              ))}
-            </div>
-          </aside>
-        )}
-        {tab === "research" && (
-          <MlModelsPanel
-            models={mlModels}
-            running={running}
-            onRun={executeBacktest}
-            onDelete={async (id) => {
-              await deleteMlModelApi(id);
-              await loadMlModels();
-            }}
-            onError={setError}
-          />
-        )}
       </div>
 
-      {error && tab !== "overview" && (
+      <Glossary open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+
+      {error && tab !== "today" && (
         <div className="toast-note" role="status">
           <span>{error}</span>
           <button onClick={() => setError(null)} aria-label="关闭提示">

@@ -11,16 +11,16 @@ export function FactorIcTab({ current, onError }: {
     <div className="subtab-scroll">
       <div className="card-form form">
         <label className="field">
-          <span className="field-label">因子表达式（可用指标函数与因子名）</span>
+          <span className="field-label">指标表达式（可用 mom20 / rsi(close,14) / vol20 等）</span>
           <input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="mom20 / rsi(close,14) / vol20" />
         </label>
         <div className="form-row">
-          <label className="field">
+          <label className="field advanced-field">
             <span className="field-label">预测期（日）</span>
             <input type="number" min={1} max={120} value={horizon} onChange={(e) => setHorizon(e.target.value)} />
           </label>
           <button className="btn" disabled={busy || !expr.trim()} onClick={() => void run()}>
-            {busy ? "计算中…" : "运行 IC 分析"}
+            {busy ? "计算中…" : "检查预测力"}
           </button>
         </div>
       </div>
@@ -28,27 +28,27 @@ export function FactorIcTab({ current, onError }: {
         <>
           <div className="metric-strip">
             <div className="metric">
-              <div className="metric-label">IC 均值</div>
+              <div className="metric-label">平均预测力 (IC)</div>
               <div className={`metric-value ${report.ic_mean >= 0.03 ? "up" : report.ic_mean <= -0.03 ? "down" : ""}`}>
                 {report.ic_mean.toFixed(4)}
               </div>
             </div>
             <div className="metric">
-              <div className="metric-label">ICIR</div>
+              <div className="metric-label">稳定性 (ICIR)</div>
               <div className="metric-value">{report.ic_ir.toFixed(2)}</div>
             </div>
             <div className="metric">
-              <div className="metric-label">IC&gt;0 占比</div>
+              <div className="metric-label">方向正确占比</div>
               <div className="metric-value">{(report.ic_positive_ratio * 100).toFixed(0)}%</div>
             </div>
             <div className="metric">
-              <div className="metric-label">多空价差</div>
+              <div className="metric-label">最好与最差组收益差</div>
               <div className={`metric-value ${report.spread_return >= 0 ? "up" : "down"}`}>
                 {(report.spread_return * 100).toFixed(2)}%
               </div>
             </div>
             <div className="metric">
-              <div className="metric-label">分层单调</div>
+              <div className="metric-label">分层是否单调</div>
               <div className="metric-value">{report.monotonic ? "是" : "否"}</div>
             </div>
             <div className="metric">
