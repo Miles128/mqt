@@ -53,6 +53,32 @@ def test_monthly_rebalance_picks_top() -> None:
     assert result["monthly"][1]["turnover"] == 0.0
 
 
+def test_monthly_rebalance_detail_breakdown() -> None:
+    panel = _panel()
+    result = monthly_rebalance(
+        panel, ["mom"], {"mom": 1.0}, top_k=2, fee=0.0, slippage=0.0, stamp=0.0
+    )
+    detail = result["monthly"][-1]["detail"]
+    assert set(detail) == {"S5", "S6"}
+    row = detail["S6"]
+    # 单因子：算法分 = 截面百分位 × 权重 × 100（S6 的 mom 全截面最高 → 100）
+    assert abs(row["score"] - 100.0) < 1e-6
+    assert abs(row["factors"][0]["contribution"] - row["score"]) < 1e-6
+    assert row["factors"][0]["factor"] == "mom"
+
+
+def test_score_breakdown_contributions_sum_to_score() -> None:
+    from mqt.research.factor_combo import score_breakdown
+
+    panel = _panel()
+    weights = {"mom": 0.7, "noise": -0.3}
+    detail = score_breakdown(panel, ["mom", "noise"], weights, ["S6"])
+    row = detail["S6"]
+    total = sum(item["contribution"] for item in row["factors"])
+    assert abs(total - row["score"]) < 0.1  # 明细贡献之和 = 算法分（含舍入）
+    assert len(row["factors"]) == 2
+
+
 def test_monthly_rebalance_rejects_missing_column() -> None:
     with pytest.raises(ValueError, match="缺少因子列"):
         monthly_rebalance(_panel(), ["nope"], {"nope": 1.0})

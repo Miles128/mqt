@@ -55,29 +55,19 @@ def _serialize(out: Any) -> dict[str, object]:
     return payload
 
 
-@router.post("/backtests/run", response_model=response.BacktestResult, response_model_exclude_unset=True)
-async def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
-    try:
-        out = await run_heavy(
-            run_backtest,
-            db,
-            req.symbol,
-            req.kind,
-            req.params,
-            start=req.start,
-            end=req.end,
-            fee=req.fee,
-            slippage=req.slippage,
-            init_cash=req.init_cash,
-            benchmark=req.benchmark,
-        )
-    except KeyError as exc:
-        # ValueError 由全局处理器统一转 400
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("回测失败")
-        raise HTTPException(status_code=500, detail=f"回测失败: {exc}") from exc
-
+def _run_and_save(db: Session, req: BacktestRequest) -> dict[str, object]:
+    out = run_backtest(
+        db,
+        req.symbol,
+        req.kind,
+        req.params,
+        start=req.start,
+        end=req.end,
+        fee=req.fee,
+        slippage=req.slippage,
+        init_cash=req.init_cash,
+        benchmark=req.benchmark,
+    )
     run_id: int | None = None
     if req.save:
         run_id = save_run(
@@ -92,10 +82,23 @@ async def run(req: BacktestRequest, db: Session = Depends(get_request_session)) 
             slippage=out.slippage,
             metrics=out.metrics,
         ).id
-
     payload = _serialize(out)
     payload["run_id"] = run_id
     return payload
+
+
+@router.post("/backtests/run", response_model=response.BacktestResult, response_model_exclude_unset=True)
+async def run(req: BacktestRequest, db: Session = Depends(get_request_session)) -> dict[str, object]:
+    try:
+        return await run_heavy(_run_and_save, db, req)
+    except KeyError as exc:
+        # ValueError 由全局处理器统一转 400
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("回测失败")
+        raise HTTPException(status_code=500, detail=f"回测失败: {exc}") from exc
 
 
 @router.get("/backtests", response_model=response.BacktestsResponse, response_model_exclude_unset=True)

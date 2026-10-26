@@ -49,6 +49,7 @@ class BarsOut(BaseModel):
 
 class SymbolStatusOut(BaseModel):
     symbol: str
+    name: str = ""
     first_date: str
     last_date: str
     bar_count: int

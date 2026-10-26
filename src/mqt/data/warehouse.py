@@ -283,7 +283,12 @@ def get_bars(
     return [b.to_dict() for b in rows]
 
 
+_WAREHOUSE_STATUS_CACHE: dict[tuple[str, str, int], list[dict[str, object]]] = {}
+
+
 def symbol_status(db: Session, symbol: str) -> dict[str, object] | None:
+    from mqt.db.models import UniverseStock
+
     row = db.execute(
         select(func.min(Bar.date), func.max(Bar.date), func.count(Bar.date)).where(
             Bar.symbol == symbol
@@ -291,8 +296,10 @@ def symbol_status(db: Session, symbol: str) -> dict[str, object] | None:
     ).one()
     if row[2] == 0:
         return None
+    name = db.scalar(select(UniverseStock.name).where(UniverseStock.symbol == symbol)) or ""
     return {
         "symbol": symbol,
+        "name": name.strip(),
         "first_date": row[0].isoformat(),
         "last_date": row[1].isoformat(),
         "bar_count": row[2],
@@ -300,7 +307,27 @@ def symbol_status(db: Session, symbol: str) -> dict[str, object] | None:
 
 
 def warehouse_status(db: Session) -> list[dict[str, object]]:
-    """全仓库状态：单条 GROUP BY（避免 每 symbol 3 次聚合的 N+1）。"""
+    """全仓库状态：单条 GROUP BY + 股票中文名（有修订令牌时进程内缓存）。"""
+    from mqt.config import in_pytest
+    from mqt.db.models import UniverseStock, WarehouseRevision
+
+    rev_token: str | None = None
+    cache_key: tuple[str, str, int] | None = None
+    if not in_pytest():
+        rev_token = db.scalar(
+            select(WarehouseRevision.token).where(WarehouseRevision.name == "bars")
+        )
+        if rev_token:
+            u_count = int(db.scalar(select(func.count()).select_from(UniverseStock)) or 0)
+            cache_key = (str(db.get_bind().url), rev_token, u_count)
+            cached = _WAREHOUSE_STATUS_CACHE.get(cache_key)
+            if cached is not None:
+                return cached
+
+    names = {
+        sym: (nm or "").strip()
+        for sym, nm in db.execute(select(UniverseStock.symbol, UniverseStock.name)).all()
+    }
     rows = db.execute(
         select(
             Bar.symbol,
@@ -311,15 +338,20 @@ def warehouse_status(db: Session) -> list[dict[str, object]]:
         .group_by(Bar.symbol)
         .order_by(Bar.symbol)
     ).all()
-    return [
+    result: list[dict[str, object]] = [
         {
             "symbol": r[0],
+            "name": names.get(r[0], ""),
             "first_date": r[1].isoformat(),
             "last_date": r[2].isoformat(),
             "bar_count": r[3],
         }
         for r in rows
     ]
+    if cache_key is not None:
+        _WAREHOUSE_STATUS_CACHE.clear()
+        _WAREHOUSE_STATUS_CACHE[cache_key] = result
+    return result
 
 
 def _parse_date(value: object) -> date | None:

@@ -66,5 +66,7 @@ def upgrade_to_head(url: str | None = None) -> None:
     try:
         _stamp_legacy(engine)
         command.upgrade(_config(target), "head")
+        # 兜底：若旧库备份缺少基线中的部分后期表（如 valuation_bars），幂等补齐。
+        Base.metadata.create_all(engine)
     finally:
         engine.dispose()

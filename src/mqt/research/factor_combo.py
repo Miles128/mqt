@@ -28,15 +28,15 @@ def combo_weights(report: list[dict[str, object]]) -> dict[str, float]:
     return normalise_icir({str(r["factor"]): float(r["ic_ir"]) for r in report})
 
 
-def _monthly_score(
+def _score_parts(
     panel: pd.DataFrame,
     factor_keys: list[str],
     weights: dict[str, float],
     *,
     neutralize: bool = True,
     risk_keys: list[str] | None = None,
-) -> pd.Series:
-    """截面 rank(pct) 标准化 → 加权打分（与 panel 同索引）。"""
+) -> tuple[pd.Series, pd.DataFrame]:
+    """截面 rank(pct) 标准化 → 加权打分，同时返回因子分位矩阵（均与 panel 同索引）。"""
     work = (
         neutralize_cross_section(panel, factor_keys, risk_keys or list(DEFAULT_RISK_KEYS))
         if neutralize
@@ -48,7 +48,71 @@ def _monthly_score(
         if key not in ranked.columns:
             continue
         score = score.fillna(0.0) + ranked[key].fillna(0.0) * weight
+    return score, ranked
+
+
+def _monthly_score(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    weights: dict[str, float],
+    *,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
+) -> pd.Series:
+    """截面 rank(pct) 标准化 → 加权打分（与 panel 同索引）。"""
+    score, _ = _score_parts(
+        panel, factor_keys, weights, neutralize=neutralize, risk_keys=risk_keys
+    )
     return score
+
+
+def score_breakdown(
+    panel: pd.DataFrame,
+    factor_keys: list[str],
+    weights: dict[str, float],
+    symbols: list[str],
+    *,
+    neutralize: bool = True,
+    risk_keys: list[str] | None = None,
+) -> dict[str, dict[str, object]]:
+    """选股算法分明细：每只股票的综合分与逐因子贡献（供界面展示算法分怎么算）。
+
+    panel 须是选股当期的完整截面（分位在全截面上计算，不能只传入选股子集）。
+    算法分 = Σ(因子截面百分位 × ICIR 归一化权重) × 100（百分制）；
+    明细按 |贡献| 降序，contribution 与 score 同为百分制（各项之和 = score）。
+    """
+    if panel.empty or "symbol" not in panel.columns:
+        return {}
+    _, ranked = _score_parts(
+        panel, factor_keys, weights, neutralize=neutralize, risk_keys=risk_keys
+    )
+    out: dict[str, dict[str, object]] = {}
+    for sym in symbols:
+        rows = panel.index[panel["symbol"] == sym]
+        if len(rows) == 0:
+            continue
+        row = rows[0]
+        items: list[dict[str, object]] = []
+        for key, weight in weights.items():
+            if key not in ranked.columns:
+                continue
+            rank = float(ranked.loc[row, key])
+            if rank != rank:  # NaN → 当期无该因子值
+                continue
+            items.append(
+                {
+                    "factor": key,
+                    "weight": round(float(weight), 4),
+                    "rank": round(rank, 4),
+                    "contribution": round(rank * float(weight) * 100, 2),
+                }
+            )
+        items.sort(key=lambda it: abs(it["contribution"]), reverse=True)
+        out[str(sym)] = {
+            "score": round(sum(float(it["contribution"]) for it in items), 1),
+            "factors": items,
+        }
+    return out
 
 
 def monthly_rebalance(
@@ -98,6 +162,7 @@ def monthly_rebalance(
     dates = sorted(wide["date"].unique())
     prev_held: set[str] = set()
     monthly_rows: list[dict[str, object]] = []
+    last_context: tuple[pd.DataFrame, dict[str, float], list[str]] | None = None
     combo_rets: list[float] = []
     bench_rets: list[float] = []
     index_rets: list[float] = []
@@ -151,6 +216,14 @@ def monthly_rebalance(
         if idx_ret is not None:
             row["index"] = round(idx_ret, 6)
         monthly_rows.append(row)
+        last_context = (group, weights, list(row["top"]))
+
+    if last_context is not None and monthly_rows:
+        # 最新一期选股的算法分明细（逐因子贡献之和 = 算法分，供界面展示怎么算）
+        grp, wts, syms = last_context
+        monthly_rows[-1]["detail"] = score_breakdown(
+            grp, list(wts), wts, syms, neutralize=neutralize, risk_keys=risk_keys
+        )
 
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])

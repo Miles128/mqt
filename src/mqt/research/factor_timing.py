@@ -26,6 +26,7 @@ from mqt.research.factor_combo import (
     _index_ret,
     _metrics,
     _monthly_score,
+    score_breakdown,
 )
 from mqt.research.validation import deflated_sharpe_ratio
 
@@ -168,6 +169,7 @@ def factor_timing(
     prev_held: set[str] = set()
     last_active: list[str] = []
     last_top: list[str] = []
+    last_detail: dict[str, dict[str, object]] = {}
     monthly_rows: list[dict[str, object]] = []
     combo_rets: list[float] = []
     bench_rets: list[float] = []
@@ -251,6 +253,10 @@ def factor_timing(
         prev_held = held
         last_active = active_keys
         last_top = [str(s) for s in picked["symbol"].head(10)]
+        # 本次调仓选股的算法分明细（持有月沿用），逐因子贡献之和 = 算法分
+        last_detail = score_breakdown(
+            group, active_keys, weights, last_top, neutralize=neutralize, risk_keys=risk_keys
+        )
         months_since_rebalance = 1
         turnover_total += turnover
         combo = float(picked["fwd_ret"].mean())
@@ -276,6 +282,9 @@ def factor_timing(
 
     if not combo_rets:
         raise ValueError("无可回测期：截面不足或窗口覆盖全部日期")
+    if monthly_rows and monthly_rows[-1].get("top") and last_detail:
+        # 最新一期持仓的算法分明细（沿用最近一次调仓口径，供界面展示怎么算）
+        monthly_rows[-1]["detail"] = last_detail
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(

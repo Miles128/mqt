@@ -22,7 +22,7 @@ from mqt.research.costs import (
     section_impact,
     turnover_cost,
 )
-from mqt.research.factor_combo import _index_ret, _metrics, _monthly_score
+from mqt.research.factor_combo import _index_ret, _metrics, _monthly_score, score_breakdown
 from mqt.research.validation import deflated_sharpe_ratio
 
 
@@ -113,6 +113,7 @@ def regime_combo(
     dates = sorted(wide["date"].unique())
     prev_held: set[str] = set()
     monthly_rows: list[dict[str, object]] = []
+    last_context: tuple[pd.DataFrame, list[str], dict[str, float], list[str]] | None = None
     combo_rets: list[float] = []
     bench_rets: list[float] = []
     index_rets: list[float] = []
@@ -133,6 +134,7 @@ def regime_combo(
             skipped += 1
             continue
         score = _monthly_score(group, factor_keys, weights)
+        section = group  # 完整截面（算法分明细的分位口径）
         group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
         group = capacity_limit(
             group, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
@@ -168,9 +170,14 @@ def regime_combo(
                 "top": [str(s) for s in picked["symbol"].head(10)],
             }
         )
+        last_context = (section, factor_keys, weights, [str(s) for s in picked["symbol"].head(10)])
 
     if not combo_rets:
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
+    if last_context is not None and monthly_rows:
+        # 最新一期选股的算法分明细（逐因子贡献之和 = 算法分，供界面展示怎么算）
+        grp, keys, wts, syms = last_context
+        monthly_rows[-1]["detail"] = score_breakdown(grp, keys, wts, syms)
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
@@ -238,6 +245,7 @@ def regime_combo3(
     dates = sorted(wide["date"].unique())
     prev_held: set[str] = set()
     monthly_rows: list[dict[str, object]] = []
+    last_context: tuple[pd.DataFrame, list[str], dict[str, float], list[str]] | None = None
     combo_rets: list[float] = []
     bench_rets: list[float] = []
     index_rets: list[float] = []
@@ -256,6 +264,7 @@ def regime_combo3(
             skipped += 1
             continue
         score = _monthly_score(group, factor_keys, weights)
+        section = group  # 完整截面（算法分明细的分位口径）
         group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
         group = capacity_limit(
             group, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
@@ -291,9 +300,14 @@ def regime_combo3(
                 "top": [str(s) for s in picked["symbol"].head(10)],
             }
         )
+        last_context = (section, factor_keys, weights, [str(s) for s in picked["symbol"].head(10)])
 
     if not combo_rets:
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
+    if last_context is not None and monthly_rows:
+        # 最新一期选股的算法分明细（逐因子贡献之和 = 算法分，供界面展示怎么算）
+        grp, keys, wts, syms = last_context
+        monthly_rows[-1]["detail"] = score_breakdown(grp, keys, wts, syms)
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
