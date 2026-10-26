@@ -85,21 +85,28 @@ def noise_ic_distribution(
     n_factors: int = 60,
     seed: int = 42,
 ) -> np.ndarray:
-    """假因子校准：n 个随机因子（均匀分布，与真因子同口径）的截面 IC 序列。
+    """假因子校准：n 个随机因子（均匀分布，与真因子同口径）的**全样本平均 IC**。
 
-    返回所有假因子 IC 值拼接的数组（每期每因子一个 IC）。
+    返回长度 = 假因子数（每个因子一个时间均值），不是逐期 IC 拼接。
+
+    口径说明（2026-10-26 修正）：原实现返回「每期 × 每因子」的单期 IC，
+    其 95 分位衡量的是**单期噪声**（周频 ≈0.057、日频 ≈0.082）；而筛选比较的
+    是**平均 IC**。单期噪声会随期数增加而平均掉，用 0.057/0.082 去卡平均值，
+    等于把阈值放大 √T 倍——日频 600 只 × 两年直接筛出 0 个因子。
+    现在把同一假因子的逐期 IC 先取时间均值再求分位（周频 95 分位 ≈0.0028），
+    与 `ic_mean` 同一尺度。
     """
     rng = np.random.default_rng(seed)
     wide = panel.copy()
     if "fwd_ret" not in wide.columns:
         raise ValueError("面板缺少 fwd_ret 列")
-    values: list[float] = []
+    per_factor: list[list[float]] = [[] for _ in range(n_factors)]
     for day, group in wide.groupby("date", sort=True):
         if len(group) < _MIN_STOCKS_PER_CROSS:
             continue
         fwd_rank = group["fwd_ret"].rank()
         n = len(group)
-        for _ in range(n_factors):
+        for idx in range(n_factors):
             noise = pd.Series(rng.random(n), index=group.index)
             x = noise.rank()
             mask = fwd_rank.notna()
@@ -107,8 +114,9 @@ def noise_ic_distribution(
             yv = fwd_rank[mask].to_numpy(dtype=float)
             value = _spearman_from_arrays(xv, yv)
             if value == value:  # 非 NaN（方差为 0 的退化期剔除）
-                values.append(value)
-    return np.array(values)
+                per_factor[idx].append(value)
+    means = np.array([np.mean(v) if v else np.nan for v in per_factor])
+    return means[~np.isnan(means)]
 
 
 def calibrated_threshold(noise_ics: np.ndarray, quantile: float = 0.95) -> float:

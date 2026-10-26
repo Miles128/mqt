@@ -256,8 +256,9 @@ def build_panel_cached(
     est_mb = estimate_cache_mb(compute_start, freq, len(factor_keys), len(symbols))
     budget_mb = panel_cache_budget_mb()
     if est_mb > budget_mb:
+        # 超预算不落缓存：只算请求窗口，别为一次日频请求把 12 年历史全跑一遍。
         rows_nc = _compute_rows(
-            symbols, factors, start=compute_start, horizon=horizon, workers=workers,
+            symbols, factors, start=start or compute_start, horizon=horizon, workers=workers,
             fundamental_cols=fundamental_cols, freq=freq,
         )
         by_symbol_nc = {r.symbol: _slice_row(r, start) for r in rows_nc}

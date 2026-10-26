@@ -72,7 +72,7 @@ class RegimeComboRequest(BaseModel):
     chop_keys: list[str] | None = Field(default=None, max_length=15)
     three_state: bool = Field(default=False)
     max_stocks: int = Field(default=5000, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(default=20, ge=1, le=120)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=30, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)

@@ -183,3 +183,21 @@ def test_legacy_float32_cache_is_readable() -> None:
         assert row.factor_values == {"mom": [0.5, None]}
         assert row.forward_returns[0] == float(np.float32(0.01))
         assert row.forward_returns[1] is None
+
+
+def test_over_budget_skips_cache_and_uses_requested_start(monkeypatch) -> None:
+    """超预算走直算时只跑请求窗口：日频请求不该把 12 年历史全算一遍。"""
+    from mqt import config
+    from mqt.research import panel_cache
+
+    seen: dict[str, object] = {}
+
+    def fake_rows(symbols, factors, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(config, "panel_cache_budget_mb", lambda: 0)
+    monkeypatch.setattr(panel_cache, "_compute_rows", fake_rows)
+    assert panel_cache.build_panel_cached(["600000"], [], start="20240101", horizon=1, freq="D") is None
+    assert seen["start"] == "20240101"
+    assert seen["freq"] == "D"

@@ -277,6 +277,7 @@ class CrossIcResult(ResponseModel):
     symbols: int
     horizon: int
     start: str
+    freq: Literal["D", "W", "M"] | None = None
     rows: int
     screened: int
     ranking: list[CrossIcRow]
@@ -394,6 +395,7 @@ class ComboResultMonthly(ResponseModel):
 
 class ComboResult(ResponseModel):
     label_timing: LabelTiming | None = None
+    freq: Literal["D", "W", "M"] | None = None
     benchmark_symbol: str | None = None
     benchmark_kind: Literal["total_return", "price", "unavailable"] | None = None
     months: int
@@ -797,6 +799,66 @@ class OverviewVerdict(ResponseModel):
     score: int
 
 
+class OverviewSector(ResponseModel):
+    board: str
+    momentum_20d: float
+    rel_strength_20d: float
+
+
+class OverviewMarketJudgment(ResponseModel):
+    stance: Literal["attack", "balance", "defend", "unknown"]
+    stance_label: str
+    position_range: str
+    target_position: float
+    headline: str
+    summary: str
+    ret_20d: float | None = None
+    ret_60d: float | None = None
+    sectors_as_of: str | None = None
+    top_sectors: list[OverviewSector] = Field(default_factory=list)
+    weak_sectors: list[OverviewSector] = Field(default_factory=list)
+
+
+class OverviewPrinciple(ResponseModel):
+    title: str
+    detail: str
+    factor_name: str
+    direction: str
+
+
+class OverviewScoreFactor(ResponseModel):
+    """算法分明细行：因子截面百分位 × ICIR 归一化权重 = 贡献（百分制）。"""
+
+    factor: str
+    name: str
+    weight: float
+    rank: float
+    contribution: float
+
+
+class OverviewStockPick(ResponseModel):
+    rank: int
+    symbol: str
+    name: str
+    score: float | None = None
+    weight: float
+    close: float | None = None
+    ret_20d: float | None = None
+    tags: list[str] = Field(default_factory=list)
+    reason: str = ""
+    breakdown: list[OverviewScoreFactor] = Field(default_factory=list)
+
+
+class OverviewAdvice(ResponseModel):
+    as_of: str | None = None
+    source_label: str = ""
+    score_method: str = ""
+    style_headline: str
+    style_summary: str
+    principles: list[OverviewPrinciple] = Field(default_factory=list)
+    picks: list[OverviewStockPick] = Field(default_factory=list)
+
+
 class ResearchOverview(ResponseModel):
     generated_at: str
     snapshot_label: str | None = None
@@ -813,6 +875,8 @@ class ResearchOverview(ResponseModel):
     pipeline: list[OverviewPipelineStep]
     logs: list[OverviewLog]
     risks: list[OverviewRisk]
+    market_judgment: OverviewMarketJudgment | None = None
+    advice: OverviewAdvice | None = None
 
 
 TASK_RESULTS = {

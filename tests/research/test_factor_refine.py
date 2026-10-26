@@ -48,7 +48,8 @@ def test_cluster_factors_dedup() -> None:
 
 def test_noise_distribution_and_threshold() -> None:
     noise = noise_ic_distribution(_panel(), n_factors=20, seed=42)
-    assert len(noise) >= 20 * 3
+    # 每个假因子一个时间均值（不是逐期 IC 拼接）
+    assert 0 < len(noise) <= 20
     thr = calibrated_threshold(noise, quantile=0.95)
     assert 0.0 < thr < 1.0
     # 纯噪声 |IC| 95 分位应明显小于强因子 |IC|

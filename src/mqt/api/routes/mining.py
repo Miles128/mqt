@@ -50,7 +50,10 @@ class CrossIcRequest(BaseModel):
     freq: Literal["D", "W", "M"] = Field(default="M", description="截面频率：D=日频/W=周频/M=月频")
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(
+        default=20, ge=1, le=120,
+        description="预测跨度（交易日）。日频建议 1、周频 5、月频 20；与 freq 不一致时收益会重叠",
+    )
     min_abs_ic: float = Field(default=0.02, ge=0.0, le=0.2)
     workers: int = Field(default=1, ge=1, le=16)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
@@ -66,7 +69,7 @@ class CrossMlRequest(BaseModel):
     features: list[str] = Field(min_length=3, max_length=30)
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(default=20, ge=1, le=120)
     top_k: int = Field(default=20, ge=5, le=100)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     refresh: bool = Field(default=False, description="强制全量重算并更新缓存")
@@ -129,6 +132,7 @@ def _compute_cross_ic(db: Session, req: CrossIcRequest) -> dict[str, object]:
         "symbols": len(symbols),
         "horizon": req.horizon,
         "start": req.start,
+        "freq": req.freq,
         "rows": len(panel),
         "screened": len(report),
         "ranking": report,
@@ -213,7 +217,7 @@ class ComboRequest(BaseModel):
     top_n_factors: int = Field(default=10, ge=3, le=30)
     symbols: list[str] | None = None
     max_stocks: int = Field(default=600, ge=50, le=5000)
-    horizon: int = Field(default=20, ge=5, le=120)
+    horizon: int = Field(default=20, ge=1, le=120)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
     top_k: int = Field(default=20, ge=5, le=100)
     fee: float = Field(default=0.0003, ge=0.0, le=0.01)
@@ -327,6 +331,7 @@ def _compute_combo(db: Session, req: ComboRequest) -> dict[str, object]:
     result["cache"] = cache
     result["start"] = req.start
     result["horizon"] = req.horizon
+    result["freq"] = req.freq
     result["top_k"] = req.top_k
     result["stale_dropped"] = stale_dropped
     result["require_recent"] = req.require_recent
