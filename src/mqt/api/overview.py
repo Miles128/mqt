@@ -841,13 +841,13 @@ def _algorithm(
         )
     return response.OverviewAlgorithm(
         name="三态 Regime 轮动（三状态 + ICIR 加权）",
-        version="v9 · 2026-10-26 口径（剔北交所/孤儿截面/平均 IC 噪声阈值）",
+        version="v9 · 2026-10",
         universe="沪深 A 股 5000 只，剔 ST / 北交所 / 上市不足 120 根 bar",
         frequency="月频（月末截面，持有 20 个交易日）",
         horizon=int(res.get("horizon") or 20),
         top_k=int(res.get("top_k") or 30),
         cost="佣金 0.03% + 印花税 0.05% + √V 冲击（100 万规模）",
-        train_note="前 60% 期定权（2021-12 前），后 40% 期只做样本外",
+        train_note="前 60% 期（至 2021-12）",
         states=states,
         oos_months=view.get("months"),
         oos_annual=_f(metrics.get("annual_return")),
@@ -893,46 +893,32 @@ def _market_judgment(
     if state == "bull":
         stance: Any = "attack"
         stance_label = "进攻因子集"
-        headline = "状态：牛市 → 算法切到动量 / 趋势因子集"
+        headline = "牛市 · 动量 / 趋势因子集"
     elif state == "chop":
         stance = "balance"
         stance_label = "中性因子集"
-        headline = "状态：震荡 → 算法切到低波动 / 流动性 / 价值因子集"
+        headline = "震荡 · 低波动 / 流动性 / 价值因子集"
     elif state == "bear":
         stance = "defend"
         stance_label = "防御因子集"
-        headline = "状态：熊市 → 算法切到低波动 / 低流动性 / 反转防御集"
+        headline = "熊市 · 低波动 / 低流动性 / 反转因子集"
     else:
         stance = "unknown"
-        stance_label = "等待状态确认"
-        headline = "指数数据不足，算法暂不切换因子集"
+        stance_label = "无状态"
+        headline = "指数数据不足"
 
-    stats = ""
-    if state_row and state_row.months:
-        stats = (
-            f"该状态在样本外出现 {state_row.months} 期，"
-            f"平均超额 {(state_row.excess_annual or 0) * 100:+.1f}%/年，"
-            f"胜率 {(state_row.win_rate or 0) * 100:.0f}%。"
-        )
     summary = (
-        f"200 日年线只做状态开关：当前收盘 {close:.0f}，年线 {ma:.0f}，"
-        f"偏离 {dist_pct:+.1f}%；上轨 {flip_up:.0f}（切牛市）、下轨 {flip_down:.0f}（切熊市）。"
-        + ("当前已在下轨下方。" if close and flip_down and close < flip_down else "")
-        +
-        f"{stats}它不预测指数涨跌，只决定用哪套因子选股。"
+        f"沪深300 {close:.0f} · 年线 {ma:.0f} · 偏离 {dist_pct:+.1f}% · "
+        f"上轨 {flip_up:.0f} / 下轨 {flip_down:.0f}"
         if ma and close
-        else "指数数据不足，无法判断状态。"
-    )
-    position_note = (
-        "算法本身满仓 30 只等权、月频调仓，不做仓位择时；"
-        "若要人工降仓，请把它当作独立风控，不要算作算法信号。"
+        else ""
     )
 
     # 行业冷热不是算法输入：主界面不再展示，也不做无效的板块计算。
     return response.OverviewMarketJudgment(
         stance=stance,
         stance_label=stance_label,
-        position_range="满仓 · 30 只等权",
+        position_range="30 只等权",
         target_position=1.0,
         headline=headline,
         summary=summary,
@@ -944,7 +930,7 @@ def _market_judgment(
         active_factors=active,
         flip_up=flip_up,
         flip_down=flip_down,
-        position_note=position_note,
+        position_note=None,
         ret_20d=ret_20d,
         ret_60d=ret_60d,
         sectors_as_of=None,
@@ -1143,9 +1129,9 @@ def _advice(
         )
 
     style_by_state = {
-        "bull": ("持仓因子偏好：动量延续 + 趋势确认", "牛市状态启用动量/趋势因子，买强不买弱；追高需配合成交与波动过滤。"),
-        "chop": ("持仓因子偏好：低波动 + 流动性 + 价值", "震荡状态启用低波动、低流动性与价值因子，赚筹码沉淀与均值回归的钱。"),
-        "bear": ("持仓因子偏好：低波动 + 低流动性 + 反转防御", "熊市状态启用防御因子集，目标是少亏，不是抓反弹。"),
+        "bull": ("动量 · 趋势", ""),
+        "chop": ("低波动 · 流动性 · 价值", ""),
+        "bear": ("低波动 · 低流动性 · 反转", ""),
     }
     style_headline, style_summary = style_by_state.get(
         chosen_state or "",

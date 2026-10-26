@@ -174,7 +174,6 @@ export function Overview({
         ? "warn"
         : "bad";
 
-  const principles = advice.principles ?? [];
   const picks = advice.picks ?? [];
 
   const handleApplyPaper = () => {
@@ -198,7 +197,7 @@ export function Overview({
   return (
     <div className="ov ov-compact">
       <div className="ov-topline">
-        <div className="eyebrow">今日决策台 · 三态轮动（算法构成 / 状态 / 持仓）</div>
+        <div className="eyebrow">今日决策 · 三态轮动</div>
         <div className="ov-topline-meta">
           <span className={`dot ${data.verdict.tone}`} />
           <span>数据截至 {data.regime.as_of ?? data.data.last_date ?? "—"}</span>
@@ -212,17 +211,16 @@ export function Overview({
         <article className="panel judgment-main">
           <div className="judgment-top">
             <div className={`verdict-flag ${toneClass(stanceTone)}`}>
-              <span>一、算法状态 · {stateLabel}</span>
+              <span>当前状态 · {stateLabel}</span>
               <b>{judgment.stance_label}</b>
             </div>
             <div className="position-box">
-              <span>算法动作</span>
+              <span>持仓</span>
               <strong>{judgment.position_range}</strong>
             </div>
           </div>
 
           <h1>{judgment.headline}</h1>
-          <p className="ov-lede">{judgment.summary}</p>
 
           <div className="judgment-kpis">
             <div className="judgment-kpi">
@@ -231,7 +229,7 @@ export function Overview({
               <small>200 日年线 {num(data.regime.ma200, 0)}</small>
             </div>
             <div className="judgment-kpi">
-              <span>切换阈值（年线 ±2%）</span>
+              <span>上轨 / 下轨（年线 ±2%）</span>
               <b>
                 <span className="up">{num(judgment.flip_up, 0)}</span>
                 <span className="muted"> / </span>
@@ -242,7 +240,7 @@ export function Overview({
             <div className="judgment-kpi">
               <span>该状态样本外期数</span>
               <b>{judgment.state_months != null ? `${judgment.state_months} 期` : "—"}</b>
-              <small>历史该状态的月数</small>
+              <small>样本外月数</small>
             </div>
             <div className="judgment-kpi">
               <span>该状态平均超额</span>
@@ -253,15 +251,11 @@ export function Overview({
             </div>
           </div>
 
-          {judgment.position_note && (
-            <p className="algo-note muted small">{judgment.position_note}</p>
-          )}
-
           <div className="judgment-links">
             <span className="muted small">
-              持仓截至 {advice.as_of ?? "—"}
-              {advice.state_label ? ` · 当时状态：${advice.state_label}` : ""}
-              {stateChanged ? ` · 当前已切${stateLabel}，下次调仓换因子集` : ""}
+              持仓 {advice.as_of ?? "—"}
+              {advice.state_label ? ` · ${advice.state_label}因子集` : ""}
+              {stateChanged ? ` · 当前${stateLabel}` : ""}
             </span>
             <a className="judgment-jump" href="#advice-picks">
               看算法持仓 ↓
@@ -281,7 +275,6 @@ export function Overview({
               color="var(--accent)"
               height={46}
             />
-            <small className="muted">沪深 300 近 120 个交易日；年线只是状态开关，不是涨跌预测</small>
           </div>
         </article>
 
@@ -292,10 +285,6 @@ export function Overview({
             </div>
             <span className="panel-note">{stateLabel}因子集 · {activeFactors.length} 个</span>
           </header>
-          <p className="muted small">
-            权重来自训练段 ICIR；负号表示反向使用。这是算法真正的输入，
-            <b>不含行业冷热</b>。
-          </p>
           {activeFactors.length > 0 ? (
             <div className="active-factor-list">
               {activeFactors.map((f) => (
@@ -332,11 +321,11 @@ export function Overview({
         <section className="panel algo-panel" aria-label="算法构成">
           <header className="panel-head">
             <div>
-              <div className="eyebrow">二、这套算法怎么工作</div>
+              <div className="eyebrow">二、算法构成</div>
               <h2>{algorithm.name}</h2>
               <p className="muted small">{algorithm.version}</p>
             </div>
-            <span className="panel-note">先看构成，再看结论</span>
+            <span className="panel-note">状态 · 因子 · 权重</span>
           </header>
 
           <div className="algo-facts">
@@ -387,14 +376,6 @@ export function Overview({
             <div><span>换手</span><b>{pct(algorithm.avg_turnover, 0, false)}</b></div>
           </div>
 
-          <details className="algo-caveats">
-            <summary>边界与风险（必读）</summary>
-            <ul>
-              {(algorithm.caveats ?? []).map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
-          </details>
         </section>
       )}
 
@@ -402,13 +383,11 @@ export function Overview({
       <section className="panel advice-panel" aria-label="算法持仓">
         <header className="panel-head advice-head">
           <div>
-            <div className="eyebrow">三、算法给出的个股</div>
+            <div className="eyebrow">三、持仓</div>
             <h2>{advice.style_headline}</h2>
-            <p className="advice-sub">{advice.style_summary}</p>
             <p className="muted small">
-              最近一次调仓 {advice.as_of ?? "—"} · {advice.source_label}
-              {advice.state_label ? ` · ${advice.state_label}因子集` : ""}
-              {stateChanged ? `；当前状态已切${stateLabel}，这份持仓等下次调仓才换` : ""}
+              {advice.as_of ?? "—"} · {advice.state_label ?? "—"}因子集
+              {stateChanged ? ` · 当前${stateLabel}` : ""}
             </p>
           </div>
           {onApplyPicksToPaper && picks.length > 0 && (
@@ -418,36 +397,10 @@ export function Overview({
           )}
         </header>
 
-        <details className="principles-fold">
-          <summary>
-            每只股票是怎么被选中的：{principles.length} 条因子原则
-            <span className="muted small">（点开看依据的指标）</span>
-          </summary>
-          <div className="principles-grid">
-            {principles.map((p, idx) => (
-              <div className="principle-card" key={p.title}>
-                <div className="principle-top">
-                  <span className="principle-no">原则 0{idx + 1}</span>
-                  <span className="principle-badge">
-                    依据指标：{p.factor_name}（{p.direction}）
-                  </span>
-                </div>
-                <h3>{p.title}</h3>
-                <p>{p.detail}</p>
-              </div>
-            ))}
-          </div>
-        </details>
-
         <div className="picks-header" id="advice-picks">
           <div>
             <h3>算法持仓（Top {picks.length}，等权）</h3>
-            <span className="muted small">
-              每只股票的算法分 = Σ(因子截面百分位 × ICIR 权重) × 100；下方列出贡献最大的三个因子。
-            </span>
-            {advice.score_method && (
-              <span className="muted small score-method">{advice.score_method}</span>
-            )}
+            <span className="muted small">算法分 = Σ(因子分位 × ICIR 权重) × 100</span>
           </div>
         </div>
 
