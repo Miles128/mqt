@@ -805,6 +805,47 @@ class OverviewSector(ResponseModel):
     rel_strength_20d: float
 
 
+class OverviewActiveFactor(ResponseModel):
+    """当前状态启用的因子：权重带符号（负=反向使用）。"""
+
+    factor: str
+    name: str
+    weight: float
+    direction: str
+    recent_ic: float | None = None
+    stale: bool = False
+
+
+class OverviewAlgorithmState(ResponseModel):
+    key: str
+    label: str
+    rule: str
+    factors: list[OverviewActiveFactor] = Field(default_factory=list)
+    months: int | None = None
+    excess_annual: float | None = None
+    win_rate: float | None = None
+
+
+class OverviewAlgorithm(ResponseModel):
+    name: str
+    version: str
+    universe: str
+    frequency: str
+    horizon: int
+    top_k: int
+    cost: str
+    train_note: str
+    states: list[OverviewAlgorithmState] = Field(default_factory=list)
+    oos_months: int | None = None
+    oos_annual: float | None = None
+    oos_benchmark: float | None = None
+    oos_excess: float | None = None
+    oos_drawdown: float | None = None
+    oos_sharpe: float | None = None
+    avg_turnover: float | None = None
+    caveats: list[str] = Field(default_factory=list)
+
+
 class OverviewMarketJudgment(ResponseModel):
     stance: Literal["attack", "balance", "defend", "unknown"]
     stance_label: str
@@ -812,6 +853,15 @@ class OverviewMarketJudgment(ResponseModel):
     target_position: float
     headline: str
     summary: str
+    state_key: str | None = None
+    state_rule: str | None = None
+    state_months: int | None = None
+    state_excess: float | None = None
+    state_win_rate: float | None = None
+    active_factors: list[OverviewActiveFactor] = Field(default_factory=list)
+    flip_up: float | None = None
+    flip_down: float | None = None
+    position_note: str | None = None
     ret_20d: float | None = None
     ret_60d: float | None = None
     sectors_as_of: str | None = None
@@ -852,6 +902,8 @@ class OverviewStockPick(ResponseModel):
 class OverviewAdvice(ResponseModel):
     as_of: str | None = None
     source_label: str = ""
+    state_key: str | None = None
+    state_label: str | None = None
     score_method: str = ""
     style_headline: str
     style_summary: str
@@ -877,6 +929,7 @@ class ResearchOverview(ResponseModel):
     risks: list[OverviewRisk]
     market_judgment: OverviewMarketJudgment | None = None
     advice: OverviewAdvice | None = None
+    algorithm: OverviewAlgorithm | None = None
 
 
 TASK_RESULTS = {

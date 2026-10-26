@@ -716,7 +716,7 @@
           "horizon": {
             "default": 20,
             "maximum": 120.0,
-            "minimum": 5.0,
+            "minimum": 1.0,
             "title": "Horizon",
             "type": "integer"
           },
@@ -912,6 +912,22 @@
               }
             ],
             "title": "Factor Usage"
+          },
+          "freq": {
+            "anyOf": [
+              {
+                "enum": [
+                  "D",
+                  "W",
+                  "M"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freq"
           },
           "hold_months": {
             "anyOf": [
@@ -1430,8 +1446,9 @@
           },
           "horizon": {
             "default": 20,
+            "description": "预测跨度（交易日）。日频建议 1、周频 5、月频 20；与 freq 不一致时收益会重叠",
             "maximum": 120.0,
-            "minimum": 5.0,
+            "minimum": 1.0,
             "title": "Horizon",
             "type": "integer"
           },
@@ -1534,6 +1551,22 @@
               }
             ],
             "title": "Excluded Factors"
+          },
+          "freq": {
+            "anyOf": [
+              {
+                "enum": [
+                  "D",
+                  "W",
+                  "M"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freq"
           },
           "horizon": {
             "title": "Horizon",
@@ -1764,7 +1797,7 @@
           "horizon": {
             "default": 20,
             "maximum": 120.0,
-            "minimum": 5.0,
+            "minimum": 1.0,
             "title": "Horizon",
             "type": "integer"
           },
@@ -3863,6 +3896,54 @@
         "title": "OrthoRow",
         "type": "object"
       },
+      "OverviewActiveFactor": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "当前状态启用的因子：权重带符号（负=反向使用）。",
+        "properties": {
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recent_ic": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent Ic"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor",
+          "name",
+          "weight",
+          "direction"
+        ],
+        "title": "OverviewActiveFactor",
+        "type": "object"
+      },
       "OverviewAdvice": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -3903,6 +3984,28 @@
             "title": "Source Label",
             "type": "string"
           },
+          "state_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Key"
+          },
+          "state_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Label"
+          },
           "style_headline": {
             "title": "Style Headline",
             "type": "string"
@@ -3917,6 +4020,214 @@
           "style_summary"
         ],
         "title": "OverviewAdvice",
+        "type": "object"
+      },
+      "OverviewAlgorithm": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "avg_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Turnover"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats",
+            "type": "array"
+          },
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "frequency": {
+            "title": "Frequency",
+            "type": "string"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "oos_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Annual"
+          },
+          "oos_benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Benchmark"
+          },
+          "oos_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Drawdown"
+          },
+          "oos_excess": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Excess"
+          },
+          "oos_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Months"
+          },
+          "oos_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oos Sharpe"
+          },
+          "states": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewAlgorithmState"
+            },
+            "title": "States",
+            "type": "array"
+          },
+          "top_k": {
+            "title": "Top K",
+            "type": "integer"
+          },
+          "train_note": {
+            "title": "Train Note",
+            "type": "string"
+          },
+          "universe": {
+            "title": "Universe",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "universe",
+          "frequency",
+          "horizon",
+          "top_k",
+          "cost",
+          "train_note"
+        ],
+        "title": "OverviewAlgorithm",
+        "type": "object"
+      },
+      "OverviewAlgorithmState": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "excess_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Annual"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewActiveFactor"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "rule"
+        ],
+        "title": "OverviewAlgorithmState",
         "type": "object"
       },
       "OverviewCapacity": {
@@ -4252,9 +4563,49 @@
           "$ref": "#/components/schemas/JsonValue"
         },
         "properties": {
+          "active_factors": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewActiveFactor"
+            },
+            "title": "Active Factors",
+            "type": "array"
+          },
+          "flip_down": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Down"
+          },
+          "flip_up": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Up"
+          },
           "headline": {
             "title": "Headline",
             "type": "string"
+          },
+          "position_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Note"
           },
           "position_range": {
             "title": "Position Range",
@@ -4306,6 +4657,61 @@
           "stance_label": {
             "title": "Stance Label",
             "type": "string"
+          },
+          "state_excess": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Excess"
+          },
+          "state_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Key"
+          },
+          "state_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Months"
+          },
+          "state_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Rule"
+          },
+          "state_win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Win Rate"
           },
           "summary": {
             "title": "Summary",
@@ -5714,7 +6120,7 @@
           "horizon": {
             "default": 20,
             "maximum": 120.0,
-            "minimum": 5.0,
+            "minimum": 1.0,
             "title": "Horizon",
             "type": "integer"
           },
@@ -5799,6 +6205,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/OverviewAdvice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "algorithm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewAlgorithm"
               },
               {
                 "type": "null"

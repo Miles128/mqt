@@ -5135,3 +5135,181 @@ a:focus-visible {
 small {
   font-size: 14px;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   算法状态 / 构成 / 当前因子（2026-10-26）
+   ══════════════════════════════════════════════════════════════ */
+.algo-note {
+  line-height: 1.7;
+  padding-top: 2px;
+}
+.algo-factor-panel {
+  gap: 12px;
+}
+.active-factor-list {
+  display: flex;
+  flex-direction: column;
+}
+.active-factor-row {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.active-factor-row:last-child {
+  border-bottom: 0;
+}
+.active-factor-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.active-factor-title span {
+  font-family: var(--num-font);
+  font-weight: 600;
+}
+.active-factor-track {
+  height: 3px;
+  background: rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+}
+.active-factor-track i {
+  display: block;
+  height: 100%;
+}
+.active-factor-track i.pos {
+  background: var(--up);
+}
+.active-factor-track i.neg {
+  background: var(--down);
+}
+
+.algo-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+}
+.algo-facts b {
+  color: var(--text);
+  font-weight: 600;
+  margin-right: 6px;
+}
+.algo-states {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  padding: 14px 0;
+}
+.algo-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 0;
+  border-top: 2px solid transparent;
+}
+.algo-state.active {
+  border-top-color: var(--accent);
+}
+.algo-state-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.algo-state-head h3 {
+  font-size: 18px;
+}
+.algo-current {
+  font-size: 14px;
+  color: var(--accent);
+  border: 0;
+}
+.algo-factor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.algo-chip {
+  font-size: 14px;
+  color: var(--muted);
+}
+.algo-chip b {
+  font-family: var(--num-font);
+  margin-left: 3px;
+  font-weight: 600;
+}
+.algo-state-stats {
+  margin-top: auto;
+  font-size: 14px;
+  color: var(--muted);
+}
+.algo-oos {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.algo-oos div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.algo-oos span {
+  font-size: 14px;
+  color: var(--dim);
+}
+.algo-oos b {
+  font-family: var(--num-font);
+  font-size: 16px;
+}
+.algo-caveats {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.algo-caveats summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+.algo-caveats ul {
+  margin: 10px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.pick-contrib {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.pick-contrib b {
+  font-family: var(--num-font);
+  margin-left: 3px;
+  font-weight: 600;
+}
+@media (max-width: 1180px) {
+  .algo-states {
+    grid-template-columns: 1fr;
+  }
+  .algo-oos {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 780px) {
+  .algo-oos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -34,7 +34,9 @@ function Skeleton() {
   );
 }
 
-function buildFallbackJudgment(data: ResearchOverview) {
+function buildFallbackJudgment(
+  data: ResearchOverview,
+): NonNullable<ResearchOverview["market_judgment"]> {
   const dist = data.regime.distance ?? 0;
   const distPct = dist * 100;
   if (data.regime.label === "bull") {
@@ -152,7 +154,6 @@ export function Overview({
 
   const topFactors = data.factors.slice(0, 5);
   const maxStrength = topFactors[0]?.strength ?? 1;
-  const strategies = data.strategies.slice(0, 3);
   const capacityMax = Math.max(
     0.01,
     ...data.capacity.map((row) => Math.abs(row.excess_annual ?? 0)),
@@ -173,8 +174,6 @@ export function Overview({
         ? "warn"
         : "bad";
 
-  const topSectors = judgment.top_sectors ?? [];
-  const weakSectors = judgment.weak_sectors ?? [];
   const principles = advice.principles ?? [];
   const picks = advice.picks ?? [];
 
@@ -187,12 +186,19 @@ export function Overview({
     onApplyPicksToPaper(weights);
   };
 
+  const stateLabels: Record<string, string> = { bull: "牛市", chop: "震荡", bear: "熊市" };
+  const stateKey = judgment.state_key ?? data.regime.label;
+  const stateLabel = stateLabels[stateKey] ?? data.regime.label_cn;
+  const activeFactors = judgment.active_factors ?? [];
+  const maxWeight = Math.max(0.01, ...activeFactors.map((f) => Math.abs(f.weight)));
+  const algorithm = data.algorithm ?? null;
+  const stateChanged =
+    advice.state_key != null && judgment.state_key != null && advice.state_key !== judgment.state_key;
+
   return (
     <div className="ov ov-compact">
       <div className="ov-topline">
-        <div className="eyebrow">
-          今日投资决策台 · 大盘分析与量化投资建议
-        </div>
+        <div className="eyebrow">今日决策台 · 三态轮动（算法构成 / 状态 / 持仓）</div>
         <div className="ov-topline-meta">
           <span className={`dot ${data.verdict.tone}`} />
           <span>数据截至 {data.regime.as_of ?? data.data.last_date ?? "—"}</span>
@@ -201,16 +207,16 @@ export function Overview({
         </div>
       </div>
 
-      {/* ── 第一部分：大盘判断与行业风向 ── */}
-      <section className="market-judgment-grid" aria-label="今日大盘判断">
+      {/* ── 一、算法当前状态 ── */}
+      <section className="market-judgment-grid" aria-label="算法当前状态">
         <article className="panel judgment-main">
           <div className="judgment-top">
             <div className={`verdict-flag ${toneClass(stanceTone)}`}>
-              <span>一、大盘分析与仓位建议 · {data.regime.label_cn}</span>
+              <span>一、算法状态 · {stateLabel}</span>
               <b>{judgment.stance_label}</b>
             </div>
             <div className="position-box">
-              <span>算法建议总仓位</span>
+              <span>算法动作</span>
               <strong>{judgment.position_range}</strong>
             </div>
           </div>
@@ -225,34 +231,40 @@ export function Overview({
               <small>200 日年线 {num(data.regime.ma200, 0)}</small>
             </div>
             <div className="judgment-kpi">
-              <span>距 200 日年线</span>
-              <b className={(data.regime.distance ?? 0) >= 0 ? "up" : "down"}>
-                {pct(data.regime.distance)}
+              <span>切换阈值（年线 ±2%）</span>
+              <b>
+                <span className="up">{num(judgment.flip_up, 0)}</span>
+                <span className="muted"> / </span>
+                <span className="down">{num(judgment.flip_down, 0)}</span>
               </b>
-              <small>{(data.regime.distance ?? 0) >= 0 ? "站上年线（偏强）" : "跌破年线（偏弱）"}</small>
+              <small>上轨切牛市 / 下轨切熊市</small>
             </div>
             <div className="judgment-kpi">
-              <span>大盘近 20 日涨跌</span>
-              <b className={(judgment.ret_20d ?? 0) >= 0 ? "up" : "down"}>
-                {pct(judgment.ret_20d)}
-              </b>
-              <small>短期市场温度</small>
+              <span>该状态样本外期数</span>
+              <b>{judgment.state_months != null ? `${judgment.state_months} 期` : "—"}</b>
+              <small>历史该状态的月数</small>
             </div>
             <div className="judgment-kpi">
-              <span>大盘近 60 日涨跌</span>
-              <b className={(judgment.ret_60d ?? 0) >= 0 ? "up" : "down"}>
-                {pct(judgment.ret_60d)}
+              <span>该状态平均超额</span>
+              <b className={(judgment.state_excess ?? 0) >= 0 ? "up" : "down"}>
+                {pct(judgment.state_excess)}
               </b>
-              <small>中期市场趋势</small>
+              <small>胜率 {pct(judgment.state_win_rate, 0, false)}</small>
             </div>
           </div>
 
+          {judgment.position_note && (
+            <p className="algo-note muted small">{judgment.position_note}</p>
+          )}
+
           <div className="judgment-links">
             <span className="muted small">
-              算法已按上述风格选出 {picks.length} 只候选 · 依据 {advice.source_label}
+              持仓截至 {advice.as_of ?? "—"}
+              {advice.state_label ? ` · 当时状态：${advice.state_label}` : ""}
+              {stateChanged ? ` · 当前已切${stateLabel}，下次调仓换因子集` : ""}
             </span>
             <a className="judgment-jump" href="#advice-picks">
-              看今日精选 ↓
+              看算法持仓 ↓
             </a>
           </div>
 
@@ -269,97 +281,147 @@ export function Overview({
               color="var(--accent)"
               height={46}
             />
+            <small className="muted">沪深 300 近 120 个交易日；年线只是状态开关，不是涨跌预测</small>
           </div>
         </article>
 
-        <aside className="panel sector-wind-panel">
+        <aside className="panel algo-factor-panel">
           <header className="panel-head">
             <div>
-              <h2>行业冷热风向（近 20 日）</h2>
+              <h2>当前启用的因子</h2>
             </div>
-            <span className="panel-note">资金正在流向哪里</span>
+            <span className="panel-note">{stateLabel}因子集 · {activeFactors.length} 个</span>
           </header>
-
-          {topSectors.length > 0 ? (
-            <>
-              <div className="sector-group-label">强势领涨行业（顺势关注）</div>
-              <div className="sector-list">
-                {topSectors.map((sec, idx) => (
-                  <div className="sector-row" key={sec.board}>
-                    <span className="sector-rank">{idx + 1}</span>
-                    <b className="sector-name">{sec.board}</b>
-                    <span className={`sector-mom ${sec.momentum_20d >= 0 ? "up" : "down"}`}>
-                      {pct(sec.momentum_20d)}
+          <p className="muted small">
+            权重来自训练段 ICIR；负号表示反向使用。这是算法真正的输入，
+            <b>不含行业冷热</b>。
+          </p>
+          {activeFactors.length > 0 ? (
+            <div className="active-factor-list">
+              {activeFactors.map((f) => (
+                <div className="active-factor-row" key={f.factor}>
+                  <div className="active-factor-title">
+                    <b>{f.name}</b>
+                    <span className={f.weight >= 0 ? "up" : "down"}>
+                      {f.weight >= 0 ? "+" : ""}
+                      {f.weight.toFixed(3)}
                     </span>
-                    <small className="muted">
-                      相对大盘 {pct(sec.rel_strength_20d)}
-                    </small>
                   </div>
-                ))}
-              </div>
-              {weakSectors.length > 0 && (
-                <>
-                  <div className="sector-group-label weak-label">近期走弱行业（谨慎抄底）</div>
-                  <div className="sector-weak-pills">
-                    {weakSectors.map((sec) => (
-                      <span className="weak-pill" key={sec.board}>
-                        {sec.board} <b>{pct(sec.momentum_20d)}</b>
-                      </span>
-                    ))}
+                  <div className="active-factor-track">
+                    <i
+                      className={f.weight >= 0 ? "pos" : "neg"}
+                      style={{ width: `${(Math.abs(f.weight) / maxWeight) * 100}%` }}
+                    />
                   </div>
-                </>
-              )}
-            </>
+                  <small className="muted">
+                    {f.direction}
+                    {f.recent_ic != null ? ` · 近 12 期 IC ${f.recent_ic.toFixed(3)}` : ""}
+                    {f.stale ? " · 近期失效" : ""}
+                  </small>
+                </div>
+              ))}
+            </div>
           ) : (
-            <div className="panel-empty">暂无板块行情数据。</div>
+            <div className="panel-empty">当前状态没有可展示的因子权重，请先运行一次三态 Regime。</div>
           )}
         </aside>
       </section>
 
-      {/* ── 第二部分：算法历史成绩单（精简 3 项指标，先给信任锚点） ── */}
-      <section className="ov-metrics" aria-label="核心研究指标">
-        <Metric
-          plain="这套算法历史每年赚多少"
-          label="组合年化收益"
-          value={pct(data.headline_metrics.annual_return)}
-          foot={strategies[0]?.note ?? "最近一次多因子组合验证"}
-          tone={(data.headline_metrics.annual_return ?? 0) >= 0 ? "good" : "bad"}
-        />
-        <Metric
-          plain="每年比沪深 300 多赚多少"
-          label="对指数年化超额"
-          value={pct(data.headline_metrics.excess_vs_index)}
-          foot="对比沪深 300 全收益指数"
-          tone={(data.headline_metrics.excess_vs_index ?? 0) > 0 ? "good" : "warn"}
-        />
-        <Metric
-          plain="历史上最差时亏过多少"
-          label="历史最大回撤"
-          value={pct(data.headline_metrics.max_drawdown)}
-          foot="为什么熊市必须控仓的原因"
-          tone={(data.headline_metrics.max_drawdown ?? 0) < -0.4 ? "bad" : "warn"}
-        />
-      </section>
+      {/* ── 二、算法构成 ── */}
+      {algorithm && (
+        <section className="panel algo-panel" aria-label="算法构成">
+          <header className="panel-head">
+            <div>
+              <div className="eyebrow">二、这套算法怎么工作</div>
+              <h2>{algorithm.name}</h2>
+              <p className="muted small">{algorithm.version}</p>
+            </div>
+            <span className="panel-note">先看构成，再看结论</span>
+          </header>
 
-      {/* ── 第三部分：因子算法给出的投资建议 ── */}
-      <section className="panel advice-panel" aria-label="因子算法投资建议">
+          <div className="algo-facts">
+            <span><b>标的</b>{algorithm.universe}</span>
+            <span><b>频率</b>{algorithm.frequency}</span>
+            <span><b>持仓</b>Top {algorithm.top_k} 等权</span>
+            <span><b>成本</b>{algorithm.cost}</span>
+            <span><b>定权</b>{algorithm.train_note}</span>
+          </div>
+
+          <div className="algo-states">
+            {(algorithm.states ?? []).map((state) => (
+              <article
+                className={`algo-state${state.key === stateKey ? " active" : ""}`}
+                key={state.key}
+              >
+                <div className="algo-state-head">
+                  <h3>{state.label}</h3>
+                  {state.key === stateKey && <span className="algo-current">当前</span>}
+                </div>
+                <p className="muted small">{state.rule}</p>
+                <div className="algo-factor-chips">
+                  {(state.factors ?? []).map((f) => (
+                    <span className="algo-chip" key={f.factor}>
+                      {f.name}
+                      <b className={f.weight >= 0 ? "up" : "down"}>
+                        {f.weight >= 0 ? "+" : ""}
+                        {f.weight.toFixed(2)}
+                      </b>
+                    </span>
+                  ))}
+                </div>
+                <div className="algo-state-stats">
+                  样本外 {state.months ?? 0} 期 · 平均超额 {pct(state.excess_annual)} · 胜率{" "}
+                  {pct(state.win_rate, 0, false)}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="algo-oos">
+            <div><span>样本外</span><b>{algorithm.oos_months ?? "—"} 期</b></div>
+            <div><span>年化</span><b>{pct(algorithm.oos_annual)}</b></div>
+            <div><span>基准</span><b>{pct(algorithm.oos_benchmark)}</b></div>
+            <div><span>净超额</span><b className={(algorithm.oos_excess ?? 0) >= 0 ? "up" : "down"}>{pct(algorithm.oos_excess)}</b></div>
+            <div><span>最大回撤</span><b className="down">{pct(algorithm.oos_drawdown)}</b></div>
+            <div><span>Sharpe</span><b>{num(algorithm.oos_sharpe, 2)}</b></div>
+            <div><span>换手</span><b>{pct(algorithm.avg_turnover, 0, false)}</b></div>
+          </div>
+
+          <details className="algo-caveats">
+            <summary>边界与风险（必读）</summary>
+            <ul>
+              {(algorithm.caveats ?? []).map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
+
+      {/* ── 三、算法给出的个股 ── */}
+      <section className="panel advice-panel" aria-label="算法持仓">
         <header className="panel-head advice-head">
           <div>
-            <div className="eyebrow">三、量化模型投资建议</div>
+            <div className="eyebrow">三、算法给出的个股</div>
             <h2>{advice.style_headline}</h2>
             <p className="advice-sub">{advice.style_summary}</p>
+            <p className="muted small">
+              最近一次调仓 {advice.as_of ?? "—"} · {advice.source_label}
+              {advice.state_label ? ` · ${advice.state_label}因子集` : ""}
+              {stateChanged ? `；当前状态已切${stateLabel}，这份持仓等下次调仓才换` : ""}
+            </p>
           </div>
           {onApplyPicksToPaper && picks.length > 0 && (
             <button className="btn btn-solid" onClick={handleApplyPaper}>
-              一键将今日精选股放入模拟盘 →
+              一键将这批持仓放入模拟盘 →
             </button>
           )}
         </header>
 
         <details className="principles-fold">
           <summary>
-            为什么选这些股：{principles.length} 条选股原则
-            <span className="muted small">（点开看每条依据的指标）</span>
+            每只股票是怎么被选中的：{principles.length} 条因子原则
+            <span className="muted small">（点开看依据的指标）</span>
           </summary>
           <div className="principles-grid">
             {principles.map((p, idx) => (
@@ -379,11 +441,9 @@ export function Overview({
 
         <div className="picks-header" id="advice-picks">
           <div>
-            <h3>
-              因子算法精选候选股（Top {picks.length}）
-            </h3>
+            <h3>算法持仓（Top {picks.length}，等权）</h3>
             <span className="muted small">
-              综合有效因子打分并剔除 ST 与高风险波动股 · 选股截面 {advice.as_of ?? "最新"} · 建议单票等权分散，结合上方大盘建议总仓位（{judgment.position_range}）执行
+              每只股票的算法分 = Σ(因子截面百分位 × ICIR 权重) × 100；下方列出贡献最大的三个因子。
             </span>
             {advice.score_method && (
               <span className="muted small score-method">{advice.score_method}</span>
@@ -393,100 +453,111 @@ export function Overview({
 
         {picks.length > 0 ? (
           <div className="picks-grid">
-            {picks.map((pick) => (
-              <div className="pick-card" key={pick.symbol}>
-                <div className="pick-card-top">
-                  <div className="pick-identity">
-                    <span className="pick-rank">#{pick.rank}</span>
-                    <div>
-                      <b className="pick-name">{pick.name}</b>
-                      <span className="pick-code">{pick.symbol}</span>
+            {picks.map((pick) => {
+              const ordered = [...(pick.breakdown ?? [])].sort(
+                (a, b) => Math.abs(b.contribution) - Math.abs(a.contribution),
+              );
+              return (
+                <div className="pick-card" key={pick.symbol}>
+                  <div className="pick-card-top">
+                    <div className="pick-identity">
+                      <span className="pick-rank">#{pick.rank}</span>
+                      <div>
+                        <b className="pick-name">{pick.name}</b>
+                        <span className="pick-code">{pick.symbol}</span>
+                      </div>
+                    </div>
+                    <div className="pick-score" title="多因子截面百分制综合评分">
+                      <b>{pick.score != null ? pick.score.toFixed(1) : "—"}</b>
+                      <small>算法分</small>
                     </div>
                   </div>
-                  <div className="pick-score" title="多因子截面百分制综合评分">
-                    <b>{pick.score != null ? pick.score.toFixed(1) : "—"}</b>
-                    <small>算法分</small>
-                  </div>
-                </div>
 
-                <div className="pick-metrics">
-                  <div>
-                    <span>最新收盘</span>
-                    <b>{pick.close != null ? `¥${pick.close.toFixed(2)}` : "—"}</b>
+                  <div className="pick-metrics">
+                    <div>
+                      <span>最新收盘</span>
+                      <b>{pick.close != null ? `¥${pick.close.toFixed(2)}` : "—"}</b>
+                    </div>
+                    <div>
+                      <span>近 20 日涨跌</span>
+                      <b className={(pick.ret_20d ?? 0) >= 0 ? "up" : "down"}>
+                        {pct(pick.ret_20d)}
+                      </b>
+                    </div>
+                    <div>
+                      <span>建议占组合</span>
+                      <b>{pct(pick.weight, 1, false)}</b>
+                    </div>
                   </div>
-                  <div>
-                    <span>近 20 日涨跌</span>
-                    <b className={(pick.ret_20d ?? 0) >= 0 ? "up" : "down"}>
-                      {pct(pick.ret_20d)}
-                    </b>
-                  </div>
-                  <div>
-                    <span>建议占组合</span>
-                    <b>{pct(pick.weight, 1, false)}</b>
-                  </div>
-                </div>
 
-                <div className="pick-tags">
-                  {(pick.tags ?? []).map((tag) => (
-                    <span className="pick-tag" key={tag}>
-                      {tag}
-                    </span>
-                  ))}
-                </div>
+                  {ordered.length > 0 && (
+                    <div className="pick-contrib">
+                      {ordered.slice(0, 3).map((item) => (
+                        <span key={item.factor}>
+                          {item.name}
+                          <b className={item.contribution >= 0 ? "up" : "down"}>
+                            {item.contribution >= 0 ? "+" : ""}
+                            {item.contribution.toFixed(1)}
+                          </b>
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
-                {(pick.breakdown ?? []).length > 0 ? (
-                  <details className="pick-breakdown">
-                    <summary>算法分怎么算（逐因子贡献）</summary>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>因子</th>
-                          <th>权重</th>
-                          <th>截面分位</th>
-                          <th>贡献</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(pick.breakdown ?? []).map((item) => (
-                          <tr key={item.factor}>
-                            <td title={item.factor}>{item.name}</td>
-                            <td>{pct(item.weight, 1, false)}</td>
-                            <td>{pct(item.rank, 0, false)}</td>
-                            <td className={item.contribution >= 0 ? "up" : "down"}>
-                              {item.contribution >= 0 ? "+" : ""}
-                              {item.contribution.toFixed(1)}
-                            </td>
+                  {(pick.breakdown ?? []).length > 0 ? (
+                    <details className="pick-breakdown">
+                      <summary>全部 {(pick.breakdown ?? []).length} 个因子的贡献</summary>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>因子</th>
+                            <th>权重</th>
+                            <th>截面分位</th>
+                            <th>贡献</th>
                           </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <td colSpan={3}>算法分（各因子贡献合计）</td>
-                          <td>{pick.score != null ? pick.score.toFixed(1) : "—"}</td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </details>
-                ) : (
-                  <p className="pick-note muted small">{pick.reason}</p>
-                )}
+                        </thead>
+                        <tbody>
+                          {(pick.breakdown ?? []).map((item) => (
+                            <tr key={item.factor}>
+                              <td title={item.factor}>{item.name}</td>
+                              <td>{pct(item.weight, 1, false)}</td>
+                              <td>{pct(item.rank, 0, false)}</td>
+                              <td className={item.contribution >= 0 ? "up" : "down"}>
+                                {item.contribution >= 0 ? "+" : ""}
+                                {item.contribution.toFixed(1)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td colSpan={3}>算法分（各因子贡献合计）</td>
+                            <td>{pick.score != null ? pick.score.toFixed(1) : "—"}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </details>
+                  ) : (
+                    <p className="pick-note muted small">{pick.reason}</p>
+                  )}
 
-                {onInspectSymbol && (
-                  <div className="pick-actions">
-                    <button
-                      className="btn btn-ghost full"
-                      onClick={() => onInspectSymbol(pick.symbol)}
-                    >
-                      看 K 线走势与回测 →
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  {onInspectSymbol && (
+                    <div className="pick-actions">
+                      <button
+                        className="btn btn-ghost full"
+                        onClick={() => onInspectSymbol(pick.symbol)}
+                      >
+                        看 K 线走势与回测 →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="panel-empty">
-            暂无候选股记录。可前往「因子实验室」运行一次全市场因子扫描。
+            暂无持仓记录。可前往「因子实验室」运行一次三态 Regime。
           </div>
         )}
       </section>
@@ -667,30 +738,6 @@ export function Overview({
           {data.data.first_date ?? "—"} — {data.data.last_date ?? "—"} · 历史统计与算法评分仅供研究参考，不构成投资建议
         </span>
       </footer>
-    </div>
-  );
-}
-
-function Metric({
-  plain,
-  label,
-  value,
-  foot,
-  tone,
-}: {
-  plain: string;
-  label: string;
-  value: string;
-  foot: string;
-  tone: "good" | "warn" | "bad" | "neutral";
-}) {
-  return (
-    <div className={`ov-metric ${toneClass(tone)}`}>
-      <span className="ov-metric-label">{plain}</span>
-      <b className="ov-metric-value">{value}</b>
-      <span className="ov-metric-foot">
-        {label} · {foot}
-      </span>
     </div>
   );
 }

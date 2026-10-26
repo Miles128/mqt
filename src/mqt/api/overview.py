@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from mqt.api import responses as response
-from mqt.data.warehouse import get_bars
-from mqt.db.models import Bar, LearnedFactor, MiningTask, MlModel
+from mqt.data.warehouse import get_bars, warehouse_status
+from mqt.db.models import LearnedFactor, MiningTask, MlModel, UniverseStock
 
 SNAPSHOT_PATH = Path(__file__).resolve().parents[3] / "docs" / "regime-snapshot-2026-10-08.json"
 
@@ -228,6 +228,14 @@ def _factor_rows(task: MiningTask | None) -> tuple[list[response.OverviewFactor]
     return rows[:12], _iso(task.started_at)
 
 
+_STATE_LABELS = {"bull": "牛市", "chop": "震荡", "bear": "熊市"}
+_STATE_RULES = {
+    "bull": "沪深300 > 年线 × 1.02，且连续 3 个交易日确认",
+    "chop": "沪深300 在年线 ±2% 带内",
+    "bear": "沪深300 < 年线 × 0.98，且连续 3 个交易日确认",
+}
+
+
 def _regime(db: Session) -> response.OverviewRegime:
     for symbol, adjust in (("H00300", "none"), ("000300", "none"), ("000300", "qfq")):
         rows = get_bars(db, symbol, limit=320, adjust=adjust)
@@ -241,14 +249,20 @@ def _regime(db: Session) -> response.OverviewRegime:
         ma = float(close.rolling(window).mean().iloc[-1])
         last = float(close.iloc[-1])
         distance = last / ma - 1 if ma else None
-        if distance is None:
-            label, label_cn = "unknown", "数据不足"
-        elif distance > 0.02:
-            label, label_cn = "bull", "牛市"
-        elif distance < -0.02:
-            label, label_cn = "bear", "熊市"
-        else:
-            label, label_cn = "chop", "震荡"
+        # 与算法同一套三态规则（±2% 带 + 连续 3 日确认），不再用「离年线多远」拍脑袋
+        label = "unknown"
+        if distance is not None:
+            try:
+                from mqt.research.regime_combo import regime_labels3
+
+                frame_reg = pd.DataFrame(
+                    {"date": frame["date"].iloc[-len(close):], "close": close.to_numpy()}
+                )
+                series = regime_labels3(frame_reg, band_pct=0.02, confirm_days=3)
+                label = str(series.iloc[-1])
+            except Exception:
+                label = "bull" if distance > 0.02 else "bear" if distance < -0.02 else "chop"
+        label_cn = _STATE_LABELS.get(label, "数据不足")
         tail = close.tail(120)
         spark = [
             response.TimePoint(time=str(frame["date"].iloc[-len(tail) + i]), value=float(v))
@@ -269,27 +283,20 @@ def _regime(db: Session) -> response.OverviewRegime:
 
 
 def _data(db: Session) -> response.OverviewData:
-    symbols, bars, first_date, last_date = db.execute(
-        select(
-            func.count(func.distinct(Bar.symbol)),
-            func.count(Bar.date),
-            func.min(Bar.date),
-            func.max(Bar.date),
-        )
-    ).one()
-    bench_rows = db.execute(
-        select(Bar.symbol, func.max(Bar.date))
-        .where(Bar.symbol.in_(("H00300", "000300")))
-        .group_by(Bar.symbol)
-    ).all()
-    benchmark = sorted(bench_rows, key=lambda row: row[1] or date.min, reverse=True)
+    rows = warehouse_status(db)
+    symbols = len(rows)
+    bars = sum(int(r["bar_count"]) for r in rows)
+    first_date = min((str(r["first_date"]) for r in rows), default=None)
+    last_date = max((str(r["last_date"]) for r in rows), default=None)
+    bench_rows = [r for r in rows if str(r["symbol"]) in ("H00300", "000300")]
+    bench_rows.sort(key=lambda r: str(r["last_date"]), reverse=True)
     return response.OverviewData(
-        symbols=int(symbols or 0),
-        bars=int(bars or 0),
-        first_date=_iso(first_date),
-        last_date=_iso(last_date),
-        benchmark_symbol=benchmark[0][0] if benchmark else None,
-        benchmark_last_date=_iso(benchmark[0][1]) if benchmark else None,
+        symbols=symbols,
+        bars=bars,
+        first_date=first_date,
+        last_date=last_date,
+        benchmark_symbol=str(bench_rows[0]["symbol"]) if bench_rows else None,
+        benchmark_last_date=str(bench_rows[0]["last_date"]) if bench_rows else None,
     )
 
 
@@ -630,6 +637,17 @@ def build_overview(db: Session) -> response.ResearchOverview:
         None,
     )
     factors, factor_at = _factor_rows(factor_task)
+    factor_meta: dict[str, dict[str, Any]] = {}
+    if factor_task is not None:
+        for item in _result(factor_task).get("ranking") or []:
+            if isinstance(item, dict) and item.get("factor"):
+                display = str(item.get("name") or item["factor"]).replace("（兼容别名）", "").strip()
+                factor_meta[str(item["factor"])] = {
+                    "name": display,
+                    "recent_ic": _f(item.get("recent_ic")),
+                    "stale": bool(item.get("stale")),
+                }
+    algorithm = _algorithm(tasks, factors, factor_meta)
     strategies = [
         strategy
         for kind in ("regime", "timing", "combo")
@@ -685,7 +703,10 @@ def build_overview(db: Session) -> response.ResearchOverview:
     data = _data(db)
     regime = _regime(db)
 
-    best = strategies[0] if strategies else None
+    # 首页头条只认当前代码跑出来的策略；固定样本（v7）保留作对照，
+    # 但它的面板口径已过期（含北交所/孤儿截面），不能再当「最好的一条」。
+    live = [row for row in strategies if row.kind != "snapshot"]
+    best = live[0] if live else (strategies[0] if strategies else None)
     cap = next((row for row in capacity if row.key == "100000000"), None)
     cap_negative = cap is not None and (cap.excess_annual or 0) < 0
     if cap_negative:
@@ -713,16 +734,21 @@ def build_overview(db: Session) -> response.ResearchOverview:
             score=42,
         )
 
+    # 主界面讲的是三态 Regime，成绩单必须同一条线，不能拿择时线的数字替代。
+    primary = next((row for row in strategies if row.kind == "regime"), best)
     headline_metrics = {
-        "annual_return": best.metrics.annual_return if best and best.metrics else None,
-        "excess_annual": best.metrics.excess_annual if best and best.metrics else None,
-        "max_drawdown": best.metrics.max_drawdown if best and best.metrics else None,
-        "excess_vs_index": best.metrics.excess_vs_index if best and best.metrics else None,
+        "annual_return": primary.metrics.annual_return if primary and primary.metrics else None,
+        "excess_annual": primary.metrics.excess_annual if primary and primary.metrics else None,
+        "max_drawdown": primary.metrics.max_drawdown if primary and primary.metrics else None,
+        "excess_vs_index": primary.metrics.excess_vs_index if primary and primary.metrics else None,
         "capacity_excess": cap.excess_annual if cap else None,
-        "months": float(best.months) if best and best.months else None,
+        "months": float(primary.months) if primary and primary.months else None,
     }
 
     from mqt.data.constituents import constituent_status
+
+    market_judgment = _market_judgment(db, regime, algorithm)
+    advice = _advice(db, tasks, factors, factor_meta)
 
     return response.ResearchOverview(
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -740,4 +766,403 @@ def build_overview(db: Session) -> response.ResearchOverview:
         pipeline=_pipeline(factors, strategies, capacity, data, factor_at),
         logs=_logs(tasks),
         risks=_risks(strategies, capacity, constituent_status(db)),
+        market_judgment=market_judgment,
+        advice=advice,
+        algorithm=algorithm,
+    )
+
+
+def _algorithm(
+    tasks: list[MiningTask],
+    factors: list[response.OverviewFactor],
+    meta: dict[str, dict[str, Any]] | None = None,
+) -> response.OverviewAlgorithm | None:
+    """当前主算法（三态 Regime 轮动）的构成：状态规则、因子集与权重、样本外成绩。"""
+    task = _latest_by_kind(tasks, "regime", strategy=True)
+    if task is None:
+        return None
+    res = _result(task)
+    if not res.get("three_state"):
+        return None
+    view = res.get("out_of_sample") if isinstance(res.get("out_of_sample"), dict) else res
+    monthly = view.get("monthly") if isinstance(view.get("monthly"), list) else []
+    metrics = view.get("metrics") if isinstance(view.get("metrics"), dict) else {}
+    meta = meta or {}
+    names = {f.factor: f.name for f in factors}
+    recent = {f.factor: f.recent_ic for f in factors}
+    stale = {f.factor: f.stale for f in factors}
+    for key, info in meta.items():
+        names[key] = str(info.get("name") or names.get(key, key))
+        if info.get("recent_ic") is not None:
+            recent[key] = info.get("recent_ic")
+        stale[key] = bool(info.get("stale"))
+
+    def active(keys: list[str], weights: dict[str, float]) -> list[response.OverviewActiveFactor]:
+        rows = []
+        for key in keys:
+            weight = float(weights.get(key, 0.0))
+            if weight == 0.0:
+                continue
+            ic = recent.get(key)
+            rows.append(
+                response.OverviewActiveFactor(
+                    factor=key,
+                    name=names.get(key, key),
+                    weight=round(weight, 4),
+                    direction="越高越好" if weight > 0 else "越低越好",
+                    recent_ic=ic,
+                    stale=bool(stale.get(key)),
+                )
+            )
+        rows.sort(key=lambda row: abs(row.weight), reverse=True)
+        return rows
+
+    states: list[response.OverviewAlgorithmState] = []
+    by_state: dict[str, list[dict[str, Any]]] = {"bull": [], "chop": [], "bear": []}
+    for row in monthly:
+        if isinstance(row, dict) and row.get("regime") in by_state:
+            by_state[row["regime"]].append(row)
+    for key in ("bull", "chop", "bear"):
+        rows = by_state[key]
+        excess = [(float(r.get("combo", 0)) - float(r.get("benchmark", 0))) for r in rows]
+        states.append(
+            response.OverviewAlgorithmState(
+                key=key,
+                label=_STATE_LABELS[key],
+                rule=_STATE_RULES[key],
+                factors=active(
+                    res.get(f"{key}_keys") or [],
+                    res.get(f"{key}_weights") or {},
+                ),
+                months=len(rows),
+                excess_annual=round(sum(excess) / len(excess) * 12, 4) if excess else None,
+                win_rate=round(sum(1 for x in excess if x > 0) / len(excess), 4) if excess else None,
+            )
+        )
+    return response.OverviewAlgorithm(
+        name="三态 Regime 轮动（三状态 + ICIR 加权）",
+        version="v9 · 2026-10-26 口径（剔北交所/孤儿截面/平均 IC 噪声阈值）",
+        universe="沪深 A 股 5000 只，剔 ST / 北交所 / 上市不足 120 根 bar",
+        frequency="月频（月末截面，持有 20 个交易日）",
+        horizon=int(res.get("horizon") or 20),
+        top_k=int(res.get("top_k") or 30),
+        cost="佣金 0.03% + 印花税 0.05% + √V 冲击（100 万规模）",
+        train_note="前 60% 期定权（2021-12 前），后 40% 期只做样本外",
+        states=states,
+        oos_months=view.get("months"),
+        oos_annual=_f(metrics.get("annual_return")),
+        oos_benchmark=_f(metrics.get("benchmark_annual")),
+        oos_excess=_f(metrics.get("excess_annual")),
+        oos_drawdown=_f(metrics.get("max_drawdown")),
+        oos_sharpe=_f(metrics.get("sharpe")),
+        avg_turnover=_f(metrics.get("avg_turnover")),
+        caveats=[
+            "年线只决定启用哪套因子，不预测指数涨跌；它不是择时信号。",
+            "算法本身满仓 30 只等权，没有仓位择时；页面上的仓位区间是人工风控叠加，不是回测输出。",
+            "行业冷热不是算法输入，已从主界面移除；主界面只展示算法真正用到的因子。",
+            "样本外 57 期、净超额 +1.94%/年（t=0.58），不构成稳定 alpha，仍需前向验证。",
+            "容量曲线仍是旧面板读数，尚未在 v9 口径下重测。",
+        ],
+    )
+
+
+def _market_judgment(
+    db: Session,
+    regime: response.OverviewRegime,
+    algorithm: response.OverviewAlgorithm | None,
+) -> response.OverviewMarketJudgment:
+    spark = regime.spark
+    ret_20d: float | None = None
+    ret_60d: float | None = None
+    if len(spark) >= 21 and spark[-21].value > 0:
+        ret_20d = round(spark[-1].value / spark[-21].value - 1.0, 4)
+    if len(spark) >= 61 and spark[-61].value > 0:
+        ret_60d = round(spark[-1].value / spark[-61].value - 1.0, 4)
+
+    state = regime.label if regime.label in _STATE_LABELS else "unknown"
+    state_row = next(
+        (row for row in (algorithm.states if algorithm else []) if row.key == state), None
+    )
+    active = state_row.factors if state_row else []
+    dist_pct = (regime.distance or 0.0) * 100
+    ma = regime.ma200 or 0.0
+    flip_up = round(ma * 1.02, 2) if ma else None
+    flip_down = round(ma * 0.98, 2) if ma else None
+    close = regime.close
+
+    if state == "bull":
+        stance: Any = "attack"
+        stance_label = "进攻因子集"
+        headline = "状态：牛市 → 算法切到动量 / 趋势因子集"
+    elif state == "chop":
+        stance = "balance"
+        stance_label = "中性因子集"
+        headline = "状态：震荡 → 算法切到低波动 / 流动性 / 价值因子集"
+    elif state == "bear":
+        stance = "defend"
+        stance_label = "防御因子集"
+        headline = "状态：熊市 → 算法切到低波动 / 低流动性 / 反转防御集"
+    else:
+        stance = "unknown"
+        stance_label = "等待状态确认"
+        headline = "指数数据不足，算法暂不切换因子集"
+
+    stats = ""
+    if state_row and state_row.months:
+        stats = (
+            f"该状态在样本外出现 {state_row.months} 期，"
+            f"平均超额 {(state_row.excess_annual or 0) * 100:+.1f}%/年，"
+            f"胜率 {(state_row.win_rate or 0) * 100:.0f}%。"
+        )
+    summary = (
+        f"200 日年线只做状态开关：当前收盘 {close:.0f}，年线 {ma:.0f}，"
+        f"偏离 {dist_pct:+.1f}%；上轨 {flip_up:.0f}（切牛市）、下轨 {flip_down:.0f}（切熊市）。"
+        + ("当前已在下轨下方。" if close and flip_down and close < flip_down else "")
+        +
+        f"{stats}它不预测指数涨跌，只决定用哪套因子选股。"
+        if ma and close
+        else "指数数据不足，无法判断状态。"
+    )
+    position_note = (
+        "算法本身满仓 30 只等权、月频调仓，不做仓位择时；"
+        "若要人工降仓，请把它当作独立风控，不要算作算法信号。"
+    )
+
+    # 行业冷热不是算法输入：主界面不再展示，也不做无效的板块计算。
+    return response.OverviewMarketJudgment(
+        stance=stance,
+        stance_label=stance_label,
+        position_range="满仓 · 30 只等权",
+        target_position=1.0,
+        headline=headline,
+        summary=summary,
+        state_key=state,
+        state_rule=_STATE_RULES.get(state),
+        state_months=state_row.months if state_row else None,
+        state_excess=state_row.excess_annual if state_row else None,
+        state_win_rate=state_row.win_rate if state_row else None,
+        active_factors=active,
+        flip_up=flip_up,
+        flip_down=flip_down,
+        position_note=position_note,
+        ret_20d=ret_20d,
+        ret_60d=ret_60d,
+        sectors_as_of=None,
+        top_sectors=[],
+        weak_sectors=[],
+    )
+
+
+def _principles(factors: list[response.OverviewFactor]) -> list[response.OverviewPrinciple]:
+    rules: list[response.OverviewPrinciple] = []
+    seen_buckets: set[str] = set()
+    for f in factors:
+        text = f"{f.factor} {f.name} {f.group} {f.category}".lower()
+        if ("成交" in text or "换手" in text or "liquid" in text or "amihud" in text) and "liq" not in seen_buckets:
+            seen_buckets.add("liq")
+            rules.append(
+                response.OverviewPrinciple(
+                    title="避开放量爆炒，优选筹码沉淀",
+                    detail="近期成交温和、换手偏低的股票，说明主力筹码稳定、没有散户跟风接盘，未来跑赢概率更高。",
+                    factor_name=f.name,
+                    direction="越低越好" if f.direction == "反向" else "越高越好",
+                )
+            )
+        elif ("波动" in text or "振幅" in text or "vol" in text or "parkinson" in text or "gk" in text) and "vol" not in seen_buckets:
+            seen_buckets.add("vol")
+            rules.append(
+                response.OverviewPrinciple(
+                    title="优选走势平稳，拒绝大起大落",
+                    detail="日内高低振幅与历史波动率越小的股票，在弱势行情中抗跌性越强，长期复利更稳健。",
+                    factor_name=f.name,
+                    direction="越低越好" if f.direction == "反向" else "越高越好",
+                )
+            )
+        elif ("sump" in text or "反转" in text or "rsi" in text or "形态" in text or "klen" in text) and "rev" not in seen_buckets:
+            seen_buckets.add("rev")
+            rules.append(
+                response.OverviewPrinciple(
+                    title="买在回调蓄势，不追连续急涨",
+                    detail="A 股短期连续急涨后容易回落，经历缩量回调、买盘逐步企稳的标的更具安全边际。",
+                    factor_name=f.name,
+                    direction="越低越好" if f.direction == "反向" else "越高越好",
+                )
+            )
+        if len(rules) >= 3:
+            break
+
+    defaults = [
+        response.OverviewPrinciple(
+            title="避开放量爆炒，优选筹码沉淀",
+            detail="近期成交温和、换手偏低的股票，主力筹码稳定，未来跑赢概率更高。",
+            factor_name="成交额均值",
+            direction="越低越好",
+        ),
+        response.OverviewPrinciple(
+            title="优选走势平稳，拒绝大起大落",
+            detail="日内振幅与波动率越小的股票，弱势行情中抗跌性越强。",
+            factor_name="Garman-Klass 波动",
+            direction="越低越好",
+        ),
+        response.OverviewPrinciple(
+            title="买在回调蓄势，不追连续急涨",
+            detail="短期连续冲高后容易均值回归，缩量回调蓄势的标的性价比更高。",
+            factor_name="短期涨跌节奏",
+            direction="越低越好",
+        ),
+    ]
+    for d in defaults:
+        if len(rules) >= 3:
+            break
+        if all(r.title != d.title for r in rules):
+            rules.append(d)
+    return rules[:3]
+
+
+def _advice(
+    db: Session,
+    tasks: list[MiningTask],
+    factors: list[response.OverviewFactor],
+    meta: dict[str, dict[str, Any]] | None = None,
+) -> response.OverviewAdvice:
+    principles = _principles(factors)
+    chosen_task: MiningTask | None = None
+    top_symbols: list[str] = []
+    as_of: str | None = None
+    source_label = "多因子截面综合打分"
+    detail: dict[str, Any] = {}
+    chosen_state: str | None = None
+
+    # 主界面讲三态 Regime，持仓也必须来自同一条线；timing 只作研究页对照。
+    for kind in ("regime", "timing", "combo"):
+        for task in tasks:
+            if task.kind != kind or task.status != "done":
+                continue
+            res = _result(task)
+            view = res.get("out_of_sample") if isinstance(res.get("out_of_sample"), dict) else res
+            monthly = view.get("monthly") if isinstance(view, dict) else None
+            if isinstance(monthly, list) and monthly:
+                last_row = monthly[-1]
+                if isinstance(last_row, dict) and isinstance(last_row.get("top"), list) and last_row["top"]:
+                    chosen_task = task
+                    top_symbols = [str(s) for s in last_row["top"] if s]
+                    as_of = str(last_row.get("date") or "")[:10] or None
+                    source_label = STRATEGY_TITLES.get(kind, source_label)
+                    if last_row.get("regime") in _STATE_LABELS:
+                        chosen_state = str(last_row["regime"])
+                    if isinstance(last_row.get("detail"), dict):
+                        detail = last_row["detail"]
+                    break
+        if chosen_task is not None:
+            break
+
+    if not top_symbols:
+        # 兜底：若尚无组合任务记录，取仓库内数据完整的代表性标的
+        status_rows = warehouse_status(db)
+        stock_rows = [
+            r for r in status_rows
+            if str(r["symbol"])[:1] in ("0", "3", "6") and int(r["bar_count"]) >= 200
+        ]
+        top_symbols = [str(r["symbol"]) for r in stock_rows[:10]]
+        if stock_rows:
+            as_of = str(stock_rows[0]["last_date"])[:10]
+
+    names: dict[str, str] = {}
+    if top_symbols:
+        names = {
+            sym: (nm or "").strip()
+            for sym, nm in db.execute(
+                select(UniverseStock.symbol, UniverseStock.name).where(
+                    UniverseStock.symbol.in_(top_symbols)
+                )
+            ).all()
+        }
+
+    filtered = [
+        sym for sym in top_symbols
+        if "ST" not in names.get(sym, "").upper() and "退" not in names.get(sym, "")
+    ][:8]
+
+    picks: list[response.OverviewStockPick] = []
+    n_picks = max(1, len(filtered))
+    weight = round(1.0 / n_picks, 4)
+    factor_names = {f.factor: f.name for f in factors}
+    for key, info in (meta or {}).items():
+        factor_names[key] = str(info.get("name") or factor_names.get(key, key))
+
+    for idx, sym in enumerate(filtered):
+        bars = get_bars(db, sym, limit=25)
+        close = float(bars[-1]["close"]) if bars else None
+        ret_20d: float | None = None
+        if len(bars) >= 21 and float(bars[-21]["close"]) > 0:
+            ret_20d = round(float(bars[-1]["close"]) / float(bars[-21]["close"]) - 1.0, 4)
+        elif len(bars) >= 2 and float(bars[0]["close"]) > 0:
+            ret_20d = round(float(bars[-1]["close"]) / float(bars[0]["close"]) - 1.0, 4)
+
+        # 真实算法分与逐因子贡献（来自研究链 monthly[-1].detail）；无明细时留空，不再给假分
+        info = detail.get(sym) if isinstance(detail.get(sym), dict) else {}
+        breakdown = [
+            response.OverviewScoreFactor(
+                factor=str(item.get("factor") or ""),
+                name=factor_names.get(str(item.get("factor") or ""), str(item.get("factor") or "")),
+                weight=_f(item.get("weight"), 0.0) or 0.0,
+                rank=_f(item.get("rank"), 0.0) or 0.0,
+                contribution=_f(item.get("contribution"), 0.0) or 0.0,
+            )
+            for item in (info.get("factors") or [])
+            if isinstance(item, dict)
+        ]
+        score = _f(info.get("score"))
+        ordered = sorted(breakdown, key=lambda item: abs(item.contribution), reverse=True)
+        tags = [item.name for item in ordered[:2]]
+        if ret_20d is not None and ret_20d < -0.03:
+            tags.append("回调蓄势")
+        elif ret_20d is not None and ret_20d > 0.03:
+            tags.append("温和走强")
+        if breakdown:
+            top_bits = "、".join(
+                f"{item.name} {item.contribution:+.1f}" for item in ordered[:3]
+            )
+            reason = f"由{_STATE_LABELS.get(chosen_state or '', '当前')}因子集选出，主要贡献：{top_bits}"
+        else:
+            reason = "算法分明细待生成：运行一轮量化研究链后可查看逐因子贡献"
+
+        picks.append(
+            response.OverviewStockPick(
+                rank=idx + 1,
+                symbol=sym,
+                name=names.get(sym, "") or sym,
+                score=score,
+                weight=weight,
+                close=round(close, 2) if close is not None else None,
+                ret_20d=ret_20d,
+                tags=tags,
+                reason=reason,
+                breakdown=breakdown,
+            )
+        )
+
+    style_by_state = {
+        "bull": ("持仓因子偏好：动量延续 + 趋势确认", "牛市状态启用动量/趋势因子，买强不买弱；追高需配合成交与波动过滤。"),
+        "chop": ("持仓因子偏好：低波动 + 流动性 + 价值", "震荡状态启用低波动、低流动性与价值因子，赚筹码沉淀与均值回归的钱。"),
+        "bear": ("持仓因子偏好：低波动 + 低流动性 + 反转防御", "熊市状态启用防御因子集，目标是少亏，不是抓反弹。"),
+    }
+    style_headline, style_summary = style_by_state.get(
+        chosen_state or "",
+        ("当前算法偏好：" + "、".join(p.factor_name for p in principles[:3]), "由最新截面 IC 排名靠前的因子合成打分。"),
+    )
+    return response.OverviewAdvice(
+        as_of=as_of,
+        source_label=source_label,
+        state_key=chosen_state,
+        state_label=_STATE_LABELS.get(chosen_state or ""),
+        score_method=(
+            "算法分 = Σ(因子截面百分位 × ICIR 归一化权重) × 100：各因子先做市值/波动中性化，"
+            "再按当期全市场截面百分位排名（0–100%），乘以 ICIR 归一化权重（Σ|w|=1）后求和；"
+            "卡片明细中各因子贡献之和 = 算法分。"
+        ),
+        style_headline=style_headline,
+        style_summary=style_summary,
+        principles=principles,
+        picks=picks,
     )

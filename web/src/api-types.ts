@@ -1241,6 +1241,8 @@ export interface components {
             factor_usage?: {
                 [key: string]: number;
             } | null;
+            /** Freq */
+            freq?: ("D" | "W" | "M") | null;
             /** Hold Months */
             hold_months?: number | null;
             /** Inactive Months */
@@ -1381,6 +1383,7 @@ export interface components {
             fundamental_cols?: string[];
             /**
              * Horizon
+             * @description 预测跨度（交易日）。日频建议 1、周频 5、月频 20；与 freq 不一致时收益会重叠
              * @default 20
              */
             horizon: number;
@@ -1431,6 +1434,8 @@ export interface components {
             calibrated_threshold?: number | null;
             /** Excluded Factors */
             excluded_factors?: string[] | null;
+            /** Freq */
+            freq?: ("D" | "W" | "M") | null;
             /** Horizon */
             horizon: number;
             /** Min Abs Ic */
@@ -2279,6 +2284,29 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /**
+         * OverviewActiveFactor
+         * @description 当前状态启用的因子：权重带符号（负=反向使用）。
+         */
+        OverviewActiveFactor: {
+            /** Direction */
+            direction: string;
+            /** Factor */
+            factor: string;
+            /** Name */
+            name: string;
+            /** Recent Ic */
+            recent_ic?: number | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Weight */
+            weight: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** OverviewAdvice */
         OverviewAdvice: {
             /** As Of */
@@ -2297,10 +2325,72 @@ export interface components {
              * @default
              */
             source_label: string;
+            /** State Key */
+            state_key?: string | null;
+            /** State Label */
+            state_label?: string | null;
             /** Style Headline */
             style_headline: string;
             /** Style Summary */
             style_summary: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewAlgorithm */
+        OverviewAlgorithm: {
+            /** Avg Turnover */
+            avg_turnover?: number | null;
+            /** Caveats */
+            caveats?: string[];
+            /** Cost */
+            cost: string;
+            /** Frequency */
+            frequency: string;
+            /** Horizon */
+            horizon: number;
+            /** Name */
+            name: string;
+            /** Oos Annual */
+            oos_annual?: number | null;
+            /** Oos Benchmark */
+            oos_benchmark?: number | null;
+            /** Oos Drawdown */
+            oos_drawdown?: number | null;
+            /** Oos Excess */
+            oos_excess?: number | null;
+            /** Oos Months */
+            oos_months?: number | null;
+            /** Oos Sharpe */
+            oos_sharpe?: number | null;
+            /** States */
+            states?: components["schemas"]["OverviewAlgorithmState"][];
+            /** Top K */
+            top_k: number;
+            /** Train Note */
+            train_note: string;
+            /** Universe */
+            universe: string;
+            /** Version */
+            version: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** OverviewAlgorithmState */
+        OverviewAlgorithmState: {
+            /** Excess Annual */
+            excess_annual?: number | null;
+            /** Factors */
+            factors?: components["schemas"]["OverviewActiveFactor"][];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Months */
+            months?: number | null;
+            /** Rule */
+            rule: string;
+            /** Win Rate */
+            win_rate?: number | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -2417,8 +2507,16 @@ export interface components {
         };
         /** OverviewMarketJudgment */
         OverviewMarketJudgment: {
+            /** Active Factors */
+            active_factors?: components["schemas"]["OverviewActiveFactor"][];
+            /** Flip Down */
+            flip_down?: number | null;
+            /** Flip Up */
+            flip_up?: number | null;
             /** Headline */
             headline: string;
+            /** Position Note */
+            position_note?: string | null;
             /** Position Range */
             position_range: string;
             /** Ret 20D */
@@ -2434,6 +2532,16 @@ export interface components {
             stance: "attack" | "balance" | "defend" | "unknown";
             /** Stance Label */
             stance_label: string;
+            /** State Excess */
+            state_excess?: number | null;
+            /** State Key */
+            state_key?: string | null;
+            /** State Months */
+            state_months?: number | null;
+            /** State Rule */
+            state_rule?: string | null;
+            /** State Win Rate */
+            state_win_rate?: number | null;
             /** Summary */
             summary: string;
             /** Target Position */
@@ -3003,6 +3111,7 @@ export interface components {
         /** ResearchOverview */
         ResearchOverview: {
             advice?: components["schemas"]["OverviewAdvice"] | null;
+            algorithm?: components["schemas"]["OverviewAlgorithm"] | null;
             /** Capacity */
             capacity: components["schemas"]["OverviewCapacity"][];
             data: components["schemas"]["OverviewData"];
