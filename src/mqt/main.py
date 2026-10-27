@@ -292,6 +292,38 @@ def _daily_update(as_json: bool = False) -> int:
     return 0 if result.get("ok") else 1
 
 
+def _research_refresh(force: bool, check: bool, stages: list[str]) -> int:
+    """数据更新后按月运行研究链；默认只在出现新的月末截面时跑。"""
+    import subprocess
+    from pathlib import Path
+
+    from mqt.db.session import SessionLocal
+    from mqt.research.schedule import research_due
+
+    init_db()
+    with SessionLocal() as db:
+        from mqt.data.universe import current_task
+
+        running = current_task(db)
+        if running and running.get("status") == "running":
+            print(f"数据任务 #{running.get('id')} 仍在运行，跳过本轮研究")
+            return 0
+        due, info = research_due(db)
+    print(
+        f"数据最新 {info['data_max'] or '—'} · 最新月末截面 {info['latest_section'] or '—'}"
+        f" · 上次研究 {info['last_researched'] or '—'}"
+        f" · 数据过期={'是' if info['data_stale'] else '否'} · 需要研究={'是' if due else '否'}"
+    )
+    if check:
+        return 0
+    if not force and not due:
+        return 0
+    root = Path(__file__).resolve().parents[2]
+    cmd = [sys.executable, str(root / "scripts" / "research_chain.py"), "--stages", *stages]
+    print("运行研究链：" + " ".join(cmd), flush=True)
+    return subprocess.run(cmd, cwd=root).returncode
+
+
 def _benchmark_refresh(start: str) -> None:
     from mqt.data.benchmark import refresh_total_return_benchmark
 
@@ -365,6 +397,17 @@ def main() -> int:
     daily = sub.add_parser("daily-update", help="每日收盘后自动补数（股票池/日线/龙虎榜/估值/成分股）")
     daily.add_argument("--json", action="store_true", help="输出 JSON 结果")
 
+    research = sub.add_parser("research-refresh", help="出现新的月末截面时自动跑研究链")
+    research.add_argument("--force", action="store_true", help="忽略月度去重，强制重跑")
+    research.add_argument("--check", action="store_true", help="只打印是否到期，不执行")
+    research.add_argument(
+        "--stages",
+        nargs="+",
+        default=["cross_ic", "combo", "regime", "timing"],
+        choices=["cross_ic", "combo", "regime", "timing"],
+        help="研究链阶段，默认四件套",
+    )
+
     sub.add_parser("status", help="仓库状态")
 
     args = parser.parse_args()
@@ -401,6 +444,8 @@ def main() -> int:
             _export_parquet(args.start)
         elif args.cmd == "daily-update":
             return _daily_update(args.json)
+        elif args.cmd == "research-refresh":
+            return _research_refresh(args.force, args.check, args.stages)
         else:
             _status()
     except Exception as exc:  # noqa: BLE001

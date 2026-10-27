@@ -73,6 +73,20 @@ bash scripts/install_daily_update.sh uninstall  # 卸载
 计划任务调用 `mqt daily-update`（等价于手动跑一次上面的四步），日志在
 `logs/daily-update.log`。两条路共用下载锁，同时开着也不会重复写库。
 
+**研究自动刷新**
+
+研究链是月频的，新数据只有形成新的月末截面才值得重跑。`research-refresh` 会自己判断：
+
+```bash
+uv run mqt research-refresh --check    # 只看是否到期
+uv run mqt research-refresh            # 到期才跑 cross_ic → combo → regime → timing
+uv run mqt research-refresh --force    # 强制重跑
+```
+
+launchd 已配置工作日 18:30 执行；平时是 no-op，只有出现新的月末截面（且数据任务已结束）
+才真正跑。日志在 `logs/research-refresh.log`。重跑后会写入新的 `mining_tasks`，首页
+自动读取最新一组结果。
+
 **收益口径纪律**（详见 `.prd/PRD.md` §收益口径纪律）——违反会静默歪曲"超额"：
 
 1. 个股收益必须含分红（`bars` 统一 qfq）；
