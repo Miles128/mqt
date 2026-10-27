@@ -48,6 +48,31 @@ uv run mqt constituents status       # 查看已有成分股快照
 uv run mqt export-parquet            # 导出 bars/valuation 为 Parquet（DuckDB 列式分析）
 ```
 
+### 每日自动更新
+
+收盘后补数有两条路，二选一即可：
+
+**1. API 进程内（最简单，要求 API 常驻）**
+
+```bash
+MQT_AUTO_DOWNLOAD=1 uv run uvicorn mqt.api.app:app --host 127.0.0.1 --port 8001 --app-dir src
+```
+
+启动后先补一次，之后每 15 分钟检查一次；交易日 16:30 之后串行执行
+「股票池 → 日线增量 → 龙虎榜 → 估值」，指数成分股每 30 天刷新。
+状态见 `GET /api/v1/market/status` 的 `auto_sync` 字段。
+
+**2. macOS launchd（推荐：API 没开也会跑）**
+
+```bash
+bash scripts/install_daily_update.sh            # 安装，工作日 16:45 执行
+launchctl kickstart -k gui/$(id -u)/com.mqt.daily-update  # 立即试跑
+bash scripts/install_daily_update.sh uninstall  # 卸载
+```
+
+计划任务调用 `mqt daily-update`（等价于手动跑一次上面的四步），日志在
+`logs/daily-update.log`。两条路共用下载锁，同时开着也不会重复写库。
+
 **收益口径纪律**（详见 `.prd/PRD.md` §收益口径纪律）——违反会静默歪曲"超额"：
 
 1. 个股收益必须含分红（`bars` 统一 qfq）；

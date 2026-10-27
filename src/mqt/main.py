@@ -272,6 +272,26 @@ def _constituents_status() -> None:
         )
 
 
+def _daily_update(as_json: bool = False) -> int:
+    """收盘后自动补数：股票池、日线增量、龙虎榜、估值、成分股。"""
+    import json
+
+    from mqt.data.auto_sync import run_auto_sync
+    from mqt.db.session import SessionLocal
+
+    init_db()
+    with SessionLocal() as db:
+        result = run_auto_sync(db)
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        status = "完成" if result.get("ok") else "未完成"
+        steps = " → ".join(str(step) for step in result.get("steps", []))
+        message = result.get("message") or result.get("skipped") or ""
+        print(f"每日补数{status}" + (f"：{steps}" if steps else "") + (f"（{message}）" if message else ""))
+    return 0 if result.get("ok") else 1
+
+
 def _benchmark_refresh(start: str) -> None:
     from mqt.data.benchmark import refresh_total_return_benchmark
 
@@ -342,6 +362,9 @@ def main() -> int:
     parquet_cmd = sub.add_parser("export-parquet", help="导出 bars/valuation 为 Parquet（DuckDB 分析层）")
     parquet_cmd.add_argument("--start", default="20140101", help="起始日期 YYYYMMDD")
 
+    daily = sub.add_parser("daily-update", help="每日收盘后自动补数（股票池/日线/龙虎榜/估值/成分股）")
+    daily.add_argument("--json", action="store_true", help="输出 JSON 结果")
+
     sub.add_parser("status", help="仓库状态")
 
     args = parser.parse_args()
@@ -376,6 +399,8 @@ def main() -> int:
             _benchmark_refresh(args.start)
         elif args.cmd == "export-parquet":
             _export_parquet(args.start)
+        elif args.cmd == "daily-update":
+            return _daily_update(args.json)
         else:
             _status()
     except Exception as exc:  # noqa: BLE001
