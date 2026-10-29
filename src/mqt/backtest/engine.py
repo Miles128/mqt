@@ -65,19 +65,16 @@ def _metrics_from_returns(returns: pd.Series) -> dict[str, float | None]:
     ann = annual_return(returns)
     cum = (1 + returns).prod() - 1
     mdd = max_drawdown(returns)
+    sharpe = sharpe_ratio(returns)
+    sortino = sortino_ratio(returns)
+    calmar = calmar_ratio(returns)
     return {
         "annual_return": round(float(ann), 4) if ann == ann else None,
         "cum_return": round(float(cum), 4),
         "max_drawdown": round(float(mdd), 4) if mdd == mdd else None,
-        "sharpe": round(float(sharpe_ratio(returns)), 4)
-        if sharpe_ratio(returns) == sharpe_ratio(returns)
-        else None,
-        "sortino": round(float(sortino_ratio(returns)), 4)
-        if sortino_ratio(returns) == sortino_ratio(returns)
-        else None,
-        "calmar": round(float(calmar_ratio(returns)), 4)
-        if calmar_ratio(returns) == calmar_ratio(returns)
-        else None,
+        "sharpe": round(float(sharpe), 4) if sharpe == sharpe else None,
+        "sortino": round(float(sortino), 4) if sortino == sortino else None,
+        "calmar": round(float(calmar), 4) if calmar == calmar else None,
         "volatility": round(float(returns.std() * np.sqrt(TRADING_DAYS)), 4),
     }
 

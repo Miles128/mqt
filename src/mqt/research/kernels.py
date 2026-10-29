@@ -142,8 +142,6 @@ def to_monthly_grid(dates: list, rets: list[float]) -> list[float]:
     在其原生网格上年化会把期长差异误算成收益差异（实测月频基准累计比日频
     高一倍，纯属口径伪影）。按月复利后，年化/基准/夏普在同一尺度上可比。
     """
-    import pandas as pd
-
     if not dates or len(dates) != len(rets):
         return []
     frame = pd.DataFrame({"date": pd.to_datetime(list(dates)), "ret": list(rets)})

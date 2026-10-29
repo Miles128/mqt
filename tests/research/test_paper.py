@@ -54,28 +54,38 @@ def test_weights_respect_cap_and_keep_cash(db):
     from mqt.research.paper import rebalance
 
     out = rebalance(db, {"600000": 0.5, "000001": 0.5}, as_of=date(2024, 1, 2))
-    assert out["account"]["cash"] == pytest.approx(60_000)
+    # 单票上限 0.2 → 各买 20,000 元（100 股整手恰好对齐），佣金 0.03% 双边
+    assert out["account"]["cash"] == pytest.approx(100_000 - 2 * 20_000 * 1.0003)
     assert all(p["value"] == pytest.approx(20_000) for p in out["positions"])
 
 
 def test_allocations_are_order_independent_and_use_same_base(db):
+    from mqt.db import models
     from mqt.research.paper import get_or_create_account, rebalance
 
     account = get_or_create_account(db)
     account.max_weight = 1.0
     db.commit()
-    a = rebalance(db, {"600000": 0.5, "000001": 0.5}, as_of=date(2024, 1, 2))
-    b = rebalance(db, {"000001": 0.5, "600000": 0.5}, as_of=date(2024, 1, 2))
+    # 0.4/0.4 留出费用余量；两种顺序在相同初始状态下应成交一致
+    a = rebalance(db, {"600000": 0.4, "000001": 0.4}, as_of=date(2024, 1, 2))
+    # 重置账户为初始状态再跑另一种顺序（连续二次调仓会叠加往返费用，不可比）
+    db.query(models.PaperPosition).delete()
+    db.query(models.PaperFill).delete()
+    db.query(models.PaperEquity).delete()
+    account = get_or_create_account(db)
+    account.cash = 100_000.0
+    db.commit()
+    b = rebalance(db, {"000001": 0.4, "600000": 0.4}, as_of=date(2024, 1, 2))
     for out in (a, b):
-        assert out["account"]["cash"] == 0
-        assert all(p["value"] == 50_000 for p in out["positions"])
+        assert out["account"]["cash"] == pytest.approx(100_000 - 2 * 40_000 * 1.0003)
+        assert all(p["value"] == 40_000 for p in out["positions"])
 
 
 def test_partial_allocation_preserves_requested_cash(db):
     from mqt.research.paper import rebalance
 
     out = rebalance(db, {"600000": 0.1}, as_of=date(2024, 1, 2))
-    assert out["account"]["cash"] == 90_000
+    assert out["account"]["cash"] == pytest.approx(100_000 - 10_000 * 1.0003)
 
 
 @pytest.mark.parametrize("weight", [float("nan"), float("inf"), -1])

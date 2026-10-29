@@ -134,17 +134,24 @@ def _get_interpreter(ns: dict[str, Any], expr: str) -> Interpreter:
 
     线程安全：cache 挂在 thread-local——FastAPI 线程池并发请求时
     解释器实例（含 symtable 状态）不跨线程共享，避免求值串数据。
+
+    复用时必须保留构造期注入的内置符号（asteval 的 round/abs/len
+    等不在 INDICATOR_FUNCS 白名单内）：整体替换 symtable 会让白名单
+    外的内置函数在第二次求值起全部 NameError，结果随缓存状态漂移。
+    因此缓存初始 symtable 快照，复用时以它为基底覆盖当前 ns。
     """
     cache = getattr(_INTERPRETER_CACHE_LOCAL, "cache", None)
     if cache is None:
         cache = {}
         _INTERPRETER_CACHE_LOCAL.cache = cache
-    interp = cache.get(expr)
-    if interp is None:
+    entry = cache.get(expr)
+    if entry is None:
         interp = Interpreter(usersyms=ns, use_numpy=True)
-        cache[expr] = interp
+        cache[expr] = (interp, dict(interp.symtable))
     else:
-        interp.symtable = dict(ns)
+        interp, base = entry
+        interp.symtable = dict(base)
+        interp.symtable.update(ns)
     return interp
 
 

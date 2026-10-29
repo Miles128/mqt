@@ -194,3 +194,33 @@ def test_advanced_functions(df: pd.DataFrame) -> None:
     for expr, check in checks.items():
         result = eval_expr(df, expr)
         assert check(result), f"{expr} 结果异常"
+
+
+def _mk_frame(seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    n = 60
+    close = pd.Series(100 * np.exp(np.cumsum(rng.normal(0.001, 0.02, n))))
+    return pd.DataFrame(
+        {
+            "open": close,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": rng.uniform(1e6, 5e6, n),
+            "amount": rng.uniform(1e8, 1e10, n),
+        }
+    )
+
+
+def test_interpreter_reuse_keeps_asteval_builtins() -> None:
+    """同一表达式二次求值（解释器缓存复用）不得丢失 asteval 内置函数。
+
+    回归：复用时整体替换 symtable 曾使白名单外内置函数（如 round）
+    从第二次求值起 NameError，结果随缓存状态漂移。
+    """
+    expr = "round(close)"
+    expected = [round(f["close"].iloc[-1]) for f in (_mk_frame(1), _mk_frame(2), _mk_frame(3))]
+    for seed, want in zip([1, 2, 3], expected):
+        result = eval_expr(_mk_frame(seed), expr)
+        assert len(result) == 60
+        assert result.iloc[-1] == pytest.approx(want)

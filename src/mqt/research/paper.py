@@ -1,4 +1,9 @@
-"""模拟盘：本地成交 + 按收盘盯市。"""
+"""模拟盘：本地成交 + 按收盘盯市。
+
+费用与交易单位口径与回测对齐：双边佣金 0.03%（买入并入成交价、卖出从
+所得扣除），卖出印花税 0.05%；买入按 100 股整手向下取整，资金不足时
+再按可用现金收缩手数。
+"""
 
 from __future__ import annotations
 
@@ -10,6 +15,10 @@ from sqlalchemy.orm import Session
 
 from mqt.data.warehouse import get_bars
 from mqt.db.models import PaperAccount, PaperEquity, PaperFill, PaperPosition
+
+LOT_SIZE = 100
+COMMISSION = 0.0003
+STAMP_DUTY = 0.0005
 
 
 def get_or_create_account(db: Session) -> PaperAccount:
@@ -107,12 +116,13 @@ def rebalance(
         if price is None or price <= 0:
             continue
         budget = allocation_base * weight
-        shares = int(budget / price)
+        shares = int(budget / price / LOT_SIZE) * LOT_SIZE
+        # 资金不足时按可用现金（含佣金）收缩手数，避免满仓时末票买不进
+        afford = int(account.cash / (price * (1 + COMMISSION)) / LOT_SIZE) * LOT_SIZE
+        shares = min(shares, afford)
         if shares <= 0:
             continue
-        cost = shares * price
-        if cost > account.cash:
-            continue
+        cost = shares * price * (1 + COMMISSION)
         account.cash -= cost
         db.add(
             PaperPosition(account_id=account.id, symbol=symbol, shares=float(shares), cost=price)
@@ -137,7 +147,7 @@ def _flatten(db: Session, account: PaperAccount, symbol: str, day: date, note: s
     if pos is None:
         return
     price = _last_close(db, symbol, day) or pos.cost
-    account.cash += pos.shares * price
+    account.cash += pos.shares * price * (1 - COMMISSION - STAMP_DUTY)
     db.add(
         PaperFill(
             account_id=account.id,
