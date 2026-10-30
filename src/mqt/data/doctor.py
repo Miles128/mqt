@@ -62,6 +62,22 @@ def run_checks(db: Session, *, stale_days: int = 7, stuck_hours: int = 6) -> dic
     ) or 0
     add("股票池有池无行情", "warn" if no_bars else "ok", int(no_bars), "")
 
+    # change_pct 真值覆盖：sina 主源无「涨跌幅」列，仅东财降级路径落库；
+    # 回测涨跌停判定用 qfq 近似兜底，真值随降级路径逐步积累
+    pct_rows = _one(db, "SELECT COUNT(*) FROM bars WHERE change_pct IS NOT NULL") or 0
+    pct_syms = _one(
+        db, "SELECT COUNT(DISTINCT symbol) FROM bars WHERE change_pct IS NOT NULL"
+    ) or 0
+    total_syms = _one(db, "SELECT COUNT(DISTINCT symbol) FROM bars") or 0
+    add(
+        "bars 涨跌幅真值覆盖",
+        "ok" if pct_rows else "warn",
+        int(pct_rows),
+        f"{pct_syms}/{total_syms} 只有真值；sina 主源无此列，回测用 qfq 近似兜底"
+        if pct_rows
+        else "全为 NULL（sina 主源无此列），回测涨跌停判定走 qfq 近似",
+    )
+
     # ── 估值 ──
     # total_mv<=0 非法；pb<=0 属负净资产（困境公司），是合法值
     mv_bad = _one(db, "SELECT COUNT(*) FROM valuation_bars WHERE total_mv <= 0") or 0
