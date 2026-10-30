@@ -148,3 +148,41 @@ def test_compute_panel_drops_halted_and_limit_up_section() -> None:
     last_clean = clean.dates[-1]
     assert last_clean not in halted.dates
     assert last_clean not in limited.dates
+
+
+def test_exec_day_flags_block_limit_up_open():
+    from mqt.research.tradable import exec_day_flags
+
+    # 主板：开盘 +10% → 不可买、可卖
+    assert exec_day_flags("600000", open_=11.0, prev_close=10.0, volume=1e6) == (False, True)
+    # 开盘 +9.9% → 可买（未触板）
+    assert exec_day_flags("600000", open_=10.99, prev_close=10.0, volume=1e6) == (True, True)
+
+
+def test_exec_day_flags_block_limit_down_open():
+    from mqt.research.tradable import exec_day_flags
+
+    assert exec_day_flags("600000", open_=9.0, prev_close=10.0, volume=1e6) == (True, False)
+
+
+def test_exec_day_flags_volume_zero_blocked_both_sides():
+    from mqt.research.tradable import exec_day_flags
+
+    assert exec_day_flags("600000", open_=10.0, prev_close=10.0, volume=0) == (False, False)
+    assert exec_day_flags("600000", open_=10.0, prev_close=10.0, volume=None) == (False, False)
+
+
+def test_exec_day_flags_chinext_reform_date():
+    from mqt.research.tradable import exec_day_flags
+
+    # 2020-08-24 前创业板 10%，之后 20%
+    assert exec_day_flags("300750", open_=11.0, prev_close=10.0, volume=1e6,
+                          date="2020-01-05") == (False, True)
+    assert exec_day_flags("300750", open_=11.0, prev_close=10.0, volume=1e6,
+                          date="2021-01-05") == (True, True)
+
+
+def test_exec_day_flags_hk_no_limit():
+    from mqt.research.tradable import exec_day_flags
+
+    assert exec_day_flags("hk00700", open_=110.0, prev_close=100.0, volume=1e6) == (True, True)

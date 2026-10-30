@@ -109,6 +109,35 @@ def is_tradable_bar(
     return not sealed
 
 
+def exec_day_flags(
+    symbol: str, *, open_: object, prev_close: object, volume: object, date: object = None
+) -> tuple[bool, bool]:
+    """执行日（信号次日开盘）可成交性 → (can_buy, can_sell)。
+
+    开盘涨幅 ≥ 涨停阈值 → 不可买；开盘跌幅 ≥ 跌停阈值 → 不可卖；
+    零成交/停牌 → 双边不可。阈值随板块与制度日期变化（limit_up_threshold）。
+    港股无涨跌停，只查成交量。价格数据缺失时保守按不可成交处理。
+    qfq 开盘/前收在除息日会失真，属已知近似（同 is_tradable_bar 的口径声明）。
+    """
+    try:
+        vol = float(volume)
+    except (TypeError, ValueError):
+        return (False, False)
+    if vol != vol or vol <= 0:
+        return (False, False)
+    threshold = limit_up_threshold(symbol, date=date)
+    if threshold is None:
+        return (True, True)
+    try:
+        op, pc = float(open_), float(prev_close)
+    except (TypeError, ValueError):
+        return (False, False)
+    if pc <= 0:
+        return (False, False)
+    move = op / pc - 1.0
+    return (move < threshold - 1e-4, move > -(threshold - 1e-4))
+
+
 def stride_sample(items: list[str], n: int) -> list[str]:
     """等距抽样，覆盖代码空间两端（避免 000xxx 前缀截断）。"""
     if len(items) <= n:
