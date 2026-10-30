@@ -32,7 +32,9 @@ from mqt.research.panel_builder import (
 # v7：保留计算精度，首次计算/缓存命中/部分重算使用相同数值及股票行序。
 # v8：涨停阈值按制度日期判定（创业板 2020-08-24 前 10%）+ 截面日历史不足
 #     120 根的票不入池（此前新股上市首日就进截面，吃满连板收益）。
-_PANEL_VERSION = "v8"
+# v9：截面行携带执行日（下一交易日开盘）可成交标志 exec_buy_ok/exec_sell_ok，
+#     供组合调仓模拟涨停买不进/跌停卖不出。
+_PANEL_VERSION = "v9"
 
 
 def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:

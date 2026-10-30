@@ -15,7 +15,7 @@ import pandas as pd
 
 from mqt.config import DATA_START
 from mqt.expressions.engine import FactorDef, eval_factor
-from mqt.research.tradable import is_tradable_bar, trading_day_forward
+from mqt.research.tradable import exec_day_flags, is_tradable_bar, trading_day_forward
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,8 @@ class PanelRow:
     factor_values: dict[str, list[float | None]]
     forward_returns: list[float | None]
     label_ends: list[str | None] | None = None
+    exec_buy_ok: list[bool] | None = None
+    exec_sell_ok: list[bool] | None = None
 
 
 def _bars_to_frame(bars: list[dict[str, object]]) -> pd.DataFrame:
@@ -127,10 +129,27 @@ def _compute_panel(
 
     forward: list[float | None] = []
     label_ends: list[str | None] = []
+    exec_buy_ok: list[bool] = []
+    exec_sell_ok: list[bool] = []
+    idx_all = close.index
     for ts in section_ts:
         forward.append(trading_day_forward(close, ts, horizon))
         end_idx = int(close.index.get_loc(ts)) + horizon
         label_ends.append(close.index[end_idx].strftime("%Y-%m-%d") if end_idx < len(close) else None)
+        # 执行日（下一根 bar）开盘可成交性：收盘信号次日开盘成交。
+        nxt = int(idx_all.get_loc(ts)) + 1
+        if nxt >= len(idx_all):
+            exec_buy_ok.append(False)
+            exec_sell_ok.append(False)
+            continue
+        nts = idx_all[nxt]
+        vol = df["volume"].loc[nts] if "volume" in df.columns else None
+        op = df["open"].loc[nts] if "open" in df.columns else None
+        b, s = exec_day_flags(
+            symbol, open_=op, prev_close=close.loc[ts], volume=vol, date=nts
+        )
+        exec_buy_ok.append(b)
+        exec_sell_ok.append(s)
 
     factor_values: dict[str, list[float | None]] = {}
     from mqt.expressions.evaluator import _base_namespace
@@ -151,6 +170,8 @@ def _compute_panel(
         factor_values=factor_values,
         forward_returns=forward,
         label_ends=label_ends,
+        exec_buy_ok=exec_buy_ok,
+        exec_sell_ok=exec_sell_ok,
     )
 def _preload_bars(
     symbols: list[str],
@@ -378,6 +399,10 @@ def _rows_to_frame(rows: list[PanelRow], freq: str = "M") -> pd.DataFrame | None
         }
         if row.label_ends is not None:
             frame["label_end"] = row.label_ends
+        if row.exec_buy_ok is not None:
+            frame["exec_buy_ok"] = row.exec_buy_ok
+        if row.exec_sell_ok is not None:
+            frame["exec_sell_ok"] = row.exec_sell_ok
         for key, values in row.factor_values.items():
             frame[key] = values
         frames.append(pd.DataFrame(frame))
