@@ -99,7 +99,10 @@ def test_close_signal_executes_at_next_open():
     out = run_backtest_with_signals(
         df, entries=pd.Series([True, False, False, True]),
         exits=pd.Series([False, True, False, False]),
-        strategy_name="timing", fee=0, init_cash=1000,
+        strategy_name="timing", fee=0, init_cash=100_000,
+        # 本用例验证成交时点机制（收盘信号→次根开盘）；合成价格日涨幅超 10%
+        # 会触发执行约束，约束行为由 test_executable.py 专项覆盖。
+        execution_constraints=False,
     )
     assert len(out.trades) == 1
     trade = out.trades[0]
@@ -107,8 +110,8 @@ def test_close_signal_executes_at_next_open():
     assert trade["entry_price"] == 20
     assert trade["exit_date"] == "2024-01-04"
     assert trade["exit_price"] == 30
-    assert out.equity[0]["value"] == 1000
-    assert out.equity[-1]["value"] == 1500
+    assert out.equity[0]["value"] == 100_000
+    assert out.equity[-1]["value"] == 150_000
 
 
 def test_last_day_signal_cannot_trade():

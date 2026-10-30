@@ -21,6 +21,9 @@ from empyrical import (
     sortino_ratio,
 )
 
+from mqt.backtest.executable import defer_signals, lot_share_counts
+from mqt.research.tradable import exec_day_flags, limit_up_threshold
+
 logger = logging.getLogger(__name__)
 
 TRADING_DAYS = 252
@@ -44,6 +47,7 @@ class BacktestOut:
     drawdown: list[dict[str, float | str]] = field(default_factory=list)
     monthly: list[dict[str, object]] = field(default_factory=list)
     trades: list[dict[str, object]] = field(default_factory=list)
+    execution_constraints: bool = False
 
 
 def _to_returns_series(equity: pd.Series) -> pd.Series:
@@ -206,6 +210,7 @@ def _run_common(
     init_cash: float,
     benchmark: pd.Series | None,
     benchmark_name: str | None,
+    execution_constraints: bool = True,
 ) -> BacktestOut:
     """回测公共流程：信号已就绪（策略信号或外部信号）。"""
     index = pd.to_datetime(df["date"])
@@ -214,22 +219,56 @@ def _run_common(
     entries = pd.Series(entries.to_numpy(), index=df_idx.index).fillna(False).astype(bool).shift(1, fill_value=False)
     exits = pd.Series(exits.to_numpy(), index=df_idx.index).fillna(False).astype(bool).shift(1, fill_value=False)
 
-    close = df_idx["close"].astype(float)
-    pf = vbt.Portfolio.from_signals(
-        close,
-        entries=entries,
-        exits=exits,
-        price=df_idx["open"].astype(float),
-        fees=fee,
-        slippage=slippage,
-        freq="D",
-        init_cash=init_cash,
+    symbol = str(df["symbol"].iloc[0]) if "symbol" in df.columns else ""
+    lots_active = (
+        execution_constraints
+        and bool(symbol)
+        and limit_up_threshold(symbol) is not None
     )
+    if execution_constraints:
+        entries, exits = _apply_execution_constraints(df_idx, symbol, entries, exits)
 
+    close = df_idx["close"].astype(float)
+
+    def _build_pf(
+        e: pd.Series, x: pd.Series, size: np.ndarray | None = None
+    ) -> vbt.Portfolio:
+        kwargs: dict[str, Any] = {}
+        if size is not None:
+            # vbt 0.28 无 Shares 口径，且 Amount 是「资产单元数」不是钱：
+            # 整手金额走 Value（现金），金额/价 = 整手股数。
+            kwargs["size"] = size
+            kwargs["size_type"] = "value"
+        return vbt.Portfolio.from_signals(
+            close,
+            entries=e,
+            exits=x,
+            price=df_idx["open"].astype(float),
+            fees=fee,
+            slippage=slippage,
+            freq="D",
+            init_cash=init_cash,
+            **kwargs,
+        )
+
+    pf = _build_pf(entries, exits)
     equity = pf.value()
     if not isinstance(equity, pd.Series):
         equity = equity.iloc[:, 0]
     equity = equity.rename("equity")
+
+    if lots_active:
+        # 两遍收敛：第一遍权益估算逐 bar 整手股数，第二遍按股数精算。
+        open_ = df_idx["open"].astype(float)
+        shares = lot_share_counts(equity, open_)
+        entries = entries & (shares > 0)  # 买不起一手的信号作废
+        if bool(entries.any()):
+            notional = (shares * open_).to_numpy(dtype=float)
+            pf = _build_pf(entries, exits, size=notional)
+            equity = pf.value()
+            if not isinstance(equity, pd.Series):
+                equity = equity.iloc[:, 0]
+            equity = equity.rename("equity")
 
     returns = _to_returns_series(equity)
     metrics = _metrics_from_returns(returns)
@@ -284,6 +323,44 @@ def _run_common(
         drawdown=dd_rows,
         monthly=_monthly_matrix(returns),
         trades=_trade_records(pf, index),
+        execution_constraints=execution_constraints,
+    )
+
+
+def _apply_execution_constraints(
+    df_idx: pd.DataFrame,
+    symbol: str,
+    entries: pd.Series,
+    exits: pd.Series,
+) -> tuple[pd.Series, pd.Series]:
+    """执行日约束：涨跌停/停牌不可成交的信号顺延（最多 3 天）。
+
+    港股（limit_up_threshold 为 None）与缺 symbol 的帧跳过。can_buy/can_sell
+    按执行日（信号所在 bar，即原信号日的下一根）开盘价相对前收判定。
+    """
+    if not symbol or limit_up_threshold(symbol) is None:
+        return entries, exits
+    open_ = df_idx["open"].astype(float)
+    prev_close = df_idx["close"].astype(float).shift(1)
+    volume = df_idx["volume"].astype(float) if "volume" in df_idx.columns else None
+    can_buy: list[bool] = []
+    can_sell: list[bool] = []
+    for i, ts in enumerate(df_idx.index):
+        vol = volume.iloc[i] if volume is not None else None
+        b, s = exec_day_flags(
+            symbol,
+            open_=open_.iloc[i],
+            prev_close=prev_close.iloc[i],
+            volume=vol,
+            date=ts,
+        )
+        can_buy.append(b)
+        can_sell.append(s)
+    return defer_signals(
+        entries,
+        exits,
+        pd.Series(can_buy, index=df_idx.index),
+        pd.Series(can_sell, index=df_idx.index),
     )
 
 
@@ -300,6 +377,7 @@ def run_backtest_with_signals(
     init_cash: float = 100_000.0,
     benchmark: pd.Series | None = None,
     benchmark_name: str | None = None,
+    execution_constraints: bool = True,
 ) -> BacktestOut:
     """预计算信号直接回测（ML 预测信号等外部信号源）。"""
     return _run_common(
@@ -314,6 +392,7 @@ def run_backtest_with_signals(
         init_cash=init_cash,
         benchmark=benchmark,
         benchmark_name=benchmark_name,
+        execution_constraints=execution_constraints,
     )
 
 
@@ -328,6 +407,7 @@ def run_backtest_on_df(
     init_cash: float = 100_000.0,
     benchmark: pd.Series | None = None,
     benchmark_name: str | None = None,
+    execution_constraints: bool = True,
 ) -> BacktestOut:
     """核心回测：输入日线 DataFrame + 策略，输出完整结果。测试用合成数据直接调此函数。"""
     from mqt.strategies import get_strategy
@@ -350,4 +430,5 @@ def run_backtest_on_df(
         init_cash=init_cash,
         benchmark=benchmark,
         benchmark_name=benchmark_name,
+        execution_constraints=execution_constraints,
     )

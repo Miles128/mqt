@@ -59,3 +59,69 @@ def test_lot_share_counts_zero_when_cannot_afford() -> None:
     equity = pd.Series([1_000.0, 1_000.0], index=idx)
     open_ = pd.Series([20.0, 20.0], index=idx)  # 一手 2000 > 1000
     assert lot_share_counts(equity, open_).tolist() == [0, 0]
+
+
+def _frame(opens: list[float], closes: list[float], symbol: str = "600000") -> pd.DataFrame:
+    n = len(opens)
+    return pd.DataFrame(
+        {
+            "date": pd.bdate_range("2024-01-02", periods=n),
+            "symbol": symbol,
+            "open": opens,
+            "high": [max(o, c) * 1.01 for o, c in zip(opens, closes)],
+            "low": [min(o, c) * 0.99 for o, c in zip(opens, closes)],
+            "close": closes,
+            "volume": [1e6] * n,
+        }
+    )
+
+
+def test_engine_defers_entry_on_limit_up_open() -> None:
+    from mqt.backtest.engine import run_backtest_with_signals
+
+    # 第 2 根开盘 +10%（10→11），entry 信号原在第 1 根（执行日=第 2 根）→ 顺延到第 3 根
+    df = _frame([10.0, 11.0, 11.0, 11.0], [10.0, 11.0, 11.0, 11.0])
+    out = run_backtest_with_signals(
+        df,
+        entries=pd.Series([True, False, False, False]),
+        exits=pd.Series([False, False, False, True]),
+        strategy_name="limit-up",
+        fee=0,
+        init_cash=100_000,
+    )
+    assert len(out.trades) == 1
+    assert out.trades[0]["entry_date"] == str(df["date"].iloc[2])[:10]
+
+
+def test_engine_lot_rounding() -> None:
+    from mqt.backtest.engine import run_backtest_with_signals
+
+    df = _frame([30.0, 30.0, 30.0], [30.0, 30.0, 30.0])
+    out = run_backtest_with_signals(
+        df,
+        entries=pd.Series([True, False, False]),
+        exits=pd.Series([False, False, True]),
+        strategy_name="lot",
+        fee=0,
+        init_cash=100_000,
+    )
+    trade = out.trades[0]
+    assert trade["size"] == 3300  # floor(100000/30/100)*100
+    assert out.equity[-1]["value"] == 100_000  # 30 元买入卖出，无费用无盈亏
+
+
+def test_engine_constraints_disabled_keeps_old_behavior() -> None:
+    from mqt.backtest.engine import run_backtest_with_signals
+
+    df = _frame([10.0, 11.0, 11.0, 11.0], [10.0, 11.0, 11.0, 11.0])
+    out = run_backtest_with_signals(
+        df,
+        entries=pd.Series([True, False, False, False]),
+        exits=pd.Series([False, False, False, True]),
+        strategy_name="off",
+        fee=0,
+        init_cash=100_000,
+        execution_constraints=False,
+    )
+    assert out.execution_constraints is False
+    assert out.trades[0]["entry_date"] == str(df["date"].iloc[1])[:10]
