@@ -133,12 +133,16 @@ def monthly_rebalance(
     account_size: float = 0.0,
     impact_k: float = IMPACT_K,
     max_adv_pct: float = 0.0,
+    execution_constraints: bool = True,
 ) -> dict[str, object]:
     """月度调仓组合回测（无机器学习，纯打分排序）。
 
     每月末按加权打分选 Top K 等权持有；月度收益 = 所选股票 fwd_ret 均值；
     换手成本 = 未重叠比例 × 2 × (fee+slippage+单边冲击)（双边）。
     account_size>0 时按开根号律扣冲击（用面板 vol20/liquidity 列），0 为关闭。
+    execution_constraints=True 且面板带 exec_buy_ok/exec_sell_ok 列时：开盘涨停
+    买不进的票留现金顺延下月，跌停卖不出的旧仓保留并按实际持有计收益，换手
+    成本只对实际成交部分计费。
     返回净值、基准（全市场等权）、月度明细、指标。
     """
     wide = panel.copy()
@@ -161,6 +165,7 @@ def monthly_rebalance(
 
     dates = sorted(wide["date"].unique())
     prev_held: set[str] = set()
+    prev_blocked_sell: set[str] = set()
     monthly_rows: list[dict[str, object]] = []
     last_context: tuple[pd.DataFrame, dict[str, float], list[str]] | None = None
     combo_rets: list[float] = []
@@ -191,13 +196,42 @@ def monthly_rebalance(
         if picked.empty or len(picked) < top_k:
             skipped += 1
             continue
-        held = set(picked["symbol"].tolist())
-        overlap = len(prev_held & held)
-        turnover = 1.0 - overlap / max(len(prev_held), 1) if prev_held else 1.0
+        blocked_buy: list[str] = []
+        blocked_sell: list[str] = []
+        use_exec = execution_constraints and "exec_buy_ok" in picked.columns
+        if use_exec:
+            buy_ok = picked["exec_buy_ok"].fillna(False).astype(bool).to_numpy()
+            blocked_buy = [str(s) for s in picked.loc[~buy_ok, "symbol"]]
+            picked = picked[buy_ok]
+            if len(picked) < max(3, top_k // 2):
+                skipped += 1
+                continue
+            # 卖出侧：上期持仓中本期未入选且执行日跌停卖不出的，保留旧仓
+            if prev_held:
+                sell_rows = group[
+                    group["symbol"].isin(prev_held - set(picked["symbol"]))
+                ]
+                if len(sell_rows) and "exec_sell_ok" in sell_rows.columns:
+                    sell_ok = sell_rows["exec_sell_ok"].fillna(False).astype(bool)
+                    blocked_sell = [str(s) for s in sell_rows.loc[~sell_ok, "symbol"]]
+        held = set(picked["symbol"].tolist()) | set(blocked_sell)
+        sellable_prev = prev_held - prev_blocked_sell
+        overlap = len(sellable_prev & held)
+        if sellable_prev:
+            turnover = 1.0 - overlap / len(sellable_prev)
+        else:
+            turnover = 0.0 if prev_held else 1.0
         prev_held = held
+        prev_blocked_sell = set(blocked_sell)
         turnover_total += turnover
 
-        combo = float(picked["fwd_ret"].mean())
+        if blocked_sell:
+            extra = group.loc[
+                group["symbol"].isin(blocked_sell), "fwd_ret"
+            ].dropna()
+            combo = float(pd.concat([picked["fwd_ret"], extra]).mean())
+        else:
+            combo = float(picked["fwd_ret"].mean())
         impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
         cost = turnover_cost(turnover, fee, slippage, stamp, impact)
         combo_rets.append(combo - cost)
@@ -215,6 +249,10 @@ def monthly_rebalance(
         }
         if idx_ret is not None:
             row["index"] = round(idx_ret, 6)
+        if blocked_buy:
+            row["blocked_buy"] = blocked_buy
+        if blocked_sell:
+            row["blocked_sell"] = blocked_sell
         monthly_rows.append(row)
         last_context = (group, weights, list(row["top"]))
 

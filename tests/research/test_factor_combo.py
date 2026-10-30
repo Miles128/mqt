@@ -94,3 +94,48 @@ def test_run_combo_full_flow() -> None:
     assert "weights" in result
     assert result["months"] == 4
     assert abs(result["weights"]["noise"] + 0.5) < 1e-9  # 反向权重为负
+
+
+def _panel_with_exec() -> pd.DataFrame:
+    """6 只 × 4 期面板，带执行日可成交标志（默认全部可成交）。"""
+    rows: list[dict[str, object]] = []
+    for m in range(4):
+        day = pd.Timestamp("2024-01-31") + pd.DateOffset(months=m)
+        for i, sym in enumerate(["S1", "S2", "S3", "S4", "S5", "S6"]):
+            rows.append(
+                {
+                    "date": day,
+                    "symbol": sym,
+                    "fwd_ret": (i + 1) * 0.01,
+                    "mom": float(6 - i),  # S1 最优 … S6 最差
+                    "exec_buy_ok": True,
+                    "exec_sell_ok": True,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_combo_defers_blocked_buy_to_cash() -> None:
+    panel = _panel_with_exec()
+    feb = panel["date"] == pd.Timestamp("2024-01-31") + pd.DateOffset(months=1)
+    panel.loc[feb & (panel["symbol"] == "S1"), "exec_buy_ok"] = False
+    out = monthly_rebalance(panel, ["mom"], {"mom": 1.0}, top_k=4)
+    row = next(r for r in out["monthly"] if r["date"].startswith("2024-02"))
+    assert "S1" in row["blocked_buy"]
+    assert "S1" not in row["top"]
+    # S1 被挡留现金：本期收益 = S2..S4 的 fwd_ret 均值 - 实际换手成本
+    assert row["combo"] == pytest.approx((0.02 + 0.03 + 0.04) / 3 - row["cost"])
+
+
+def test_combo_keeps_position_when_sell_blocked() -> None:
+    panel = _panel_with_exec()
+    m0 = panel["date"] == pd.Timestamp("2024-01-31")
+    m1 = panel["date"] == pd.Timestamp("2024-01-31") + pd.DateOffset(months=1)
+    # 首期 S6 进 top4（期末被移出），次期跌出选股且执行日跌停卖不出 → 保留旧仓
+    panel.loc[m0 & (panel["symbol"] == "S6"), "mom"] = 10.0
+    panel.loc[m1 & (panel["symbol"] == "S6"), "exec_sell_ok"] = False
+    out = monthly_rebalance(panel, ["mom"], {"mom": 1.0}, top_k=4)
+    row = next(r for r in out["monthly"] if r["date"].startswith("2024-02"))
+    assert "S6" in row["blocked_sell"]
+    # 保留仓（fwd_ret=0.06）的收益计入本期：S1..S4 + S6 五票等权
+    assert row["combo"] == pytest.approx((0.01 + 0.02 + 0.03 + 0.04 + 0.06) / 5 - row["cost"])
