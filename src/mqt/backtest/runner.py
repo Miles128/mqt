@@ -66,6 +66,7 @@ def run_backtest(
     slippage: float = 0.0,
     init_cash: float = 100_000.0,
     benchmark: str | None = "000300",
+    execution_constraints: bool = True,
 ) -> BacktestOut:
     bars = get_bars(db, symbol, start=start, end=end)
     df = _bars_to_df(bars)
@@ -74,7 +75,9 @@ def run_backtest(
     df = enrich_fundamental_columns(db, df, symbol)
     bench, bench_name = _benchmark_series(db, benchmark, start)
     if kind == "ml":
-        return _run_ml_backtest(db, df, params, fee, slippage, init_cash, bench, bench_name)
+        return _run_ml_backtest(
+            db, df, params, fee, slippage, init_cash, bench, bench_name, execution_constraints
+        )
     factors = all_factor_defs(db)
     return run_backtest_on_df(
         df,
@@ -86,6 +89,7 @@ def run_backtest(
         init_cash=init_cash,
         benchmark=bench,
         benchmark_name=bench_name,
+        execution_constraints=execution_constraints,
     )
 
 
@@ -98,6 +102,7 @@ def _run_ml_backtest(
     init_cash: float,
     bench: pd.Series | None,
     bench_name: str | None,
+    execution_constraints: bool = True,
 ) -> BacktestOut:
     """ML 信号回测：读 walk-forward 预测 → 阈值交叉信号（无前视）。"""
     from sqlalchemy import select
@@ -134,6 +139,7 @@ def _run_ml_backtest(
         init_cash=init_cash,
         benchmark=bench,
         benchmark_name=bench_name,
+        execution_constraints=execution_constraints,
     )
 
 

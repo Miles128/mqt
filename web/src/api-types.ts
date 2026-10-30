@@ -899,6 +899,11 @@ export interface components {
             /** End */
             end?: string | null;
             /**
+             * Execution Constraints
+             * @default true
+             */
+            execution_constraints: boolean;
+            /**
              * Fee
              * @default 0.0003
              */

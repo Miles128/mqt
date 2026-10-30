@@ -27,6 +27,11 @@
             ],
             "title": "End"
           },
+          "execution_constraints": {
+            "default": true,
+            "title": "Execution Constraints",
+            "type": "boolean"
+          },
           "fee": {
             "default": 0.0003,
             "title": "Fee",

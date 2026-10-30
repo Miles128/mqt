@@ -31,6 +31,7 @@ class BacktestRequest(BaseModel):
     init_cash: float = 100_000.0
     benchmark: str | None = "000300"
     save: bool = True
+    execution_constraints: bool = True
 
 
 def _serialize(out: Any) -> dict[str, object]:
@@ -45,6 +46,7 @@ def _serialize(out: Any) -> dict[str, object]:
         "slippage": out.slippage,
         "init_cash": out.init_cash,
         "benchmark": out.benchmark,
+        "execution_constraints": out.execution_constraints,
         "metrics": out.metrics,
         "equity": out.equity,
         "benchmark_equity": out.benchmark_equity,
@@ -67,6 +69,7 @@ def _run_and_save(db: Session, req: BacktestRequest) -> dict[str, object]:
         slippage=req.slippage,
         init_cash=req.init_cash,
         benchmark=req.benchmark,
+        execution_constraints=req.execution_constraints,
     )
     run_id: int | None = None
     if req.save:
@@ -75,7 +78,7 @@ def _run_and_save(db: Session, req: BacktestRequest) -> dict[str, object]:
             symbol=out.symbol,
             kind=out.kind,
             name=out.strategy_name,
-            params=out.params,
+            params={**out.params, "execution_constraints": out.execution_constraints},
             start=out.start,
             end=out.end,
             fee=out.fee,
