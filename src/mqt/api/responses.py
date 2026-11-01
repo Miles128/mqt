@@ -414,6 +414,9 @@ class ComboResult(ResponseModel):
     last_window_ic: dict[str, float] | None = None
     hold_months: int | None = None
     three_state: bool | None = None
+    rebalance_mode: Literal["periodic", "event"] | None = None
+    confirm_periods: int | None = None
+    rebalance_count: int | None = None
     out_of_sample: ComboResult | None = None
     train_months: int | None = None
     stale_dropped: list[str] | None = None

@@ -71,6 +71,11 @@ class RegimeComboRequest(BaseModel):
     bear_keys: list[str] | None = Field(default=None, max_length=15)
     chop_keys: list[str] | None = Field(default=None, max_length=15)
     three_state: bool = Field(default=False)
+    rebalance_mode: Literal["periodic", "event"] = Field(
+        default="periodic",
+        description="periodic=每个截面日调仓（默认）；event=状态翻转且连续 confirm_periods 期确认后调仓",
+    )
+    confirm_periods: int = Field(default=4, ge=1, le=12, description="event 模式的状态确认期数")
     max_stocks: int = Field(default=5000, ge=50, le=5000)
     horizon: int = Field(default=20, ge=1, le=120)
     start: str = Field(default=DATA_START, pattern=r"^\d{8}$")
@@ -153,6 +158,8 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
     benchmark_stats: dict = {}
     index_fwd = _index_section_returns(db, panel, horizon, stats=benchmark_stats)
 
+    if req.rebalance_mode == "event" and not req.three_state:
+        raise ValueError("event 调仓模式仅支持三态 Regime")
     if req.three_state:
         chop_weights = combo_weights([r for r in report if r["factor"] in chop_keys])
         regime = regime_labels3(bench_df, band_pct=0.02, confirm_days=3)
@@ -174,6 +181,8 @@ def _compute_regime_combo(db: Session, req: RegimeComboRequest) -> dict[str, obj
             impact_k=req.impact_k,
             max_adv_pct=req.max_adv_pct,
             index_fwd=index_fwd,
+            rebalance_mode=req.rebalance_mode,
+            confirm_periods=req.confirm_periods,
         )
         result["chop_keys"] = chop_keys
         result["chop_weights"] = {k: round(v, 4) for k, v in chop_weights.items()}

@@ -1234,6 +1234,8 @@ export interface components {
             benchmark_kind?: ("total_return" | "price" | "unavailable") | null;
             /** Benchmark Symbol */
             benchmark_symbol?: string | null;
+            /** Confirm Periods */
+            confirm_periods?: number | null;
             /** Cost Model */
             cost_model?: {
                 [key: string]: number;
@@ -1265,6 +1267,10 @@ export interface components {
             /** Months */
             months: number;
             out_of_sample?: components["schemas"]["ComboResult"] | null;
+            /** Rebalance Count */
+            rebalance_count?: number | null;
+            /** Rebalance Mode */
+            rebalance_mode?: ("periodic" | "event") | null;
             /** Regime Counts */
             regime_counts?: {
                 [key: string]: number;
@@ -3048,6 +3054,12 @@ export interface components {
             /** Chop Keys */
             chop_keys?: string[] | null;
             /**
+             * Confirm Periods
+             * @description event 模式的状态确认期数
+             * @default 4
+             */
+            confirm_periods: number;
+            /**
              * Fee
              * @default 0.0003
              */
@@ -3081,6 +3093,13 @@ export interface components {
              * @default 5000
              */
             max_stocks: number;
+            /**
+             * Rebalance Mode
+             * @description periodic=每个截面日调仓（默认）；event=状态翻转且连续 confirm_periods 期确认后调仓
+             * @default periodic
+             * @enum {string}
+             */
+            rebalance_mode: "periodic" | "event";
             /**
              * Refresh
              * @default false

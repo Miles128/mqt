@@ -869,6 +869,17 @@
             ],
             "title": "Benchmark Symbol"
           },
+          "confirm_periods": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Periods"
+          },
           "cost_model": {
             "anyOf": [
               {
@@ -1017,6 +1028,32 @@
                 "type": "null"
               }
             ]
+          },
+          "rebalance_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebalance Count"
+          },
+          "rebalance_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periodic",
+                  "event"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebalance Mode"
           },
           "regime_counts": {
             "anyOf": [
@@ -6104,6 +6141,14 @@
             ],
             "title": "Chop Keys"
           },
+          "confirm_periods": {
+            "default": 4,
+            "description": "event 模式的状态确认期数",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Confirm Periods",
+            "type": "integer"
+          },
           "fee": {
             "default": 0.0003,
             "maximum": 0.01,
@@ -6151,6 +6196,16 @@
             "minimum": 50.0,
             "title": "Max Stocks",
             "type": "integer"
+          },
+          "rebalance_mode": {
+            "default": "periodic",
+            "description": "periodic=每个截面日调仓（默认）；event=状态翻转且连续 confirm_periods 期确认后调仓",
+            "enum": [
+              "periodic",
+              "event"
+            ],
+            "title": "Rebalance Mode",
+            "type": "string"
           },
           "refresh": {
             "default": false,

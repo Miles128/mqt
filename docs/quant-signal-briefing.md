@@ -1183,3 +1183,16 @@ sump20/sump30），本质是一个低波动单因子押注；2024-2026 低波动
    容量约束，再决定是否进入模拟盘。
 
 脚本：`scripts/risk_overlay_study.py`（依赖 `scripts/event_crash_study.py`）。
+
+### 20.4 落地状态
+
+事件+4 已做成回测 API 的可选模式，不改变生产默认：
+
+```json
+{"three_state": true, "freq": "W", "rebalance_mode": "event", "confirm_periods": 4}
+```
+
+- 默认 `rebalance_mode="periodic"`，老调用方行为不变；
+- 事件模式只在状态翻转且连续 N 期确认后调仓，其余截面继续持有；
+- 单元测试锁定：6 期合成样本、confirm=2 时只调仓 2 次，持有期换手为 0；
+- 未接入首页/模拟盘，等容量与执行成本验证完再决定。

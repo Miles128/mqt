@@ -227,12 +227,19 @@ def regime_combo3(
     impact_k: float = IMPACT_K,
     max_adv_pct: float = 0.0,
     index_fwd: dict | None = None,
+    rebalance_mode: str = "periodic",
+    confirm_periods: int = 4,
 ) -> dict[str, object]:
     """三态 regime 轮动组合：bull/chop/bear 各用一套因子集。
 
-    与 regime_combo 同构，仅把 0/1 扩展为三态（regime 值取 bull/chop/bear
-    字符串）。chop 态用中性权重集（低波动+流动性+价值），轻仓防御。
+    rebalance_mode="periodic"（默认）：每个截面日都调仓，保持既有月频口径。
+    rebalance_mode="event"：只在状态翻转且连续 confirm_periods 期确认后调仓，
+    其余截面日继续持有，收益用持仓票当期的 fwd_ret 计算。
     """
+    if rebalance_mode not in {"periodic", "event"}:
+        raise ValueError(f"未知调仓模式: {rebalance_mode}")
+    if confirm_periods < 1:
+        raise ValueError("confirm_periods 必须 >= 1")
     wide = panel.copy()
     if "fwd_ret" not in wide.columns or "date" not in wide.columns or "symbol" not in wide.columns:
         raise ValueError("面板缺少 date/symbol/fwd_ret 列")
@@ -241,11 +248,20 @@ def regime_combo3(
     if missing:
         raise ValueError(f"面板缺少因子列: {missing}")
 
-    states = {"bull": (bull_keys, bull_weights), "chop": (chop_keys, chop_weights), "bear": (bear_keys, bear_weights)}
+    states = {
+        "bull": (bull_keys, bull_weights),
+        "chop": (chop_keys, chop_weights),
+        "bear": (bear_keys, bear_weights),
+    }
     dates = sorted(wide["date"].unique())
     prev_held: set[str] = set()
+    held_symbols: list[str] = []
+    current_state: str | None = None
+    pending_state: str | None = None
+    pending_count = 0
+    rebalance_count = 0
+    last_detail: dict[str, dict[str, object]] = {}
     monthly_rows: list[dict[str, object]] = []
-    last_context: tuple[pd.DataFrame, list[str], dict[str, float], list[str]] | None = None
     combo_rets: list[float] = []
     bench_rets: list[float] = []
     index_rets: list[float] = []
@@ -263,27 +279,51 @@ def regime_combo3(
         if len(group) < top_k:
             skipped += 1
             continue
-        score = _monthly_score(group, factor_keys, weights)
-        section = group  # 完整截面（算法分明细的分位口径）
-        group = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
-        group = capacity_limit(
-            group, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
-        )
-        if len(group) < top_k:
-            skipped += 1
-            continue
-        picked = group.sort_values("score", ascending=False).head(top_k)
+
+        do_rebalance = rebalance_mode == "periodic"
+        if rebalance_mode == "event":
+            if not held_symbols:
+                do_rebalance = True
+            elif regime_val != current_state:
+                pending_count = pending_count + 1 if pending_state == regime_val else 1
+                pending_state = regime_val
+                do_rebalance = pending_count >= confirm_periods
+            else:
+                pending_state, pending_count = None, 0
+
+        cost = 0.0
+        turnover = 0.0
+        if do_rebalance:
+            score = _monthly_score(group, factor_keys, weights)
+            section = group  # 完整截面（算法分明细的分位口径）
+            work = group.assign(score=score).dropna(subset=["score", "fwd_ret"])
+            work = capacity_limit(
+                work, account_size=account_size, top_k=top_k, max_adv_pct=max_adv_pct
+            )
+            if len(work) < top_k:
+                skipped += 1
+                continue
+            picked = work.sort_values("score", ascending=False).head(top_k)
+            held_symbols = [str(s) for s in picked["symbol"]]
+            held = set(held_symbols)
+            overlap = len(prev_held & held)
+            turnover = 1.0 - overlap / max(len(prev_held), 1) if prev_held else 1.0
+            prev_held = held
+            turnover_total += turnover
+            combo = float(picked["fwd_ret"].mean())
+            impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
+            cost = turnover_cost(turnover, fee, slippage, stamp, impact)
+            current_state = regime_val
+            rebalance_count += 1
+            last_detail = score_breakdown(section, factor_keys, weights, held_symbols[:10])
+        else:
+            rows = group[group["symbol"].isin(held_symbols)].dropna(subset=["fwd_ret"])
+            if rows.empty:
+                skipped += 1
+                continue
+            combo = float(rows["fwd_ret"].mean())
+
         bench = float(wide[wide["date"] == day]["fwd_ret"].mean())
-        held = set(picked["symbol"].tolist())
-        overlap = len(prev_held & held)
-        turnover = 1.0 - overlap / max(len(prev_held), 1) if prev_held else 1.0
-        prev_held = held
-        turnover_total += turnover
-        combo = float(picked["fwd_ret"].mean())
-        impact = section_impact(picked, account_size=account_size, top_k=top_k, k=impact_k)
-        cost = turnover_cost(turnover, fee, slippage, stamp, impact)
-        combo_rets.append(combo - cost)
-        bench_rets.append(bench)
         idx_ret = _index_ret(index_fwd, day)
         if index_fwd is not None:
             index_rets.append(idx_ret if idx_ret is not None else float("nan"))
@@ -297,17 +337,15 @@ def regime_combo3(
                 "index": round(idx_ret, 6) if idx_ret is not None else None,
                 "turnover": round(turnover, 4),
                 "cost": round(cost, 6),
-                "top": [str(s) for s in picked["symbol"].head(10)],
+                "top": held_symbols[:10],
+                "detail": last_detail if last_detail else {},
             }
         )
-        last_context = (section, factor_keys, weights, [str(s) for s in picked["symbol"].head(10)])
+        combo_rets.append(combo - cost)
+        bench_rets.append(bench)
 
     if not combo_rets:
         raise ValueError("无可回测期：regime 数据与截面日期无重叠")
-    if last_context is not None and monthly_rows:
-        # 最新一期选股的算法分明细（逐因子贡献之和 = 算法分，供界面展示怎么算）
-        grp, keys, wts, syms = last_context
-        monthly_rows[-1]["detail"] = score_breakdown(grp, keys, wts, syms)
     equity = np.cumprod([1.0 + r for r in combo_rets])
     bench_equity = np.cumprod([1.0 + r for r in bench_rets])
     metrics = _metrics(combo_rets, bench_rets, index_rets if index_fwd is not None else None, periods_per_year=periods_per_year)
@@ -316,6 +354,9 @@ def regime_combo3(
         "months": len(combo_rets),
         "skipped_months": skipped,
         "regime_counts": regime_counts,
+        "rebalance_mode": rebalance_mode,
+        "confirm_periods": confirm_periods,
+        "rebalance_count": rebalance_count,
         "cost_model": cost_model(account_size, impact_k, stamp),
         "capacity_model": {"max_adv_pct": float(max_adv_pct)},
         "metrics": metrics,

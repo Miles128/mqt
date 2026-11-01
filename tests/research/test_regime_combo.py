@@ -199,3 +199,29 @@ def test_index_is_aligned_and_partial_coverage_never_becomes_zero(three_state):
     assert partial["metrics"]["excess_vs_index"] is None
     assert partial["metrics"]["index_coverage"] == pytest.approx(5 / 6)
     assert monthly_grid_metrics(partial["monthly"])["excess_vs_index"] is None
+
+
+def test_regime_combo3_event_mode_holds_between_confirmed_flips() -> None:
+    panel = _panel().assign(chop=lambda d: d["bull"])
+    dates = pd.to_datetime(panel["date"].unique())
+    regime = pd.Series(["chop", "chop", "bull", "bull", "bull", "bear"], index=dates, dtype=object)
+    result = regime_combo3(
+        panel,
+        bull_keys=["bull"],
+        chop_keys=["chop"],
+        bear_keys=["bear"],
+        bull_weights={"bull": 1.0},
+        chop_weights={"chop": 1.0},
+        bear_weights={"bear": -1.0},
+        regime=regime,
+        top_k=10,
+        fee=0.0,
+        slippage=0.0,
+        rebalance_mode="event",
+        confirm_periods=2,
+    )
+    assert result["rebalance_mode"] == "event"
+    # 首期建仓；牛市连续 2 期确认后换一次；熊市只出现 1 期不确认
+    assert result["rebalance_count"] == 2
+    assert result["months"] == 6
+    assert sum(1 for row in result["monthly"] if row["turnover"] == 0) >= 3
