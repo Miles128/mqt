@@ -5313,3 +5313,30 @@ small {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* 首页一键操作 */
+.ov-topline-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quick-actions .btn {
+  white-space: nowrap;
+}
+@media (max-width: 780px) {
+  .ov-topline-right {
+    width: 100%;
+  }
+  .quick-actions {
+    width: 100%;
+  }
+  .quick-actions .btn {
+    flex: 1;
+  }
+}

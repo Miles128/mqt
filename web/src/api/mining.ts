@@ -20,6 +20,9 @@ export function comboBacktest(req: {
   top_k?: number;
   fee?: number;
   slippage?: number;
+  train_frac?: number | null;
+  account_size?: number;
+  fundamental_cols?: string[];
   refresh?: boolean;
   async_run?: true;
 }): Promise<components["schemas"]["TaskStarted"]> {
@@ -91,6 +94,7 @@ export function factorOrtho(req: {
 }
 
 export function regimeCombo(req: {
+  freq?: "D" | "W" | "M";
   three_state?: boolean;
   max_stocks?: number;
   horizon?: number;
@@ -99,6 +103,7 @@ export function regimeCombo(req: {
   fee?: number;
   slippage?: number;
   train_frac?: number | null;
+  account_size?: number;
   refresh?: boolean;
 }): Promise<components["schemas"]["TaskStarted"]> {
   return postTask("/api/v1/research/regime-combo", req);
@@ -116,6 +121,7 @@ export function timingCombo(req: {
   mode?: "ic" | "icir";
   vote?: boolean;
   train_frac?: number | null;
+  account_size?: number;
   refresh?: boolean;
   hold_months?: number;
   market?: "A" | "HK";

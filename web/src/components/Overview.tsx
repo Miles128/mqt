@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getResearchOverview, type ResearchOverview } from "../api";
+import { QuickActions } from "./QuickActions";
 import { Sparkline } from "./Sparkline";
 
 const pct = (value: number | null | undefined, digits = 1, signed = true) => {
@@ -198,11 +199,14 @@ export function Overview({
     <div className="ov ov-compact">
       <div className="ov-topline">
         <div className="eyebrow">今日决策 · 三态轮动</div>
-        <div className="ov-topline-meta">
-          <span className={`dot ${data.verdict.tone}`} />
-          <span>数据截至 {data.regime.as_of ?? data.data.last_date ?? "—"}</span>
-          <span className="sep">·</span>
-          <span>覆盖 {data.data.symbols.toLocaleString()} 只股票</span>
+        <div className="ov-topline-right">
+          <div className="ov-topline-meta">
+            <span className={`dot ${data.verdict.tone}`} />
+            <span>数据截至 {data.regime.as_of ?? data.data.last_date ?? "—"}</span>
+            <span className="sep">·</span>
+            <span>覆盖 {data.data.symbols.toLocaleString()} 只股票</span>
+          </div>
+          <QuickActions onError={onError} />
         </div>
       </div>
 
