@@ -3,7 +3,7 @@
 覆盖：
 - _download_one：数据新鲜时跳过网络请求；过期时仅从 last_date+1 起补尾巴
 - upsert_bars：只插缺失/原地修正，不删缓存行（revision 令牌照常 bump）
-- post_download_maintenance：只统计上报死缓存，不删除
+- post_download_maintenance：自动删除旧方案死缓存并保留最近指纹
 - refresh_total_return_benchmark：upsert 合并，不再 delete+insert
 """
 
@@ -107,8 +107,8 @@ def test_upsert_does_not_delete_cache(tmp_db) -> None:
     assert tmp_db.query(Bar).filter_by(symbol="C").count() == 2
 
 
-def test_post_maintenance_reports_without_deleting(tmp_db, monkeypatch, tmp_path) -> None:
-    """自动维护只统计不上报删除；死缓存保留。"""
+def test_post_maintenance_prunes_legacy_cache(tmp_db, monkeypatch, tmp_path) -> None:
+    """自动维护删除旧方案死缓存。"""
     from mqt.data import maintenance as m
 
     tmp_db.add(FactorPanelCache(params_fp="oldfp", symbol="C", start="20080101",
@@ -117,8 +117,8 @@ def test_post_maintenance_reports_without_deleting(tmp_db, monkeypatch, tmp_path
     monkeypatch.setattr("mqt.data.parquet_store.export_all",
                         lambda *a, **k: {"tables": []})
     out = m.post_download_maintenance(str(tmp_path / "x.db"), current_start="20140101")
-    assert out["legacy_cache"]["legacy_rows"] == 1  # 上报
-    assert tmp_db.query(FactorPanelCache).count() == 1  # 未删除
+    assert out["cache_prune"]["legacy"]["removed_rows"] == 1
+    assert tmp_db.query(FactorPanelCache).count() == 0
 
 
 def test_benchmark_upsert_merges(tmp_db, monkeypatch) -> None:

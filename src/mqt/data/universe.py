@@ -310,9 +310,9 @@ def _run_post_maintenance(label: str) -> None:
         db_path = _DATABASE_URL.replace("sqlite:///", "")
         result = post_download_maintenance(db_path, current_start=DATA_START)
         logger.info(
-            "%s 后维护: 清理死缓存 %s 行, Parquet %s",
+            "%s 后维护: 淘汰缓存 %s 行, Parquet %s",
             label,
-            result.get("legacy_cache", {}).get("removed_rows"),
+            result.get("cache_prune", {}).get("removed_rows"),
             [t.get("rows") for t in result.get("parquet", {}).get("tables", [])],
         )
     except Exception as exc:  # noqa: BLE001

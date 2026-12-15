@@ -197,6 +197,17 @@ def prune_legacy_cache(db: Session, *, current_start: str) -> dict[str, Any]:
     return {"removed_rows": removed, "current_start": current_start}
 
 
+def maintain_panel_cache(db: Session, *, current_start: str, keep: int) -> dict[str, Any]:
+    """自动维护：删旧方案死缓存 + 按写入时间保留最近 keep 个指纹。"""
+    legacy = prune_legacy_cache(db, current_start=current_start)
+    evicted = prune_panel_cache(db, keep=keep)
+    return {
+        "legacy": legacy,
+        "evicted": evicted,
+        "removed_rows": legacy["removed_rows"] + evicted["removed_rows"],
+    }
+
+
 def freelist_ratio(db: Session) -> float:
     """空闲页占比（判断是否需要 VACUUM 的廉价指标）。"""
     page_count = db.execute(text("PRAGMA page_count")).scalar() or 0
@@ -207,20 +218,22 @@ def freelist_ratio(db: Session) -> float:
 def post_download_maintenance(
     db_path: str, *, current_start: str, do_vacuum: bool = False
 ) -> dict[str, Any]:
-    """下载完成后的自动维护：统计死缓存数量 + 重导 Parquet（可选 VACUUM）。
+    """下载完成后的自动维护：淘汰旧研究缓存 + 重导 Parquet（可选 VACUUM）。
 
-    数据政策（merge-only）：自动流程**只报告、不删除**。死缓存（start !=
-    当前起点）仅计数上报，由用户显式执行 `mqt compact` 清理。
+    - 缓存：删除旧方案死缓存，并按写入时间保留最近 `panel_cache_keep()` 个指纹；
     - Parquet 重导保证分析层与仓库同步（读取路径据此切 Parquet/SQLite）；
     - VACUUM 默认关闭（需独占锁，运行期可能阻塞 API），仅显式开启时执行，
       且仅在空闲页占比 > 15% 时才做，避免无谓的全库重写。
     """
+    from mqt.config import panel_cache_keep
     from mqt.db.session import SessionLocal
 
     out: dict[str, Any] = {}
     session = SessionLocal()
     try:
-        out["legacy_cache"] = count_legacy_cache(session, current_start=current_start)
+        out["cache_prune"] = maintain_panel_cache(
+            session, current_start=current_start, keep=panel_cache_keep()
+        )
         out["cache"] = cache_stats(session)
         out["freelist_ratio"] = freelist_ratio(session)
         if do_vacuum and out["freelist_ratio"] > 0.15:

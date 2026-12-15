@@ -106,16 +106,15 @@ def _compact(vacuum: bool, keep_cache: int) -> None:
         cache_stats,
         compact,
         freelist_ratio,
-        prune_legacy_cache,
-        prune_panel_cache,
+        maintain_panel_cache,
     )
 
     init_db()
     db = get_session()
     try:
         before = cache_stats(db)
-        legacy = prune_legacy_cache(db, current_start=DATA_START)
-        evicted = prune_panel_cache(db, keep=keep_cache)
+        cache = maintain_panel_cache(db, current_start=DATA_START, keep=keep_cache)
+        legacy, evicted = cache["legacy"], cache["evicted"]
         result = compact(db, vacuum=vacuum)
         after = cache_stats(db)
         print(f"研究缓存: {before['fingerprints']} 指纹 / {before['blob_mb']} MB → "

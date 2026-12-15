@@ -86,6 +86,11 @@ def panel_cache_budget_mb() -> int:
     return _int_env("MQT_PANEL_CACHE_MB", 2000, 0, 100_000)
 
 
+def panel_cache_keep() -> int:
+    """自动维护保留的最近缓存指纹数（按写入时间）。"""
+    return _int_env("MQT_PANEL_CACHE_KEEP", 4, 1, 100)
+
+
 # ── 存储 ─────────────────────────────────────────────────
 def parquet_dir() -> Path:
     """Parquet 输出目录（可由 mqt export-parquet 重建）。"""

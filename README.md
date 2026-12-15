@@ -194,3 +194,22 @@ cd web && npm run build
 研究服务保留请求选出的股票池，修复 `max_stocks=5000` 被内部默认值截成 3000 的问题。缓存内存预算按 float64 及收益列估算；默认月频大面板的存储和读取量会增加。
 
 v7 双态/三态组合加入指数收益对照；全收益指数读取使用 `adjust=none`，结果标明实际使用的基准。指数缺期时不计算年化超额，真实零收益保留。旧研究结论需按新口径重跑。测试与固定快照复现见 [研究正确性验收](docs/research-correctness-2026-10-08.md)。
+
+## Metron 联动（模型选择后端）
+
+MQT 负责数据与回测，Metron 负责回答「这批因子里哪个模型最稳健、是不是搜出来的运气」。
+两边 pandas 版本不同（MQT 3.x / Metron 2.x），通过 subprocess + CSV/JSON 隔离，不互相 import。
+
+```bash
+# 从真实因子面板跑一次 Metron 模型选择，报告写入 data/research-evidence/metron-<name>/
+uv run python scripts/metron_select.py --factors mom reversal --start 2022-01-01 --name my_check
+
+# Python API：自定义表达式驱动的特征集
+from mqt.research.expr_to_metron import run_expr_metron
+result = run_expr_metron(panel, expressions=["mom", "rank(close)"], name="expr_select")
+```
+
+- `src/mqt/research/metron_bridge.py`：面板 → Metron 契约映射，硬隔离 fwd_ret/执行元数据不进特征。
+- `src/mqt/research/expr_to_metron.py`：MQT 表达式引擎 → Metron 特征集，带准入检查（常量/共线/缺失）。
+- 未到期标签自动丢弃；极端收益只告警不裁剪。
+- 需要 Metron 在 `~/Documents/My Projects/Metron`，或用 `METRON_ROOT` / `METRON_PYTHON` 环境变量覆盖。
