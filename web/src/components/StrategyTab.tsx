@@ -46,7 +46,11 @@ export function StrategyTab({
         </button>
       </nav>
       {sub === "builtin" && (
-        <div className="strategy-grid">
+        <>
+          <p className="studio-note">
+            点击卡片选择策略，然后到「看盘与回测」调整参数并运行；自定义策略可在「我保存的」直接回测。
+          </p>
+          <div className="strategy-grid">
           {strategies.map((s) => (
             <button
               key={s.kind}
@@ -58,7 +62,8 @@ export function StrategyTab({
               <div className="strategy-kind">{s.kind}</div>
             </button>
           ))}
-        </div>
+          </div>
+        </>
       )}
       {sub === "mine" && (
         <MyStrategies
