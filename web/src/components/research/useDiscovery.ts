@@ -35,6 +35,7 @@ onFactorAdded: () => Promise<void>; }) {
         description: `因子发现于 ${current}（${c.template} 模板）`,
       });
       await onFactorAdded();
+      onError(`已保存因子 ${key}`);
     } catch (e) {
       onError((e as Error).message);
     }

@@ -154,3 +154,7 @@ export function lhbIc(req: {
 export function getLearnedFactors(): Promise<components["schemas"]["LearnedFactorsResponse"]> {
   return request("/api/v1/research/learned-factors");
 }
+
+export function deleteLearnedFactor(id: number): Promise<void> {
+  return request(`/api/v1/research/learned-factors/${id}`, { method: "DELETE" });
+}

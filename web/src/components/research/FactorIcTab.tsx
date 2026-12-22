@@ -58,7 +58,7 @@ export function FactorIcTab({ current, onError }: {
               </div>
             </div>
           </div>
-          <LineChart title={`IC 滚动曲线（窗口 20）· ${current}`} series={[{ name: "IC", data: report.ic_series, color: "#3b9eff" }]} />
+          <LineChart title={`IC 滚动曲线（窗口 20）· ${current}`} series={[{ name: "IC", data: report.ic_series, color: "var(--accent)" }]} />
           <div className="chart-card">
             <div className="chart-card-title">分层收益（Q0 最低 → Q4 最高）</div>
             <div className="quantile-bars">
