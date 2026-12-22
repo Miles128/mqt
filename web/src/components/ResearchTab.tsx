@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { type FactorInfo, type MlModelInfo } from "../api";
+import { FactorLib } from "./CustomStrategies";
 import { DeepTab } from "./research/DeepTab";
 import { FactorIcTab } from "./research/FactorIcTab";
 import { DiscoveryTab } from "./research/DiscoveryTab";
@@ -14,7 +15,7 @@ import { RefineTab } from "./research/RefineTab";
 import { RotationTab } from "./research/RotationTab";
 import { TimingTab } from "./research/TimingTab";
 
-type LabKey = "factors" | "timing" | "models" | "rotation" | "metron";
+type LabKey = "factors" | "timing" | "models" | "rotation";
 
 const TABS: { key: LabKey; label: string; desc: string }[] = [
   {
@@ -29,18 +30,13 @@ const TABS: { key: LabKey; label: string; desc: string }[] = [
   },
   {
     key: "models",
-    label: "AI 模型与龙虎榜",
-    desc: "训练机器学习 / 深度学习预测模型，或检验龙虎榜大资金席位信号",
+    label: "模型与验证",
+    desc: "训练机器学习 / 深度学习预测模型、管理学习因子，检验龙虎榜席位与 Metron 外部模型选择",
   },
   {
     key: "rotation",
     label: "行业板块轮动",
     desc: "查看各行业板块动量、相对沪深 300 强度与反转排名，并刷新板块行情数据",
-  },
-  {
-    key: "metron",
-    label: "Metron 验证",
-    desc: "调用本地 Metron 做受约束的模型选择与闭环 walk-forward 验证（需配置 Metron 环境）",
   },
 ];
 
@@ -86,6 +82,10 @@ export function ResearchTab({
           <div className="subtab-scroll">
             <MiningTab onError={onError} />
             <details className="advanced-block">
+              <summary>因子库管理（{factors.length} 个因子 · 新建 / 预览 / 删除）</summary>
+              <FactorLib factors={factors} current={current} onChange={onReloadFactors} onError={onError} />
+            </details>
+            <details className="advanced-block">
               <summary>进阶工具：单股因子发现 · 假信号净化 · 单因子检验（当前标的 {current}）</summary>
               <DiscoveryTab
                 current={current}
@@ -102,8 +102,6 @@ export function ResearchTab({
         {lab === "timing" && <TimingTab onError={onError} />}
 
         {lab === "rotation" && <RotationTab onError={onError} />}
-
-        {lab === "metron" && <MetronPanel onError={onError} />}
 
         {lab === "models" && (
           <div className="subtab-scroll">
@@ -128,6 +126,10 @@ export function ResearchTab({
             <details className="advanced-block">
               <summary>事件信号：东财龙虎榜席位净买入因子检验</summary>
               <LhbTab onError={onError} />
+            </details>
+            <details className="advanced-block">
+              <summary>Metron 稳健性验证（外部模型选择 / 闭环，需要本地 Metron 环境）</summary>
+              <MetronPanel onError={onError} />
             </details>
           </div>
         )}

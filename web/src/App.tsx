@@ -8,7 +8,6 @@ import {
   getMlModels,
   getStrategies,
   getWarehouseStatus,
-  rebalancePaper,
   refreshFundamentals as refreshFundamentalsApi,
   refreshSymbol,
   runBacktest,
@@ -19,9 +18,9 @@ import {
 import { BacktestPage } from "./components/BacktestPage";
 import { Glossary } from "./components/Glossary";
 import { Overview } from "./components/Overview";
+import { rebalancePaperAndCache } from "./paperActions";
 import { ResearchTab } from "./components/ResearchTab";
 import { Sidebar } from "./components/Sidebar";
-import { StrategyTab } from "./components/StrategyTab";
 import { SystemPanel } from "./components/SystemPanel";
 import { TradeWorkspace } from "./components/TradeWorkspace";
 
@@ -30,7 +29,6 @@ const TABS = [
   { key: "stock", label: "看盘与回测" },
   { key: "trade", label: "模拟盘与选股" },
   { key: "research", label: "因子实验室" },
-  { key: "studio", label: "策略与因子" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -44,7 +42,6 @@ export default function App() {
   const [systemOpen, setSystemOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [fundamentalNote, setFundamentalNote] = useState<string | null>(null);
 
   const [selectedKind, setSelectedKind] = useState<string | null>(null);
@@ -134,19 +131,6 @@ export default function App() {
       setError((e as Error).message);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleRefreshAll = async () => {
-    setRefreshing(true);
-    try {
-      for (const s of symbols.slice(0, 30)) await refreshSymbol(s.symbol);
-      await loadStatus();
-      await loadBars(current);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setRefreshing(false);
     }
   };
 
@@ -240,8 +224,7 @@ export default function App() {
     setScreenerSymbols(Object.keys(weights));
     setTab("trade");
     try {
-      const updated = await rebalancePaper(weights);
-      queryClient.setQueryData(["paper"], updated);
+      await rebalancePaperAndCache(queryClient, weights);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -298,8 +281,6 @@ export default function App() {
             current={current}
             onSelect={setCurrent}
             onAdd={handleAdd}
-            onRefreshAll={handleRefreshAll}
-            refreshing={refreshing}
           />
         )}
 
@@ -309,6 +290,7 @@ export default function App() {
               onError={setError}
               onInspectSymbol={handleInspectSymbol}
               onApplyPicksToPaper={(w) => void handleApplyPicksToPaper(w)}
+              onOpenResearch={() => setTab("research")}
             />
           )}
 
@@ -339,6 +321,8 @@ export default function App() {
               scanning={scanning}
               history={history}
               historyTotal={historyTotal}
+              onReloadStrategies={loadStrategies}
+              onError={setError}
               onLoadMoreHistory={() => setHistoryLimit((n) => Math.min(200, n + 20))}
               onSelect={setSelectedKind}
               onParamChange={(key, value) => setParams((p) => ({ ...p, [key]: value }))}
@@ -369,22 +353,6 @@ export default function App() {
               onPicks={setScreenerSymbols}
               onWeights={setPortfolioWeights}
               onInspectSymbol={handleInspectSymbol}
-              onError={setError}
-            />
-          )}
-
-          {tab === "studio" && (
-            <StrategyTab
-              strategies={strategies}
-              userStrategies={userStrategies}
-              factors={factors}
-              selectedKind={selectedKind}
-              current={current}
-              running={running}
-              onSelect={setSelectedKind}
-              onRun={(kind, params) => void executeBacktest(kind, params)}
-              onReloadStrategies={loadStrategies}
-              onReloadFactors={loadFactors}
               onError={setError}
             />
           )}

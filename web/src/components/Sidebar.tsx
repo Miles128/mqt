@@ -6,11 +6,9 @@ interface Props {
   current: string;
   onSelect: (symbol: string) => void;
   onAdd: (symbol: string) => Promise<void>;
-  onRefreshAll: () => Promise<void>;
-  refreshing: boolean;
 }
 
-export function Sidebar({ symbols, current, onSelect, onAdd, onRefreshAll, refreshing }: Props) {
+export function Sidebar({ symbols, current, onSelect, onAdd }: Props) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -50,14 +48,6 @@ export function Sidebar({ symbols, current, onSelect, onAdd, onRefreshAll, refre
     <aside className="sidebar">
       <div className="sidebar-head">
         <span className="sidebar-title">股票列表（{symbols.length.toLocaleString()}）</span>
-        <button
-          className="btn btn-ghost"
-          disabled={refreshing}
-          onClick={() => void onRefreshAll()}
-          title="增量更新列表内股票行情"
-        >
-          {refreshing ? "…" : "更新"}
-        </button>
       </div>
       <div className="sidebar-add">
         <input

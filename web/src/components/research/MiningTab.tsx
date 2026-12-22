@@ -4,7 +4,7 @@ import { CancelTaskButton } from "./CancelTaskButton";
 import { useMining } from "./useMining";
 
 export function MiningTab({ onError }: { onError: (msg: string) => void }) {
-  const { status, maxStocks, setMaxStocks, freq, setFreq, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, market, setMarket, busy, doRefreshUniverse, doDownload, doCancelDownload, doMine, doMl, doCombo, task, taskRunning, taskPct } = useMining({ onError });
+  const { status, maxStocks, setMaxStocks, freq, setFreq, horizon, setHorizon, start, setStart, fundamentalCols, setFundamentalCols, ranking, screened, staleCount, cacheInfo, mlResult, comboResult, topNFactors, setTopNFactors, topK, setTopK, fee, setFee, busy, doMine, doMl, doCombo } = useMining({ onError });
   return (
     <div className="subtab-scroll">
       <div className="card-form form">
@@ -12,42 +12,10 @@ export function MiningTab({ onError }: { onError: (msg: string) => void }) {
           <span className="muted small">
             A 股已入库 {status?.with_bars ?? 0}/{status?.total ?? 0}
             {` · 港股 ${status?.hk_with_bars ?? 0}/${status?.hk_total ?? 0}`}
-            {task && taskRunning && ` · 下载中 ${taskPct}%（${task.done}/${task.total}）`}
-            {status?.auto_sync?.enabled && !task && taskRunning && " · 自动同步开"}
+            {status?.auto_sync?.enabled && ` · 自动同步开${status.auto_sync.last_success ? `（上次 ${status.auto_sync.last_success}）` : ""}`}
           </span>
         </div>
-        {task && taskRunning && (
-          <div className="progress-track">
-            <div className="progress-fill" style={{ width: `${taskPct}%` }} />
-          </div>
-        )}
-        <details className="advanced-block">
-          <summary>数据维护：刷新股票池 / 下载或更新行情</summary>
-          <div className="form-row">
-            <label className="field">
-              <span className="field-label">市场</span>
-              <select value={market} onChange={(e) => setMarket(e.target.value as "A" | "HK")}>
-                <option value="A">A 股</option>
-                <option value="HK">港股</option>
-              </select>
-            </label>
-            <button className="btn btn-ghost" disabled={busy !== null} onClick={() => void doRefreshUniverse()}>
-              {busy === "universe" ? "刷新中…" : market === "HK" ? "刷新港股池" : "刷新股票池"}
-            </button>
-            <button className="btn btn-ghost" disabled={busy !== null || taskRunning} onClick={() => void doDownload("update")}>
-              增量更新行情
-            </button>
-            <button className="btn" disabled={busy !== null || taskRunning} onClick={() => void doDownload("missing")}>
-              {taskRunning ? "下载中…" : market === "HK" ? "下载港股日线" : "下载全市场日线"}
-            </button>
-            {taskRunning && (
-              <button className="btn btn-ghost" onClick={() => void doCancelDownload()}>
-                取消下载
-              </button>
-            )}
-          </div>
-        </details>
-        {task && !taskRunning && task.message && <div className="muted small">{task.message}</div>}
+        <div className="muted small">数据下载与维护已统一到顶栏「数据与系统」。</div>
       </div>
 
       <div className="card-form form">

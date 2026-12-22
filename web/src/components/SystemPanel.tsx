@@ -12,9 +12,13 @@ import {
   getSystemSchema,
   refreshSystemBenchmark,
   refreshSystemConstituents,
-  startFinancialDownload,
 } from "../api";
-import { pollMarketTask } from "../marketTask";
+import {
+  downloadFinancialData,
+  downloadMarketData,
+  refreshMarketUniverse,
+  updateDailyData,
+} from "../dataUpdate";
 
 const levelIcon: Record<string, string> = { ok: "✓", warn: "⚠", error: "✗" };
 
@@ -22,6 +26,7 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [dataMarket, setDataMarket] = useState<"A" | "HK">("A");
 
   const doctor = useQuery({ queryKey: ["system-doctor"], queryFn: getSystemDoctor, enabled: open });
   const schema = useQuery({ queryKey: ["system-schema"], queryFn: getSystemSchema, enabled: open });
@@ -131,23 +136,16 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
             {busy === "备份" ? "备份中…" : "创建备份"}
           </button>
           <button
-            className="btn"
+            className="btn btn-solid"
             disabled={busy !== null}
             onClick={() =>
-              void run("财务下载", async () => {
-                const started = await startFinancialDownload(6, "20140101");
-                const taskId = started.task?.id;
-                if (taskId == null) return "全市场财务下载任务已启动";
-                const task = await pollMarketTask(taskId, (t) => {
-                  const pct = t.total > 0 ? Math.round((t.done / t.total) * 100) : 0;
-                  setNote(`全市场财务下载 ${pct}%（${t.done}/${t.total}）`);
-                });
-                if (task.status === "failed") throw new Error(task.message || "财务下载失败");
-                return `全市场财务下载完成（${task.done}/${task.total}）`;
+              void run("每日更新", async () => {
+                await updateDailyData((message) => setNote(message));
+                return "一键每日更新完成（股票池 / 日线 / 龙虎榜 / 估值）";
               })
             }
           >
-            {busy === "财务下载" ? "下载中…" : "下载全市场财务"}
+            {busy === "每日更新" ? "更新中…" : "一键每日更新（A 股）"}
           </button>
           <button
             className="btn"
@@ -207,6 +205,55 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
         </div>
 
         {note && <div className="system-note">{note}</div>}
+
+        <section className="system-section">
+          <div className="list-head">
+            <h3>行情与数据下载</h3>
+            <label className="field system-market">
+              <span className="field-label">市场</span>
+              <select value={dataMarket} onChange={(e) => setDataMarket(e.target.value as "A" | "HK")}>
+                <option value="A">A 股</option>
+                <option value="HK">港股</option>
+              </select>
+            </label>
+          </div>
+          <div className="system-actions">
+            <button
+              className="btn"
+              disabled={busy !== null}
+              onClick={() =>
+                void run("刷新股票池", () => refreshMarketUniverse(dataMarket, setNote))
+              }
+            >
+              {busy === "刷新股票池" ? "刷新中…" : `刷新${dataMarket === "HK" ? "港股" : "A 股"}股票池`}
+            </button>
+            <button
+              className="btn"
+              disabled={busy !== null}
+              onClick={() =>
+                void run("增量行情", () => downloadMarketData("update", dataMarket, setNote))
+              }
+            >
+              {busy === "增量行情" ? "更新中…" : "增量更新行情"}
+            </button>
+            <button
+              className="btn"
+              disabled={busy !== null}
+              onClick={() =>
+                void run("缺失日线", () => downloadMarketData("missing", dataMarket, setNote))
+              }
+            >
+              {busy === "缺失日线" ? "下载中…" : "下载缺失日线"}
+            </button>
+            <button
+              className="btn"
+              disabled={busy !== null}
+              onClick={() => void run("财务下载", () => downloadFinancialData(setNote))}
+            >
+              {busy === "财务下载" ? "下载中…" : "下载全市场财务"}
+            </button>
+          </div>
+        </section>
 
         <section className="system-section">
           <div className="list-head">
