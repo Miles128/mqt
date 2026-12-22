@@ -36,6 +36,13 @@ export function startMarketDownload(
   return request("/api/v1/market/download", jsonInit("POST", { workers, mode, market }));
 }
 
+export function startFinancialDownload(
+  workers = 6,
+  start = "20140101",
+): Promise<components["schemas"]["MarketTaskResponse"]> {
+  return request("/api/v1/market/download/financial", jsonInit("POST", { workers, start }), 60_000);
+}
+
 export function startLhbDownload(
   workers = 2,
   start = "20210101",
