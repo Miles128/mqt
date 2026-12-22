@@ -10,11 +10,9 @@ PRD 见 `.prd/PRD.md`。
 | --- | --- |
 | ![今日建议](docs/screenshots/today.png) | ![看盘与回测](docs/screenshots/stock.png) |
 
-| 因子实验室 | 策略与因子 |
+| 因子实验室 | 数据与系统 |
 | --- | --- |
-| ![因子实验室](docs/screenshots/research.png) | ![策略与因子](docs/screenshots/studio-factors.png) |
-
-![数据与系统](docs/screenshots/system.png)
+| ![因子实验室](docs/screenshots/research.png) | ![数据与系统](docs/screenshots/system.png) |
 
 ## 快速开始
 
