@@ -22,6 +22,7 @@ import { Overview } from "./components/Overview";
 import { ResearchTab } from "./components/ResearchTab";
 import { Sidebar } from "./components/Sidebar";
 import { StrategyTab } from "./components/StrategyTab";
+import { SystemPanel } from "./components/SystemPanel";
 import { TradeWorkspace } from "./components/TradeWorkspace";
 
 const TABS = [
@@ -40,6 +41,7 @@ export default function App() {
   const [mas, setMas] = useState<number[]>([5, 10, 20]);
   const [tab, setTab] = useState<TabKey>("today");
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -279,6 +281,9 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          <button className="topbar-link" onClick={() => setSystemOpen(true)}>
+            数据与系统
+          </button>
           <button className="topbar-link" onClick={() => setGlossaryOpen(true)}>
             白话术语表
           </button>
@@ -403,6 +408,7 @@ export default function App() {
       </div>
 
       <Glossary open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+      <SystemPanel open={systemOpen} onClose={() => setSystemOpen(false)} />
 
       {error && tab !== "today" && (
         <div className="toast-note" role="status">

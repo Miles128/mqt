@@ -293,6 +293,80 @@
         "title": "BacktestsResponse",
         "type": "object"
       },
+      "BackupCreateOut": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "mb": {
+            "title": "Mb",
+            "type": "number"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "mb",
+          "created_at"
+        ],
+        "title": "BackupCreateOut",
+        "type": "object"
+      },
+      "BackupFileOut": {
+        "properties": {
+          "mb": {
+            "title": "Mb",
+            "type": "number"
+          },
+          "modified_at": {
+            "title": "Modified At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "mb",
+          "modified_at"
+        ],
+        "title": "BackupFileOut",
+        "type": "object"
+      },
+      "BackupListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BackupFileOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BackupListOut",
+        "type": "object"
+      },
       "BarOut": {
         "properties": {
           "adjust": {
@@ -426,6 +500,56 @@
           "status"
         ],
         "title": "BarsRefreshOut",
+        "type": "object"
+      },
+      "BenchmarkRefreshOut": {
+        "properties": {
+          "inserted": {
+            "title": "Inserted",
+            "type": "integer"
+          },
+          "last_date": {
+            "title": "Last Date",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "symbol",
+          "rows",
+          "inserted",
+          "updated",
+          "last_date",
+          "start"
+        ],
+        "title": "BenchmarkRefreshOut",
+        "type": "object"
+      },
+      "BenchmarkRefreshRequest": {
+        "properties": {
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "title": "BenchmarkRefreshRequest",
         "type": "object"
       },
       "BoardBar": {
@@ -666,6 +790,121 @@
           "boards"
         ],
         "title": "BoardsResponse",
+        "type": "object"
+      },
+      "CacheEntryOut": {
+        "properties": {
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "factors": {
+            "title": "Factors",
+            "type": "integer"
+          },
+          "last_bar_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Max"
+          },
+          "last_bar_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar Min"
+          },
+          "mb": {
+            "title": "Mb",
+            "type": "number"
+          },
+          "params_fp": {
+            "title": "Params Fp",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "params_fp",
+          "rows",
+          "mb",
+          "factors"
+        ],
+        "title": "CacheEntryOut",
+        "type": "object"
+      },
+      "CacheReportOut": {
+        "properties": {
+          "fingerprints": {
+            "items": {
+              "$ref": "#/components/schemas/CacheEntryOut"
+            },
+            "title": "Fingerprints",
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/CacheStatsOut"
+          }
+        },
+        "required": [
+          "stats",
+          "fingerprints"
+        ],
+        "title": "CacheReportOut",
+        "type": "object"
+      },
+      "CacheStatsOut": {
+        "properties": {
+          "blob_mb": {
+            "title": "Blob Mb",
+            "type": "number"
+          },
+          "fingerprints": {
+            "title": "Fingerprints",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fingerprints",
+          "rows",
+          "blob_mb"
+        ],
+        "title": "CacheStatsOut",
         "type": "object"
       },
       "ComboRequest": {
@@ -1424,6 +1663,158 @@
           "top"
         ],
         "title": "ComboResultMonthly",
+        "type": "object"
+      },
+      "CompactOut": {
+        "properties": {
+          "cache_evicted": {
+            "title": "Cache Evicted",
+            "type": "integer"
+          },
+          "cache_removed": {
+            "title": "Cache Removed",
+            "type": "integer"
+          },
+          "cache_stats": {
+            "$ref": "#/components/schemas/CacheStatsOut"
+          },
+          "main": {
+            "additionalProperties": true,
+            "title": "Main",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cache_removed",
+          "cache_evicted",
+          "cache_stats",
+          "main"
+        ],
+        "title": "CompactOut",
+        "type": "object"
+      },
+      "CompactRequest": {
+        "properties": {
+          "keep_cache": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Keep Cache",
+            "type": "integer"
+          },
+          "vacuum": {
+            "default": true,
+            "title": "Vacuum",
+            "type": "boolean"
+          }
+        },
+        "title": "CompactRequest",
+        "type": "object"
+      },
+      "ConstituentStatusOut": {
+        "properties": {
+          "first_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First As Of"
+          },
+          "index_code": {
+            "title": "Index Code",
+            "type": "string"
+          },
+          "last_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last As Of"
+          },
+          "latest_rows": {
+            "title": "Latest Rows",
+            "type": "integer"
+          },
+          "snapshots": {
+            "title": "Snapshots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index_code",
+          "snapshots",
+          "latest_rows"
+        ],
+        "title": "ConstituentStatusOut",
+        "type": "object"
+      },
+      "ConstituentsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConstituentStatusOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConstituentsOut",
+        "type": "object"
+      },
+      "ConstituentsRefreshOut": {
+        "properties": {
+          "indices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Indices",
+            "type": "array"
+          },
+          "snapshots": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Snapshots",
+            "type": "object"
+          }
+        },
+        "required": [
+          "snapshots",
+          "indices"
+        ],
+        "title": "ConstituentsRefreshOut",
+        "type": "object"
+      },
+      "ConstituentsRefreshRequest": {
+        "properties": {
+          "indices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indices"
+          }
+        },
+        "title": "ConstituentsRefreshRequest",
         "type": "object"
       },
       "CrossCacheInfo": {
@@ -2360,6 +2751,66 @@
           "candidates"
         ],
         "title": "DiscoveryResponse",
+        "type": "object"
+      },
+      "DoctorFinding": {
+        "properties": {
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "level"
+        ],
+        "title": "DoctorFinding",
+        "type": "object"
+      },
+      "DoctorOut": {
+        "properties": {
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/DoctorFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "findings"
+        ],
+        "title": "DoctorOut",
         "type": "object"
       },
       "DownloadRequest": {
@@ -5713,6 +6164,46 @@
         "title": "ParamScanResult",
         "type": "object"
       },
+      "ParquetExportOut": {
+        "properties": {
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "tables",
+          "meta"
+        ],
+        "title": "ParquetExportOut",
+        "type": "object"
+      },
+      "ParquetExportRequest": {
+        "properties": {
+          "start": {
+            "default": "20140101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "title": "ParquetExportRequest",
+        "type": "object"
+      },
       "PortfolioRequest": {
         "properties": {
           "lookback": {
@@ -6753,6 +7244,64 @@
           "kind"
         ],
         "title": "ScanRequest",
+        "type": "object"
+      },
+      "SchemaOut": {
+        "properties": {
+          "db_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Db Mb"
+          },
+          "freelist_pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freelist Pages"
+          },
+          "missing_core_tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Core Tables",
+            "type": "array"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "stored_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Version"
+          },
+          "tables": {
+            "title": "Tables",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "tables"
+        ],
+        "title": "SchemaOut",
         "type": "object"
       },
       "ScreenCondition": {
@@ -9583,6 +10132,318 @@
           }
         },
         "summary": "Delete Strategy"
+      }
+    },
+    "/api/v1/system/backup": {
+      "post": {
+        "operationId": "system_backup_api_v1_system_backup_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupCreateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Backup"
+      }
+    },
+    "/api/v1/system/backups": {
+      "get": {
+        "operationId": "system_backups_api_v1_system_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Backups"
+      }
+    },
+    "/api/v1/system/benchmark/refresh": {
+      "post": {
+        "operationId": "system_benchmark_refresh_api_v1_system_benchmark_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BenchmarkRefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkRefreshOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "System Benchmark Refresh"
+      }
+    },
+    "/api/v1/system/cache": {
+      "get": {
+        "operationId": "system_cache_api_v1_system_cache_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "System Cache"
+      }
+    },
+    "/api/v1/system/compact": {
+      "post": {
+        "operationId": "system_compact_api_v1_system_compact_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CompactRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompactOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "System Compact"
+      }
+    },
+    "/api/v1/system/constituents": {
+      "get": {
+        "operationId": "system_constituents_api_v1_system_constituents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstituentsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Constituents"
+      }
+    },
+    "/api/v1/system/constituents/refresh": {
+      "post": {
+        "operationId": "system_constituents_refresh_api_v1_system_constituents_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ConstituentsRefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstituentsRefreshOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "System Constituents Refresh"
+      }
+    },
+    "/api/v1/system/doctor": {
+      "get": {
+        "operationId": "system_doctor_api_v1_system_doctor_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Doctor"
+      }
+    },
+    "/api/v1/system/parquet/export": {
+      "post": {
+        "operationId": "system_parquet_export_api_v1_system_parquet_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ParquetExportRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParquetExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "System Parquet Export"
+      }
+    },
+    "/api/v1/system/schema": {
+      "get": {
+        "operationId": "system_schema_api_v1_system_schema_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Schema"
       }
     },
     "/health": {

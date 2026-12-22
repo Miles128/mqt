@@ -868,6 +868,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** System Backup */
+        post: operations["system_backup_api_v1_system_backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Backups */
+        get: operations["system_backups_api_v1_system_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/benchmark/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** System Benchmark Refresh */
+        post: operations["system_benchmark_refresh_api_v1_system_benchmark_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Cache */
+        get: operations["system_cache_api_v1_system_cache_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** System Compact */
+        post: operations["system_compact_api_v1_system_compact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/constituents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Constituents */
+        get: operations["system_constituents_api_v1_system_constituents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/constituents/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** System Constituents Refresh */
+        post: operations["system_constituents_refresh_api_v1_system_constituents_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Doctor */
+        get: operations["system_doctor_api_v1_system_doctor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/parquet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** System Parquet Export */
+        post: operations["system_parquet_export_api_v1_system_parquet_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System Schema */
+        get: operations["system_schema_api_v1_system_schema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -997,6 +1167,33 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** BackupCreateOut */
+        BackupCreateOut: {
+            /** Created At */
+            created_at: string;
+            /** Mb */
+            mb: number;
+            /** Path */
+            path: string;
+            /** Removed */
+            removed?: string[];
+        };
+        /** BackupFileOut */
+        BackupFileOut: {
+            /** Mb */
+            mb: number;
+            /** Modified At */
+            modified_at: string;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
+        /** BackupListOut */
+        BackupListOut: {
+            /** Items */
+            items: components["schemas"]["BackupFileOut"][];
+        };
         /** BarOut */
         BarOut: {
             /** Adjust */
@@ -1040,6 +1237,29 @@ export interface components {
             status: components["schemas"]["SymbolStatusOut"] | null;
             /** Symbol */
             symbol: string;
+        };
+        /** BenchmarkRefreshOut */
+        BenchmarkRefreshOut: {
+            /** Inserted */
+            inserted: number;
+            /** Last Date */
+            last_date: string;
+            /** Rows */
+            rows: number;
+            /** Start */
+            start: string;
+            /** Symbol */
+            symbol: string;
+            /** Updated */
+            updated: number;
+        };
+        /** BenchmarkRefreshRequest */
+        BenchmarkRefreshRequest: {
+            /**
+             * Start
+             * @default 20140101
+             */
+            start: string;
         };
         /** BoardBar */
         BoardBar: {
@@ -1134,6 +1354,40 @@ export interface components {
             count: number;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** CacheEntryOut */
+        CacheEntryOut: {
+            /** Computed At */
+            computed_at?: string | null;
+            /** Factors */
+            factors: number;
+            /** Last Bar Max */
+            last_bar_max?: string | null;
+            /** Last Bar Min */
+            last_bar_min?: string | null;
+            /** Mb */
+            mb: number;
+            /** Params Fp */
+            params_fp: string;
+            /** Rows */
+            rows: number;
+            /** Start */
+            start?: string | null;
+        };
+        /** CacheReportOut */
+        CacheReportOut: {
+            /** Fingerprints */
+            fingerprints: components["schemas"]["CacheEntryOut"][];
+            stats: components["schemas"]["CacheStatsOut"];
+        };
+        /** CacheStatsOut */
+        CacheStatsOut: {
+            /** Blob Mb */
+            blob_mb: number;
+            /** Fingerprints */
+            fingerprints: number;
+            /** Rows */
+            rows: number;
         };
         /** ComboRequest */
         ComboRequest: {
@@ -1366,6 +1620,65 @@ export interface components {
             turnover: number;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** CompactOut */
+        CompactOut: {
+            /** Cache Evicted */
+            cache_evicted: number;
+            /** Cache Removed */
+            cache_removed: number;
+            cache_stats: components["schemas"]["CacheStatsOut"];
+            /** Main */
+            main: {
+                [key: string]: unknown;
+            };
+        };
+        /** CompactRequest */
+        CompactRequest: {
+            /**
+             * Keep Cache
+             * @default 4
+             */
+            keep_cache: number;
+            /**
+             * Vacuum
+             * @default true
+             */
+            vacuum: boolean;
+        };
+        /** ConstituentStatusOut */
+        ConstituentStatusOut: {
+            /** First As Of */
+            first_as_of?: string | null;
+            /** Index Code */
+            index_code: string;
+            /** Last As Of */
+            last_as_of?: string | null;
+            /** Latest Rows */
+            latest_rows: number;
+            /** Snapshots */
+            snapshots: number;
+        };
+        /** ConstituentsOut */
+        ConstituentsOut: {
+            /** Items */
+            items: components["schemas"]["ConstituentStatusOut"][];
+        };
+        /** ConstituentsRefreshOut */
+        ConstituentsRefreshOut: {
+            /** Indices */
+            indices: string[];
+            /** Snapshots */
+            snapshots: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        /** ConstituentsRefreshRequest */
+        ConstituentsRefreshRequest: {
+            /** Indices */
+            indices?: string[] | null;
         };
         /** CrossCacheInfo */
         CrossCacheInfo: {
@@ -1757,6 +2070,29 @@ export interface components {
             symbol: string;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** DoctorFinding */
+        DoctorFinding: {
+            /** Check */
+            check: string;
+            /** Count */
+            count?: number | null;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Level */
+            level: string;
+        };
+        /** DoctorOut */
+        DoctorOut: {
+            /** Checked At */
+            checked_at: string;
+            /** Findings */
+            findings: components["schemas"]["DoctorFinding"][];
+            /** Status */
+            status: string;
         };
         /** DownloadRequest */
         DownloadRequest: {
@@ -2880,6 +3216,27 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** ParquetExportOut */
+        ParquetExportOut: {
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Start */
+            start: string;
+            /** Tables */
+            tables: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ParquetExportRequest */
+        ParquetExportRequest: {
+            /**
+             * Start
+             * @default 20140101
+             */
+            start: string;
+        };
         /** PortfolioRequest */
         PortfolioRequest: {
             /**
@@ -3291,6 +3648,21 @@ export interface components {
             start?: string | null;
             /** Symbol */
             symbol: string;
+        };
+        /** SchemaOut */
+        SchemaOut: {
+            /** Db Mb */
+            db_mb?: number | null;
+            /** Freelist Pages */
+            freelist_pages?: number | null;
+            /** Missing Core Tables */
+            missing_core_tables?: string[];
+            /** Schema Version */
+            schema_version: number;
+            /** Stored Version */
+            stored_version?: string | null;
+            /** Tables */
+            tables: number;
         };
         /** ScreenCondition */
         ScreenCondition: {
@@ -5226,6 +5598,269 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_backup_api_v1_system_backup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCreateOut"];
+                };
+            };
+        };
+    };
+    system_backups_api_v1_system_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupListOut"];
+                };
+            };
+        };
+    };
+    system_benchmark_refresh_api_v1_system_benchmark_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BenchmarkRefreshRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRefreshOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_cache_api_v1_system_cache_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_compact_api_v1_system_compact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CompactRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompactOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_constituents_api_v1_system_constituents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstituentsOut"];
+                };
+            };
+        };
+    };
+    system_constituents_refresh_api_v1_system_constituents_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConstituentsRefreshRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstituentsRefreshOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_doctor_api_v1_system_doctor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorOut"];
+                };
+            };
+        };
+    };
+    system_parquet_export_api_v1_system_parquet_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ParquetExportRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParquetExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    system_schema_api_v1_system_schema_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaOut"];
                 };
             };
         };
