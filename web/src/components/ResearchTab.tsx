@@ -3,14 +3,17 @@ import { useState } from "react";
 import { type FactorInfo, type MlModelInfo } from "../api";
 import { DeepTab } from "./research/DeepTab";
 import { FactorIcTab } from "./research/FactorIcTab";
+import { DiscoveryTab } from "./research/DiscoveryTab";
+import { LearnedFactorsPanel } from "./research/LearnedFactorsPanel";
 import { LhbTab } from "./research/LhbTab";
 import { MiningTab } from "./research/MiningTab";
 import { MlModelsPanel } from "./research/MlModelsPanel";
 import { MlTab } from "./research/MlTab";
 import { RefineTab } from "./research/RefineTab";
+import { RotationTab } from "./research/RotationTab";
 import { TimingTab } from "./research/TimingTab";
 
-type LabKey = "factors" | "timing" | "models";
+type LabKey = "factors" | "timing" | "models" | "rotation";
 
 const TABS: { key: LabKey; label: string; desc: string }[] = [
   {
@@ -28,14 +31,21 @@ const TABS: { key: LabKey; label: string; desc: string }[] = [
     label: "AI 模型与龙虎榜",
     desc: "训练机器学习 / 深度学习预测模型，或检验龙虎榜大资金席位信号",
   },
+  {
+    key: "rotation",
+    label: "行业板块轮动",
+    desc: "查看各行业板块动量、相对沪深 300 强度与反转排名，并刷新板块行情数据",
+  },
 ];
 
 export function ResearchTab({
   current,
+  factors,
   running,
   models,
   onError,
   onRunMl,
+  onReloadFactors,
   onDeleteModel,
 }: {
   current: string;
@@ -70,7 +80,13 @@ export function ResearchTab({
           <div className="subtab-scroll">
             <MiningTab onError={onError} />
             <details className="advanced-block">
-              <summary>进阶工具：假信号净化 · 单因子检验（当前标的 {current}）</summary>
+              <summary>进阶工具：单股因子发现 · 假信号净化 · 单因子检验（当前标的 {current}）</summary>
+              <DiscoveryTab
+                current={current}
+                factors={factors}
+                onError={onError}
+                onFactorAdded={onReloadFactors}
+              />
               <RefineTab onError={onError} />
               <FactorIcTab current={current} onError={onError} />
             </details>
@@ -78,6 +94,8 @@ export function ResearchTab({
         )}
 
         {lab === "timing" && <TimingTab onError={onError} />}
+
+        {lab === "rotation" && <RotationTab onError={onError} />}
 
         {lab === "models" && (
           <div className="subtab-scroll">
@@ -94,6 +112,7 @@ export function ResearchTab({
               onDelete={onDeleteModel}
               onError={onError}
             />
+            <LearnedFactorsPanel onError={onError} />
             <details className="advanced-block">
               <summary>进阶实验：训练跨股票 LSTM 深度学习因子（耗时长）</summary>
               <DeepTab onError={onError} />

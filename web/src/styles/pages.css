@@ -691,9 +691,35 @@
   flex-direction: column;
 }
 
-.research-page .subtab-scroll {
+.research-page > .lab-body > .subtab-scroll {
   padding: 16px var(--page-pad) 40px;
   gap: 14px;
+}
+
+.research-page .subtab-scroll .subtab-scroll {
+  flex: none;
+  overflow: visible;
+  padding: 0;
+  gap: 12px;
+}
+
+.advanced-block .subtab-scroll {
+  flex: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.advanced-block .subtab-scroll + .subtab-scroll {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.learned-panel .list-head {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .subtabbar {
@@ -807,7 +833,7 @@
   .clean-lab-desc {
     padding: 10px 16px;
   }
-  .research-page .subtab-scroll {
+  .research-page > .lab-body > .subtab-scroll {
     padding: 14px 16px 32px;
   }
   .stock-workbench,

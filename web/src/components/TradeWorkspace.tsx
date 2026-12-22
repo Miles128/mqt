@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  getLearnedFactors,
   getPaper,
   getResearchOverview,
   optimizePortfolio,
@@ -74,6 +75,11 @@ export function TradeWorkspace({
   const queryClient = useQueryClient();
   const paperQuery = useQuery({ queryKey: ["paper"], queryFn: getPaper });
   const overviewQuery = useQuery({ queryKey: ["research-overview"], queryFn: getResearchOverview });
+  const learnedQuery = useQuery({ queryKey: ["learned-factors"], queryFn: getLearnedFactors });
+
+  useEffect(() => {
+    if (learnedQuery.error) onError((learnedQuery.error as Error).message);
+  }, [learnedQuery.error, onError]);
 
   const nameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -104,11 +110,15 @@ export function TradeWorkspace({
 
   const options = useMemo(() => {
     const seen = new Set<string>();
-    return factors
+    const learned = (learnedQuery.data?.factors ?? []).map((f) => ({
+      key: f.key,
+      name: `${f.name}（学习）`,
+    }));
+    const base = factors
       .slice(0, 80)
-      .map((f) => ({ key: f.key, name: f.name.replace("（兼容别名）", "") }))
-      .filter((x) => (seen.has(x.key) ? false : (seen.add(x.key), true)));
-  }, [factors]);
+      .map((f) => ({ key: f.key, name: f.name.replace("（兼容别名）", "") }));
+    return [...learned, ...base].filter((x) => (seen.has(x.key) ? false : (seen.add(x.key), true)));
+  }, [factors, learnedQuery.data]);
 
   const doApplyOverviewPicks = async () => {
     if (overviewPicks.length === 0) {
