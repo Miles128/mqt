@@ -224,7 +224,7 @@ export function BacktestPage({
                   className="btn btn-ghost"
                   disabled={running}
                   onClick={() =>
-                    onRun("custom", { entry_expr: u.entry_expr, exit_expr: u.exit_expr })
+                    onRun("rule", { entry_expr: u.entry_expr, exit_expr: u.exit_expr })
                   }
                 >
                   回测「{u.name}」

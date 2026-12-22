@@ -21,6 +21,7 @@ import { Glossary } from "./components/Glossary";
 import { Overview } from "./components/Overview";
 import { ResearchTab } from "./components/ResearchTab";
 import { Sidebar } from "./components/Sidebar";
+import { StrategyTab } from "./components/StrategyTab";
 import { TradeWorkspace } from "./components/TradeWorkspace";
 
 const TABS = [
@@ -28,6 +29,7 @@ const TABS = [
   { key: "stock", label: "看盘与回测" },
   { key: "trade", label: "模拟盘与选股" },
   { key: "research", label: "因子实验室" },
+  { key: "studio", label: "策略与因子" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -97,6 +99,7 @@ export default function App() {
   const loadStatus = () => queryClient.invalidateQueries({ queryKey: ["warehouse-status"] });
   const loadBars = (symbol: string) => queryClient.invalidateQueries({ queryKey: ["bars", symbol] });
   const loadFactors = () => queryClient.invalidateQueries({ queryKey: ["factors"] });
+  const loadStrategies = () => queryClient.invalidateQueries({ queryKey: ["strategies"] });
   const loadMlModels = () => queryClient.invalidateQueries({ queryKey: ["ml-models"] });
   const loadHistory = () => queryClient.invalidateQueries({ queryKey: ["backtest-history"] });
 
@@ -334,6 +337,22 @@ export default function App() {
               onPicks={setScreenerSymbols}
               onWeights={setPortfolioWeights}
               onInspectSymbol={handleInspectSymbol}
+              onError={setError}
+            />
+          )}
+
+          {tab === "studio" && (
+            <StrategyTab
+              strategies={strategies}
+              userStrategies={userStrategies}
+              factors={factors}
+              selectedKind={selectedKind}
+              current={current}
+              running={running}
+              onSelect={setSelectedKind}
+              onRun={(kind, params) => void executeBacktest(kind, params)}
+              onReloadStrategies={loadStrategies}
+              onReloadFactors={loadFactors}
               onError={setError}
             />
           )}
