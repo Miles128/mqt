@@ -67,6 +67,7 @@ class BacktestResult(ResponseModel):
     slippage: float
     init_cash: float
     benchmark: str | None
+    execution_constraints: bool = True
     metrics: dict[str, float | None]
     equity: list[TimePoint]
     benchmark_equity: list[TimePoint]
