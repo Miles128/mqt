@@ -1,0 +1,73 @@
+/* MQT 设计令牌
+   字体：Noto Sans SC Variable（正文，OFL） + JetBrains Mono Variable（数字/代码，OFL）。
+   色彩：冷灰背景 + 墨色正文 + 单一蓝色强调 + A 股红涨绿跌语义色。 */
+:root {
+  color-scheme: light;
+
+  /* 表面与描边 */
+  --surface-0: #f6f7f9;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #eef1f5;
+  --border: #e5e9f0;
+  --border-bright: #d0d8e2;
+  --border-soft: rgba(15, 23, 42, 0.07);
+
+  /* 文字 */
+  --text: #0b1220;
+  --muted: #556070;
+  --dim: #8b95a5;
+
+  /* 语义色：A 股红涨绿跌 */
+  --up: #d92d20;
+  --down: #059669;
+  --up-bg: rgba(217, 45, 32, 0.07);
+  --down-bg: rgba(5, 150, 105, 0.07);
+  --good: #059669;
+  --warn: #d97706;
+  --bad: #d92d20;
+
+  /* 强调色 */
+  --accent: #2563eb;
+  --accent-dim: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.08);
+  --accent-line: rgba(37, 99, 235, 0.3);
+  --accent-brand: #b48a1c;
+
+  /* 字体 */
+  --font: "Noto Sans SC Variable", "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
+    "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --num-font: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+  --serif: var(--font);
+
+  /* 字号阶梯 */
+  --fs-caption: 13px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --fs-h2: 20px;
+  --fs-h1: clamp(21px, 1.9vw, 27px);
+
+  /* 间距阶梯 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* 圆角与阴影 */
+  --radius-s: 6px;
+  --radius-m: 8px;
+  --radius-l: 12px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-2: 0 10px 28px -12px rgba(15, 23, 42, 0.18);
+
+  /* 布局 */
+  --header-h: 60px;
+  --sidebar-w: 252px;
+  --page-pad: clamp(16px, 2.6vw, 32px);
+
+  /* 动效 */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
