@@ -936,6 +936,30 @@ class ResearchOverview(ResponseModel):
     algorithm: OverviewAlgorithm | None = None
 
 
+
+class MetronResult(ResponseModel):
+    """Metron 模型选择 / 闭环验证结果。"""
+
+    name: str
+    status: str = ""
+    family: str = ""
+    params: dict[str, object] = Field(default_factory=dict)
+    rmse: float | None = None
+    baseline_rmse: float | None = None
+    beats_baseline: bool | None = None
+    guard: dict[str, object] = Field(default_factory=dict)
+    summary: dict[str, object] = Field(default_factory=dict)
+    report_md: str = ""
+    closed_loop: bool = False
+    loop_status: str | None = None
+    loop_reason: str = ""
+    gate_reasons: list[object] = Field(default_factory=list)
+    feedback: dict[str, object] | None = None
+    symbols: int | None = None
+    start: str | None = None
+    horizon: int | None = None
+
+
 TASK_RESULTS = {
     "cross_ic": CrossIcResult,
     "cross_ml": CrossMlResult,
@@ -946,6 +970,7 @@ TASK_RESULTS = {
     "timing": ComboResult,
     "deep_factor": DeepFactorResult,
     "lhb_ic": OrthoResult,
+    "metron": MetronResult,
 }
 
 # Resolve the recursive combo report and task result forward references.

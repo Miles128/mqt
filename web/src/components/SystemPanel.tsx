@@ -12,7 +12,9 @@ import {
   getSystemSchema,
   refreshSystemBenchmark,
   refreshSystemConstituents,
+  startFinancialDownload,
 } from "../api";
+import { pollMarketTask } from "../marketTask";
 
 const levelIcon: Record<string, string> = { ok: "✓", warn: "⚠", error: "✗" };
 
@@ -132,6 +134,25 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
             className="btn"
             disabled={busy !== null}
             onClick={() =>
+              void run("财务下载", async () => {
+                const started = await startFinancialDownload(6, "20140101");
+                const taskId = started.task?.id;
+                if (taskId == null) return "全市场财务下载任务已启动";
+                const task = await pollMarketTask(taskId, (t) => {
+                  const pct = t.total > 0 ? Math.round((t.done / t.total) * 100) : 0;
+                  setNote(`全市场财务下载 ${pct}%（${t.done}/${t.total}）`);
+                });
+                if (task.status === "failed") throw new Error(task.message || "财务下载失败");
+                return `全市场财务下载完成（${task.done}/${task.total}）`;
+              })
+            }
+          >
+            {busy === "财务下载" ? "下载中…" : "下载全市场财务"}
+          </button>
+          <button
+            className="btn"
+            disabled={busy !== null}
+            onClick={() =>
               void run("基准刷新", async () => {
                 const r = await refreshSystemBenchmark();
                 return `基准 ${r.symbol}：新增 ${r.inserted} / 修正 ${r.updated}，最新 ${r.last_date}`;
@@ -191,12 +212,14 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
           <div className="list-head">
             <h3>仓库体检</h3>
             <span className="muted small">
-              {doctorData ? `${doctorData.status.toUpperCase()} · ${doctorData.checked_at}` : "检查中…"}
+              {doctorData
+                ? `${(doctorData.status ?? "").toUpperCase()}${doctorData.checked_at ? ` · ${doctorData.checked_at}` : ""}`
+                : "检查中…"}
             </span>
           </div>
           {doctorData && (
             <div className="doctor-list">
-              {doctorData.findings.map((f) => (
+              {(doctorData.findings ?? []).map((f) => (
                 <div className={`doctor-row ${f.level}`} key={`${f.check}-${f.detail}`}>
                   <span className="doctor-mark">{levelIcon[f.level] ?? "·"}</span>
                   <span className="doctor-check">{f.check}</span>
@@ -212,14 +235,14 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
             <h3>备份文件（最近 30 份）</h3>
             <span className="muted small">备份库为一致性快照；缓存库不备份</span>
           </div>
-          {backups.data?.items.length ? (
+          {(backups.data?.items?.length ?? 0) > 0 ? (
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
                   <tr><th>文件名</th><th className="num">大小</th><th>修改时间</th></tr>
                 </thead>
                 <tbody>
-                  {backups.data.items.map((b) => (
+                  {(backups.data?.items ?? []).map((b) => (
                     <tr key={b.path}>
                       <td>{b.name}</td>
                       <td className="num">{b.mb} MB</td>
@@ -238,9 +261,9 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
           <div className="list-head">
             <h3>指数成分股快照</h3>
           </div>
-          {constituents.data?.items.length ? (
+          {(constituents.data?.items?.length ?? 0) > 0 ? (
             <div className="doctor-list">
-              {constituents.data.items.map((row) => (
+              {(constituents.data?.items ?? []).map((row) => (
                 <div className="doctor-row ok" key={row.index_code}>
                   <span className="doctor-mark">✓</span>
                   <span className="doctor-check">{row.index_code}</span>
@@ -257,16 +280,16 @@ export function SystemPanel({ open, onClose }: { open: boolean; onClose: () => v
 
         <section className="system-section">
           <div className="list-head">
-            <h3>研究缓存指纹（Top {cache.data?.fingerprints.length ?? 0}）</h3>
+            <h3>研究缓存指纹（Top {cache.data?.fingerprints?.length ?? 0}）</h3>
           </div>
-          {cache.data?.fingerprints.length ? (
+          {(cache.data?.fingerprints?.length ?? 0) > 0 ? (
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
                   <tr><th>指纹</th><th className="num">行数</th><th className="num">体积</th><th className="num">因子</th><th>写入时间</th></tr>
                 </thead>
                 <tbody>
-                  {cache.data.fingerprints.map((f) => (
+                  {(cache.data?.fingerprints ?? []).map((f) => (
                     <tr key={f.params_fp}>
                       <td><span className="num">{f.params_fp.slice(0, 12)}</span></td>
                       <td className="num">{f.rows}</td>

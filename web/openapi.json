@@ -3776,6 +3776,274 @@
         "title": "MarketTaskResponse",
         "type": "object"
       },
+      "MetronRequest": {
+        "properties": {
+          "allow_gated": {
+            "default": false,
+            "title": "Allow Gated",
+            "type": "boolean"
+          },
+          "async_run": {
+            "default": true,
+            "title": "Async Run",
+            "type": "boolean"
+          },
+          "closed_loop": {
+            "default": false,
+            "title": "Closed Loop",
+            "type": "boolean"
+          },
+          "expressions": {
+            "description": "可选：额外表达式特征（按当前因子列求值）",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Expressions",
+            "type": "array"
+          },
+          "factors": {
+            "description": "参与模型选择的因子/列（因子库 key）",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Factors",
+            "type": "array"
+          },
+          "freq": {
+            "default": "M",
+            "enum": [
+              "D",
+              "W",
+              "M"
+            ],
+            "title": "Freq",
+            "type": "string"
+          },
+          "horizon": {
+            "default": 20,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "max_stocks": {
+            "default": 300,
+            "maximum": 5000.0,
+            "minimum": 50.0,
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "max_trials": {
+            "default": 20,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Max Trials",
+            "type": "integer"
+          },
+          "name": {
+            "default": "mqt_metron",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "refresh": {
+            "default": false,
+            "title": "Refresh",
+            "type": "boolean"
+          },
+          "start": {
+            "default": "20220101",
+            "pattern": "^\\d{8}$",
+            "title": "Start",
+            "type": "string"
+          },
+          "test_size": {
+            "default": 6,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Test Size",
+            "type": "integer"
+          },
+          "train_min": {
+            "default": 18,
+            "maximum": 120.0,
+            "minimum": 6.0,
+            "title": "Train Min",
+            "type": "integer"
+          },
+          "val_size": {
+            "default": 6,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Val Size",
+            "type": "integer"
+          },
+          "workers": {
+            "default": 1,
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "title": "MetronRequest",
+        "type": "object"
+      },
+      "MetronResult": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "Metron 模型选择 / 闭环验证结果。",
+        "properties": {
+          "baseline_rmse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Rmse"
+          },
+          "beats_baseline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beats Baseline"
+          },
+          "closed_loop": {
+            "default": false,
+            "title": "Closed Loop",
+            "type": "boolean"
+          },
+          "family": {
+            "default": "",
+            "title": "Family",
+            "type": "string"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback"
+          },
+          "gate_reasons": {
+            "items": {},
+            "title": "Gate Reasons",
+            "type": "array"
+          },
+          "guard": {
+            "additionalProperties": true,
+            "title": "Guard",
+            "type": "object"
+          },
+          "horizon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizon"
+          },
+          "loop_reason": {
+            "default": "",
+            "title": "Loop Reason",
+            "type": "string"
+          },
+          "loop_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loop Status"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "report_md": {
+            "default": "",
+            "title": "Report Md",
+            "type": "string"
+          },
+          "rmse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmse"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "default": "",
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "title": "Summary",
+            "type": "object"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "MetronResult",
+        "type": "object"
+      },
       "MiningTaskInfo": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -9656,6 +9924,52 @@
           }
         },
         "summary": "Lhb Ic"
+      }
+    },
+    "/api/v1/research/metron": {
+      "post": {
+        "operationId": "research_metron_api_v1_research_metron_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetronRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TaskStarted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MetronResult"
+                    }
+                  ],
+                  "title": "Response Research Metron Api V1 Research Metron Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Research Metron"
       }
     },
     "/api/v1/research/ml-models": {

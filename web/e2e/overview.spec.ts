@@ -136,6 +136,24 @@ async function mockApi(page: Page) {
     if (path.endsWith("/backtests")) {
       return route.fulfill({ json: { runs: [], total: 0, count: 0, limit: 20, offset: 0 } });
     }
+    if (path.endsWith("/research/learned-factors")) {
+      return route.fulfill({ json: { count: 0, total: 0, limit: 50, offset: 0, factors: [] } });
+    }
+    if (path.endsWith("/system/doctor")) {
+      return route.fulfill({ json: { status: "ok", checked_at: "2026-12-23T00:00:00", findings: [] } });
+    }
+    if (path.endsWith("/system/schema")) {
+      return route.fulfill({ json: { schema_version: 2, stored_version: "2", missing_core_tables: [], tables: 10, db_mb: 1, freelist_pages: 0 } });
+    }
+    if (path.endsWith("/system/cache")) {
+      return route.fulfill({ json: { stats: { fingerprints: 0, rows: 0, blob_mb: 0 }, fingerprints: [] } });
+    }
+    if (path.endsWith("/system/backups")) {
+      return route.fulfill({ json: { items: [] } });
+    }
+    if (path.endsWith("/system/constituents")) {
+      return route.fulfill({ json: { items: [] } });
+    }
     return route.fulfill({ json: {} });
   });
 }
@@ -158,4 +176,16 @@ test("可从顶栏切换到看盘与回测再返回今日建议", async ({ page 
   await expect(page.locator(".shell.has-sidebar")).toBeVisible();
   await page.getByRole("button", { name: "今日建议", exact: true }).click();
   await expect(page.getByText("大盘位于年线下方弱势区（低于年线 2.8%），建议防守控仓")).toBeVisible();
+});
+
+
+test("策略与因子页、因子实验室与数据系统面板可打开", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "策略与因子", exact: true }).click();
+  await expect(page.getByRole("button", { name: /现成策略/ })).toBeVisible();
+  await page.getByRole("button", { name: "因子实验室", exact: true }).click();
+  await expect(page.getByText("因子有效性排行", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "数据与系统", exact: true }).click();
+  await expect(page.getByText("数据维护与系统状态", { exact: true })).toBeVisible();
 });

@@ -17,6 +17,7 @@ from mqt.api.routes import (
     factors,
     fundamentals,
     market,
+    metron,
     mining,
     research,
     strategies,
@@ -93,6 +94,7 @@ app.include_router(research.router, prefix="/api/v1")
 app.include_router(fundamentals.router, prefix="/api/v1")
 app.include_router(market.router, prefix="/api/v1")
 app.include_router(mining.router, prefix="/api/v1")
+app.include_router(metron.router, prefix="/api/v1")
 app.include_router(system.router, prefix="/api/v1")
 app.include_router(trading.router, prefix="/api/v1")
 
