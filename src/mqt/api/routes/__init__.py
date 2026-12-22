@@ -4,6 +4,7 @@ from mqt.api.routes import (  # noqa: F401
     factors,
     fundamentals,
     market,
+    metron,
     mining,
     research,
     strategies,

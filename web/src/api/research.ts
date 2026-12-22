@@ -48,6 +48,14 @@ export function cancelMiningTask(
   return request(`/api/v1/research/task/${taskId}/cancel`, { method: "POST" });
 }
 
+export function runMetron(req: Partial<components["schemas"]["MetronRequest"]>): Promise<components["schemas"]["TaskStarted"]> {
+  return request(
+    "/api/v1/research/metron",
+    jsonInit("POST", { ...req, async_run: true }),
+    60_000,
+  );
+}
+
 export function getResearchOverview(): Promise<ResearchOverview> {
   return request("/api/v1/research/overview");
 }

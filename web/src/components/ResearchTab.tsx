@@ -6,6 +6,7 @@ import { FactorIcTab } from "./research/FactorIcTab";
 import { DiscoveryTab } from "./research/DiscoveryTab";
 import { LearnedFactorsPanel } from "./research/LearnedFactorsPanel";
 import { LhbTab } from "./research/LhbTab";
+import { MetronPanel } from "./research/MetronPanel";
 import { MiningTab } from "./research/MiningTab";
 import { MlModelsPanel } from "./research/MlModelsPanel";
 import { MlTab } from "./research/MlTab";
@@ -13,7 +14,7 @@ import { RefineTab } from "./research/RefineTab";
 import { RotationTab } from "./research/RotationTab";
 import { TimingTab } from "./research/TimingTab";
 
-type LabKey = "factors" | "timing" | "models" | "rotation";
+type LabKey = "factors" | "timing" | "models" | "rotation" | "metron";
 
 const TABS: { key: LabKey; label: string; desc: string }[] = [
   {
@@ -35,6 +36,11 @@ const TABS: { key: LabKey; label: string; desc: string }[] = [
     key: "rotation",
     label: "行业板块轮动",
     desc: "查看各行业板块动量、相对沪深 300 强度与反转排名，并刷新板块行情数据",
+  },
+  {
+    key: "metron",
+    label: "Metron 验证",
+    desc: "调用本地 Metron 做受约束的模型选择与闭环 walk-forward 验证（需配置 Metron 环境）",
   },
 ];
 
@@ -96,6 +102,8 @@ export function ResearchTab({
         {lab === "timing" && <TimingTab onError={onError} />}
 
         {lab === "rotation" && <RotationTab onError={onError} />}
+
+        {lab === "metron" && <MetronPanel onError={onError} />}
 
         {lab === "models" && (
           <div className="subtab-scroll">

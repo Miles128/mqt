@@ -654,6 +654,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/metron": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Research Metron */
+        post: operations["research_metron_api_v1_research_metron_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/ml-models": {
         parameters: {
             query?: never;
@@ -2431,6 +2448,157 @@ export interface components {
         /** MarketTaskResponse */
         MarketTaskResponse: {
             task: components["schemas"]["MarketStatusTask"] | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** MetronRequest */
+        MetronRequest: {
+            /**
+             * Allow Gated
+             * @default false
+             */
+            allow_gated: boolean;
+            /**
+             * Async Run
+             * @default true
+             */
+            async_run: boolean;
+            /**
+             * Closed Loop
+             * @default false
+             */
+            closed_loop: boolean;
+            /**
+             * Expressions
+             * @description 可选：额外表达式特征（按当前因子列求值）
+             */
+            expressions?: string[];
+            /**
+             * Factors
+             * @description 参与模型选择的因子/列（因子库 key）
+             */
+            factors?: string[];
+            /**
+             * Freq
+             * @default M
+             * @enum {string}
+             */
+            freq: "D" | "W" | "M";
+            /**
+             * Horizon
+             * @default 20
+             */
+            horizon: number;
+            /**
+             * Max Stocks
+             * @default 300
+             */
+            max_stocks: number;
+            /**
+             * Max Trials
+             * @default 20
+             */
+            max_trials: number;
+            /**
+             * Name
+             * @default mqt_metron
+             */
+            name: string;
+            /**
+             * Refresh
+             * @default false
+             */
+            refresh: boolean;
+            /**
+             * Start
+             * @default 20220101
+             */
+            start: string;
+            /**
+             * Test Size
+             * @default 6
+             */
+            test_size: number;
+            /**
+             * Train Min
+             * @default 18
+             */
+            train_min: number;
+            /**
+             * Val Size
+             * @default 6
+             */
+            val_size: number;
+            /**
+             * Workers
+             * @default 1
+             */
+            workers: number;
+        };
+        /**
+         * MetronResult
+         * @description Metron 模型选择 / 闭环验证结果。
+         */
+        MetronResult: {
+            /** Baseline Rmse */
+            baseline_rmse?: number | null;
+            /** Beats Baseline */
+            beats_baseline?: boolean | null;
+            /**
+             * Closed Loop
+             * @default false
+             */
+            closed_loop: boolean;
+            /**
+             * Family
+             * @default
+             */
+            family: string;
+            /** Feedback */
+            feedback?: {
+                [key: string]: unknown;
+            } | null;
+            /** Gate Reasons */
+            gate_reasons?: unknown[];
+            /** Guard */
+            guard?: {
+                [key: string]: unknown;
+            };
+            /** Horizon */
+            horizon?: number | null;
+            /**
+             * Loop Reason
+             * @default
+             */
+            loop_reason: string;
+            /** Loop Status */
+            loop_status?: string | null;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Report Md
+             * @default
+             */
+            report_md: string;
+            /** Rmse */
+            rmse?: number | null;
+            /** Start */
+            start?: string | null;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /** Symbols */
+            symbols?: number | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -5199,6 +5367,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["OrthoResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    research_metron_api_v1_research_metron_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetronRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskStarted"] | components["schemas"]["MetronResult"];
                 };
             };
             /** @description Validation Error */

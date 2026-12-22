@@ -49,6 +49,7 @@ export type OrthoRow = S["OrthoRow"];
 export type OrthoResult = S["OrthoResult"];
 export type DeepFactorResult = S["DeepFactorResult"];
 export type LearnedFactorInfo = S["LearnedFactorInfo"];
+export type MetronResult = S["MetronResult"];
 
 // 交易工具
 export type ScreenRow = S["ScreenRow"];

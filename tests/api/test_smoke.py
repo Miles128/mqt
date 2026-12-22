@@ -329,3 +329,25 @@ def test_task_events_streams_terminal_state(client: TestClient) -> None:
     assert "event: task" in body
     assert '"status":"done"' in body
     assert '"ok":true' in body
+
+
+def test_system_maintenance_smoke(client: TestClient) -> None:
+    schema = client.get("/api/v1/system/schema")
+    assert schema.status_code == 200
+    assert schema.json()["schema_version"] >= 1
+
+    constituents = client.get("/api/v1/system/constituents")
+    assert constituents.status_code == 200
+    assert "items" in constituents.json()
+
+    backups = client.get("/api/v1/system/backups")
+    assert backups.status_code == 200
+    assert "items" in backups.json()
+
+
+def test_metron_rejects_empty_panel(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/research/metron",
+        json={"factors": ["mom", "reversal"], "max_stocks": 50, "async_run": False},
+    )
+    assert resp.status_code in (400, 422)
