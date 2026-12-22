@@ -4,6 +4,18 @@
 
 PRD 见 `.prd/PRD.md`。
 
+## 界面预览
+
+| 今日建议 | 看盘与回测 |
+| --- | --- |
+| ![今日建议](docs/screenshots/today.png) | ![看盘与回测](docs/screenshots/stock.png) |
+
+| 因子实验室 | 策略与因子 |
+| --- | --- |
+| ![因子实验室](docs/screenshots/research.png) | ![策略与因子](docs/screenshots/studio-factors.png) |
+
+![数据与系统](docs/screenshots/system.png)
+
 ## 快速开始
 
 ```bash

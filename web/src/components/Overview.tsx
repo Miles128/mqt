@@ -89,10 +89,12 @@ export function Overview({
   onError,
   onInspectSymbol,
   onApplyPicksToPaper,
+  onOpenResearch,
 }: {
   onError: (msg: string) => void;
   onInspectSymbol?: (symbol: string) => void;
   onApplyPicksToPaper?: (weights: Record<string, number>) => void;
+  onOpenResearch?: () => void;
 }) {
   const query = useQuery({ queryKey: ["research-overview"], queryFn: getResearchOverview });
   const data = query.data ?? null;
@@ -578,10 +580,17 @@ export function Overview({
       {/* ── 第四部分（折叠）：专业量化研究底稿（保留完整 DOM 数据供复核与测试） ── */}
       <details className="ov-more">
         <summary>
-          <span>展开专业量化研究底稿</span>
+          <span>展开专业量化研究底稿（只读摘要）</span>
           <small>研究结论 ({data.verdict.headline}) · 因子 IC 原表 · 资金容量边界 · 模型对比 · 风险提示</small>
         </summary>
         <div className="ov-more-body">
+          {onOpenResearch && (
+            <div className="ov-more-links">
+              <button className="btn" onClick={onOpenResearch}>
+                去因子实验室重跑或调参 →
+              </button>
+            </div>
+          )}
           <section className="ov-grid today-grid">
             <article className="panel signal-panel">
               <header className="panel-head">

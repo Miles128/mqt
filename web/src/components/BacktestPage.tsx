@@ -11,6 +11,7 @@ import { KLineChart } from "./KLineChart";
 import { LineChart } from "./LineChart";
 import { MetricsStrip, MonthlyHeatmap, ParamHeatmap, TradesTable } from "./Results";
 import { StrategyParamsForm } from "./StrategyParamsForm";
+import { MyStrategies } from "./CustomStrategies";
 
 const pct = (value: number | null | undefined, digits = 1) =>
   value == null ? "—" : `${value >= 0 ? "+" : ""}${(value * 100).toFixed(digits)}%`;
@@ -67,6 +68,8 @@ export function BacktestPage({
   history,
   historyTotal,
   onLoadMoreHistory,
+  onReloadStrategies,
+  onError,
   backtestStart,
   backtestEnd,
   initCash,
@@ -111,6 +114,8 @@ export function BacktestPage({
   history: RunInfo[];
   historyTotal: number;
   onLoadMoreHistory: () => void;
+  onReloadStrategies: () => Promise<void>;
+  onError: (msg: string) => void;
   backtestStart: string;
   backtestEnd: string;
   initCash: string;
@@ -239,25 +244,18 @@ export function BacktestPage({
             ))}
           </div>
 
-          {userStrategies.length > 0 && (
-            <div className="user-strategy-row">
-              <span className="muted small">我的自定义策略：</span>
-              {userStrategies.map((u) => (
-                <button
-                  key={u.id}
-                  className="btn btn-ghost"
-                  disabled={running}
-                  onClick={() =>
-                    onRun("rule", { entry_expr: u.entry_expr, exit_expr: u.exit_expr })
-                  }
-                >
-                  回测「{u.name}」
-                </button>
-              ))}
-            </div>
-          )}
-
           <div className="strategy-drawers">
+            <details className="advanced-block">
+              <summary>管理我的策略（新建 / 回测 / 删除，共 {userStrategies.length} 个）</summary>
+              <MyStrategies
+                strategies={userStrategies}
+                current={current}
+                running={running}
+                onRun={onRun}
+                onChange={onReloadStrategies}
+                onError={onError}
+              />
+            </details>
             <details className="advanced-block">
               <summary>微调策略参数与手续费（默认已配好，新手可跳过）</summary>
               <div className="drawer-grid">

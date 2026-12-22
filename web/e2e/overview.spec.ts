@@ -179,13 +179,15 @@ test("可从顶栏切换到看盘与回测再返回今日建议", async ({ page 
 });
 
 
-test("策略与因子页、因子实验室与数据系统面板可打开", async ({ page }) => {
+test("因子实验室、策略管理与数据系统面板可打开", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "策略与因子", exact: true }).click();
-  await expect(page.getByRole("button", { name: /现成策略/ })).toBeVisible();
+  await page.getByRole("button", { name: "看盘与回测", exact: true }).click();
+  await expect(page.getByText(/管理我的策略/)).toBeVisible();
   await page.getByRole("button", { name: "因子实验室", exact: true }).click();
   await expect(page.getByText("因子有效性排行", { exact: true })).toBeVisible();
+  await expect(page.getByText(/因子库管理/)).toBeVisible();
   await page.getByRole("button", { name: "数据与系统", exact: true }).click();
   await expect(page.getByText("数据维护与系统状态", { exact: true })).toBeVisible();
+  await expect(page.getByText("行情与数据下载", { exact: true })).toBeVisible();
 });

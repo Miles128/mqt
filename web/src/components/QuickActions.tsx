@@ -1,16 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  comboBacktest,
-  crossIc,
-  refreshUniverse,
-  regimeCombo,
-  startLhbDownload,
-  startMarketDownload,
-  startValuationDownload,
-  timingCombo,
-} from "../api";
-import { pollMarketTask } from "../marketTask";
+import { comboBacktest, crossIc, regimeCombo, timingCombo } from "../api";
+import { updateDailyData } from "../dataUpdate";
 import { pollMiningTask } from "../researchTask";
 
 export function QuickActions({ onError }: { onError: (msg: string) => void }) {
@@ -29,25 +20,8 @@ export function QuickActions({ onError }: { onError: (msg: string) => void }) {
   const updateData = async () => {
     setBusy("data");
     setProgress("");
-    const runTask = async (label: string, start: () => Promise<{ task?: { id: number } | null }>) => {
-      setProgress(`${label}…`);
-      const started = await start();
-      const taskId = started.task?.id;
-      if (taskId == null) return;
-      const task = await pollMarketTask(taskId, (t) => {
-        const pct = t.total > 0 ? Math.round((t.done / t.total) * 100) : 0;
-        setProgress(`${label} ${pct}%（${t.done}/${t.total}）`);
-      });
-      if (task.status === "failed") throw new Error(task.message || `${label}失败`);
-    };
     try {
-      setProgress("刷新股票池…");
-      await refreshUniverse("A");
-      await runTask("增量行情", () => startMarketDownload(6, "update", "A"));
-      const since = new Date(Date.now() - 120 * 86400_000);
-      const start = `${since.getFullYear()}${String(since.getMonth() + 1).padStart(2, "0")}${String(since.getDate()).padStart(2, "0")}`;
-      await runTask("龙虎榜", () => startLhbDownload(2, start));
-      await runTask("估值", () => startValuationDownload(6));
+      await updateDailyData((message) => setProgress(message));
       await invalidateData();
       onError("市场数据已更新（股票池 / 日线 / 龙虎榜 / 估值）");
     } catch (e) {
@@ -119,10 +93,10 @@ export function QuickActions({ onError }: { onError: (msg: string) => void }) {
   return (
     <div className="quick-actions">
       <button className="btn btn-ghost" disabled={busy !== null} onClick={() => void updateData()}>
-        {busy === "data" ? `更新中 ${progress}` : "更新市场数据"}
+        {busy === "data" ? `更新中 ${progress}` : "一键每日更新"}
       </button>
       <button className="btn btn-solid" disabled={busy !== null} onClick={() => void refreshAnalysis()}>
-        {busy === "analysis" ? `分析中 ${progress}` : "重新分析"}
+        {busy === "analysis" ? `分析中 ${progress}` : "重跑研究链"}
       </button>
     </div>
   );

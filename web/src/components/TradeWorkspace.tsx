@@ -5,7 +5,6 @@ import {
   getPaper,
   getResearchOverview,
   optimizePortfolio,
-  rebalancePaper,
   runScreener,
   settlePaper,
   type FactorInfo,
@@ -14,6 +13,7 @@ import {
   type SymbolStatus,
 } from "../api";
 import { LineChart } from "./LineChart";
+import { picksToWeights, rebalancePaperAndCache } from "../paperActions";
 
 export type TradeStep = "screen" | "weights" | "paper";
 
@@ -137,12 +137,10 @@ export function TradeWorkspace({
     }
     setBusyPaper("picks");
     try {
-      const nextWeights: Record<string, number> = {};
-      for (const p of overviewPicks) nextWeights[p.symbol] = p.weight;
+      const nextWeights = picksToWeights(overviewPicks);
       onWeights(nextWeights);
       onPicks(overviewPicks.map((p) => p.symbol));
-      const updated = await rebalancePaper(nextWeights, asOf.trim() || undefined);
-      queryClient.setQueryData(["paper"], updated);
+      await rebalancePaperAndCache(queryClient, nextWeights, asOf.trim() || undefined);
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -157,8 +155,7 @@ export function TradeWorkspace({
     }
     setBusyPaper("reb");
     try {
-      const updated = await rebalancePaper(weights, asOf.trim() || undefined);
-      queryClient.setQueryData(["paper"], updated);
+      await rebalancePaperAndCache(queryClient, weights, asOf.trim() || undefined);
     } catch (e) {
       onError((e as Error).message);
     } finally {
