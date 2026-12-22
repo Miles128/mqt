@@ -42,6 +42,8 @@ function verdict(result: BacktestResult) {
 
 export function BacktestPage({
   current,
+  symbols,
+  onSelectSymbol,
   status,
   bars,
   mas,
@@ -72,6 +74,8 @@ export function BacktestPage({
   onRescan,
 }: {
   current: string;
+  symbols?: SymbolStatus[];
+  onSelectSymbol?: (symbol: string) => void;
   status: SymbolStatus | null;
   bars: Bar[];
   mas: number[];
@@ -128,6 +132,24 @@ export function BacktestPage({
             </div>
           )}
         </div>
+
+        <label className="stock-picker-mobile">
+          <span className="sr-only">切换股票</span>
+          <select
+            aria-label="切换股票"
+            value={current}
+            onChange={(e) => onSelectSymbol?.(e.target.value)}
+          >
+            {!symbols?.some((s) => s.symbol === current) && (
+              <option value={current}>{stockTitle}</option>
+            )}
+            {symbols?.map((s) => (
+              <option key={s.symbol} value={s.symbol}>
+                {s.name ? `${s.name} · ${s.symbol}` : s.symbol}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div className="stock-toolbar">
           <div className="ma-inline-group" aria-label="均线开关">

@@ -292,6 +292,8 @@ export default function App() {
           {tab === "stock" && (
             <BacktestPage
               current={current}
+              symbols={symbols}
+              onSelectSymbol={setCurrent}
               status={status}
               bars={bars}
               mas={mas}

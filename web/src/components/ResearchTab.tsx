@@ -15,17 +15,17 @@ type LabKey = "factors" | "timing" | "models";
 const TABS: { key: LabKey; label: string; desc: string }[] = [
   {
     key: "factors",
-    label: "1. 全市场因子有效性排行",
+    label: "因子有效性排行",
     desc: "扫描 75 个选股指标，找出长期有效且近期未失效的信号，并支持一键净化去重",
   },
   {
     key: "timing",
-    label: "2. 大盘牛熊择时与组合回测",
+    label: "大盘择时与组合回测",
     desc: "检验结合大盘牛熊状态动态切换选股因子的历史超额与最大回撤",
   },
   {
     key: "models",
-    label: "3. AI 预测模型与龙虎榜",
+    label: "AI 模型与龙虎榜",
     desc: "训练机器学习 / 深度学习预测模型，或检验龙虎榜大资金席位信号",
   },
 ];
@@ -60,10 +60,10 @@ export function ResearchTab({
             aria-current={lab === t.key ? "page" : undefined}
           >
             <b>{t.label}</b>
-            <span>{t.desc}</span>
           </button>
         ))}
       </nav>
+      <p className="clean-lab-desc">{TABS.find((t) => t.key === lab)?.desc}</p>
 
       <div className="lab-body">
         {lab === "factors" && (

@@ -2953,7 +2953,7 @@ body {
 
 /* 简明模式：隐藏高级参数 */
 .mode-simple .advanced-field {
-  display: none !important;
+  display: none;
 }
 
 @media (max-width: 1180px) {
@@ -3947,7 +3947,7 @@ a:focus-visible {
 
 /* 简明模式：隐藏高级参数 */
 .mode-simple .advanced-field {
-  display: none !important;
+  display: none;
 }
 
 @media (max-width: 1180px) {
