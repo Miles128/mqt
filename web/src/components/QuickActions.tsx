@@ -3,15 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   comboBacktest,
   crossIc,
-  getMarketStatus,
   refreshUniverse,
   regimeCombo,
+  startLhbDownload,
   startMarketDownload,
+  startValuationDownload,
   timingCombo,
 } from "../api";
+import { pollMarketTask } from "../marketTask";
 import { pollMiningTask } from "../researchTask";
-
-const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 export function QuickActions({ onError }: { onError: (msg: string) => void }) {
   const queryClient = useQueryClient();
@@ -29,26 +29,27 @@ export function QuickActions({ onError }: { onError: (msg: string) => void }) {
   const updateData = async () => {
     setBusy("data");
     setProgress("");
+    const runTask = async (label: string, start: () => Promise<{ task?: { id: number } | null }>) => {
+      setProgress(`${label}…`);
+      const started = await start();
+      const taskId = started.task?.id;
+      if (taskId == null) return;
+      const task = await pollMarketTask(taskId, (t) => {
+        const pct = t.total > 0 ? Math.round((t.done / t.total) * 100) : 0;
+        setProgress(`${label} ${pct}%（${t.done}/${t.total}）`);
+      });
+      if (task.status === "failed") throw new Error(task.message || `${label}失败`);
+    };
     try {
       setProgress("刷新股票池…");
       await refreshUniverse("A");
-      setProgress("下载增量行情…");
-      const started = await startMarketDownload(6, "update", "A");
-      const taskId = started.task?.id;
-      for (let i = 0; i < 600; i += 1) {
-        const status = await getMarketStatus();
-        const task = status.task;
-        if (!task || (taskId != null && task.id !== taskId)) break;
-        const pct = task.total > 0 ? Math.round((task.done / task.total) * 100) : 0;
-        setProgress(`${pct}%（${task.done}/${task.total}）`);
-        if (task.status !== "running") {
-          if (task.status === "failed") throw new Error(task.message || "行情更新失败");
-          break;
-        }
-        await sleep(3000);
-      }
+      await runTask("增量行情", () => startMarketDownload(6, "update", "A"));
+      const since = new Date(Date.now() - 120 * 86400_000);
+      const start = `${since.getFullYear()}${String(since.getMonth() + 1).padStart(2, "0")}${String(since.getDate()).padStart(2, "0")}`;
+      await runTask("龙虎榜", () => startLhbDownload(2, start));
+      await runTask("估值", () => startValuationDownload(6));
       await invalidateData();
-      onError("市场数据已更新");
+      onError("市场数据已更新（股票池 / 日线 / 龙虎榜 / 估值）");
     } catch (e) {
       onError((e as Error).message);
     } finally {

@@ -225,6 +225,7 @@ export function Overview({
           </div>
 
           <h1>{judgment.headline}</h1>
+          {judgment.summary && <p className="judgment-summary">{judgment.summary}</p>}
 
           <div className="judgment-kpis">
             <div className="judgment-kpi">
@@ -254,6 +255,31 @@ export function Overview({
               <small>胜率 {pct(judgment.state_win_rate, 0, false)}</small>
             </div>
           </div>
+
+          {((judgment.top_sectors?.length ?? 0) > 0 || (judgment.weak_sectors?.length ?? 0) > 0) && (
+            <div className="judgment-sectors">
+              {(judgment.top_sectors?.length ?? 0) > 0 && (
+                <div className="sector-group">
+                  <span className="sector-group-label">强势行业</span>
+                  {(judgment.top_sectors ?? []).map((sector) => (
+                    <span className="sector-chip up" key={sector.board}>
+                      {sector.board} <b>{pct(sector.momentum_20d)}</b>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {(judgment.weak_sectors?.length ?? 0) > 0 && (
+                <div className="sector-group">
+                  <span className="sector-group-label weak">弱势行业</span>
+                  {(judgment.weak_sectors ?? []).map((sector) => (
+                    <span className="sector-chip down" key={sector.board}>
+                      {sector.board} <b>{pct(sector.momentum_20d)}</b>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="judgment-links">
             <span className="muted small">
@@ -380,6 +406,16 @@ export function Overview({
             <div><span>换手</span><b>{pct(algorithm.avg_turnover, 0, false)}</b></div>
           </div>
 
+          {(algorithm.caveats?.length ?? 0) > 0 && (
+            <details className="algo-caveats">
+              <summary>算法局限与口径说明</summary>
+              <ul>
+                {(algorithm.caveats ?? []).map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 
@@ -393,6 +429,7 @@ export function Overview({
               {advice.as_of ?? "—"} · {advice.state_label ?? "—"}因子集
               {stateChanged ? ` · 当前${stateLabel}` : ""}
             </p>
+            {advice.style_summary && <p className="advice-sub">{advice.style_summary}</p>}
           </div>
           {onApplyPicksToPaper && picks.length > 0 && (
             <button className="btn btn-solid" onClick={handleApplyPaper}>
@@ -516,6 +553,25 @@ export function Overview({
           <div className="panel-empty">
             暂无持仓记录。可前往「因子实验室」运行一次三态 Regime。
           </div>
+        )}
+
+        {(advice.principles?.length ?? 0) > 0 && (
+          <details className="principles-fold">
+            <summary>选股原则与因子解释（{advice.principles?.length ?? 0} 条）</summary>
+            <div className="principles-grid">
+              {(advice.principles ?? []).map((item, index) => (
+                <div className="principle-card" key={item.title}>
+                  <div className="principle-top">
+                    <span className="principle-no">{String(index + 1).padStart(2, "0")}</span>
+                    <span className="principle-badge">{item.direction}</span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.detail}</p>
+                  <span className="muted small">对应因子：{item.factor_name}</span>
+                </div>
+              ))}
+            </div>
+          </details>
         )}
       </section>
 
@@ -658,6 +714,79 @@ export function Overview({
             </article>
           </section>
 
+          {(data.strategies?.length ?? 0) > 0 && (
+            <section className="panel">
+              <header className="panel-head">
+                <div>
+                  <h2>策略验证记录</h2>
+                </div>
+                <span className="panel-note">仅研究态 · 非实盘</span>
+              </header>
+              <div className="ov-strategy-list">
+                {data.strategies.map((item) => (
+                  <div className="ov-strategy-item" key={item.key}>
+                    <div className="ov-strategy-head">
+                      <b>{item.title}</b>
+                      <span className={`status-pill ${item.status}`}>{item.status_label}</span>
+                    </div>
+                    <div className="muted small">
+                      {item.note}
+                      {item.run_at ? ` · ${when(item.run_at)}` : ""}
+                    </div>
+                    {item.metrics && (
+                      <div className="ov-strategy-metrics">
+                        <span>年化 <b className={(item.metrics.annual_return ?? 0) >= 0 ? "up" : "down"}>{pct(item.metrics.annual_return)}</b></span>
+                        <span>超额 <b className={(item.metrics.excess_annual ?? 0) >= 0 ? "up" : "down"}>{pct(item.metrics.excess_annual)}</b></span>
+                        <span>回撤 <b className="down">{pct(item.metrics.max_drawdown, 1, false)}</b></span>
+                        {item.months != null && <span>期数 <b>{item.months}</b></span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(data.pipeline?.length ?? 0) > 0 && (
+            <section className="panel">
+              <header className="panel-head">
+                <div><h2>数据管道状态</h2></div>
+              </header>
+              <div className="pipeline">
+                {data.pipeline.map((step) => (
+                  <div className={`pipeline-step ${step.status}`} key={step.key}>
+                    <span className="pipeline-dot" />
+                    <div>
+                      <b>{step.label}</b>
+                      <span>{step.detail}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(data.logs?.length ?? 0) > 0 && (
+            <section className="panel">
+              <header className="panel-head">
+                <div><h2>最近研究任务日志</h2></div>
+                <span className="panel-note">{data.logs.length} 条</span>
+              </header>
+              <div className="log-list">
+                {data.logs.map((log) => (
+                  <div className="log-row" key={log.id}>
+                    <span className={`log-dot ${log.status}`} />
+                    <div className="log-main">
+                      <b>{log.kind_label}</b>
+                      <span>{log.summary}</span>
+                    </div>
+                    <time>{when(log.started_at)}</time>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="ov-risks">
             <div className="risk-grid">
               {data.risks.map((risk) => (
@@ -684,6 +813,18 @@ export function Overview({
             <div>
               <span>1 亿容量（含印花税 + 冲击成本）</span>
               <b>{pct(data.headline_metrics.capacity_excess)}</b>
+            </div>
+            <div>
+              <span>组合年化</span>
+              <b>{pct(data.headline_metrics.annual_return)}</b>
+            </div>
+            <div>
+              <span>相对沪深 300 超额</span>
+              <b>{pct(data.headline_metrics.excess_vs_index)}</b>
+            </div>
+            <div>
+              <span>最大回撤</span>
+              <b className="down">{pct(data.headline_metrics.max_drawdown, 1, false)}</b>
             </div>
           </div>
         </div>
