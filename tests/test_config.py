@@ -61,3 +61,20 @@ def test_database_url_default_and_override(monkeypatch) -> None:
     assert config.database_url() == "sqlite:///./mqt.db"
     monkeypatch.setenv("QUANTTRADE_DATABASE_URL", "sqlite:///x.db")
     assert config.database_url() == "sqlite:///x.db"
+
+
+def test_cache_database_url_defaults_next_to_main(monkeypatch) -> None:
+    monkeypatch.delenv("QUANTTRADE_DATABASE_URL", raising=False)
+    monkeypatch.delenv("QUANTTRADE_CACHE_DATABASE_URL", raising=False)
+    assert config.cache_database_url() == "sqlite:///mqt-cache.db"
+    monkeypatch.setenv("QUANTTRADE_DATABASE_URL", "sqlite:////tmp/foo.db")
+    assert config.cache_database_url() == "sqlite:////tmp/foo-cache.db"
+    monkeypatch.setenv("QUANTTRADE_CACHE_DATABASE_URL", "sqlite:////tmp/other.db")
+    assert config.cache_database_url() == "sqlite:////tmp/other.db"
+
+
+def test_backup_keep_env(monkeypatch) -> None:
+    monkeypatch.delenv("MQT_BACKUP_KEEP", raising=False)
+    assert config.backup_keep() == 3
+    monkeypatch.setenv("MQT_BACKUP_KEEP", "5")
+    assert config.backup_keep() == 5

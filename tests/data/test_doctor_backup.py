@@ -9,14 +9,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from mqt.config import DATA_START
-from mqt.db.models import Bar, Base, FactorPanelCache, Financial, ValuationBar
+from mqt.db.models import Bar, Base, CacheBase, FactorPanelCache, Financial, ValuationBar
 
 
 @pytest.fixture
-def db(tmp_path):
+def db(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path/'d.db'}")
     Base.metadata.create_all(engine)
-    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    CacheBase.metadata.create_all(engine)
+    maker = sessionmaker(bind=engine, expire_on_commit=False)
+    import mqt.db.cache as db_cache
+
+    monkeypatch.setattr(db_cache, "CacheSessionLocal", maker)
+    monkeypatch.setattr(db_cache, "_schema_ready", True)
+    session = maker()
     yield session
     session.close()
     engine.dispose()
@@ -113,3 +119,16 @@ def test_doctor_flags_missing_schema_and_constituents(db) -> None:
     result = run_checks(db)
     assert _level(result, "schema 版本") == "warn"
     assert _level(result, "指数成分股快照") == "warn"
+
+
+def test_rotate_backups_keeps_newest_mqt_only(tmp_path) -> None:
+    from mqt.data.backup import rotate_backups
+
+    for name in ("mqt-20260101-000000.db", "mqt-20260102-000000.db",
+                 "mqt-20260103-000000.db", "pre-restore-20260101-000000.db"):
+        (tmp_path / name).write_bytes(b"x")
+    removed = rotate_backups(tmp_path, keep=2)
+    assert removed == ["mqt-20260101-000000.db"]
+    left = sorted(p.name for p in tmp_path.iterdir())
+    assert left == ["mqt-20260102-000000.db", "mqt-20260103-000000.db",
+                    "pre-restore-20260101-000000.db"]

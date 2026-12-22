@@ -9,13 +9,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from mqt.data.maintenance import cache_report
-from mqt.db.models import Base, FactorPanelCache
+from mqt.db.models import CacheBase, FactorPanelCache
 
 
 @pytest.fixture
 def db():
     engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
+    CacheBase.metadata.create_all(engine)
     session = sessionmaker(bind=engine)()
     yield session
     session.close()

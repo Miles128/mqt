@@ -42,6 +42,27 @@ def database_url() -> str:
     return _env("QUANTTRADE_DATABASE_URL", "sqlite:///./mqt.db")
 
 
+def cache_database_url() -> str:
+    """研究面板缓存库 URL：默认与主库同目录的 `<主库名>-cache.db`。
+
+    缓存是可重建的派生数据（曾占主库 16.6GB / 18GB），拆独立文件后主库的
+    备份 / VACUUM / 拷贝只涉及行情；缓存整体删除也不影响主库。
+    """
+    explicit = _env("QUANTTRADE_CACHE_DATABASE_URL")
+    if explicit:
+        return explicit
+    main = database_url()
+    if main.startswith("sqlite:///") and ":memory:" not in main:
+        path = Path(main.removeprefix("sqlite:///"))
+        return f"sqlite:///{path.with_name(path.stem + '-cache' + path.suffix)}"
+    return "sqlite:///./mqt-cache.db"
+
+
+def backup_keep() -> int:
+    """自动备份滚动保留份数（仅 mqt-<时间戳>.db；pre-restore 现场保留）。"""
+    return _int_env("MQT_BACKUP_KEEP", 3, 1, 30)
+
+
 # ── 下载与后台任务 ────────────────────────────────────────
 def auto_download_enabled() -> bool:
     """API 进程内自动补数：默认关闭（避免与显式任务争锁/触发限流）。"""

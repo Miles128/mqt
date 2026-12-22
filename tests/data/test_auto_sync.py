@@ -138,3 +138,45 @@ def test_run_auto_sync_chains_a_share_steps(monkeypatch: pytest.MonkeyPatch) -> 
         "lhb:20260902",
         "valuation",
     ]
+
+
+def test_run_auto_sync_triggers_maintenance_once_at_end(monkeypatch) -> None:
+    """补数链成功：维护在链末尾显式触发一次；下载任务本身关闭回调维护。"""
+    calls: list[str] = []
+    seen: dict[str, object] = {}
+
+    class _Task:
+        def __init__(self, name: str) -> None:
+            self.id = 1
+            self.status = "done"
+            self.message = name
+
+    monkeypatch.setattr("mqt.data.auto_sync.current_task", lambda _db: {"status": "done"})
+    monkeypatch.setattr("mqt.data.auto_sync.refresh_universe", lambda _db, market="A": {"total": 1})
+    monkeypatch.setattr("mqt.data.auto_sync._constituents_due", lambda _db, _today: False)
+
+    def fake_market(_db, **kw):
+        seen["market_maintenance"] = kw.get("maintenance")
+        return _Task("bars")
+
+    def fake_valuation(_db, **kw):
+        seen["valuation_maintenance"] = kw.get("maintenance")
+        return _Task("valuation")
+
+    monkeypatch.setattr("mqt.data.auto_sync.start_market_download", fake_market)
+    monkeypatch.setattr("mqt.data.auto_sync.start_lhb_download", lambda _db, **kw: _Task("lhb"))
+    monkeypatch.setattr("mqt.data.auto_sync.start_valuation_download", fake_valuation)
+    monkeypatch.setattr("mqt.data.auto_sync._wait_task", lambda _db, task_id: _Task("t"))
+    monkeypatch.setattr("mqt.data.auto_sync._max_lhb_date", lambda _db: date(2026, 9, 2))
+    monkeypatch.setattr("mqt.data.auto_sync._today_sh", lambda: date(2026, 9, 13))
+    monkeypatch.setattr("mqt.data.auto_sync.auto_maintenance_enabled", lambda: True)
+    monkeypatch.setattr(
+        "mqt.data.auto_sync._post_sync_maintenance",
+        lambda: calls.append("maintenance") or {"ok": True},
+    )
+
+    result = run_auto_sync(object())
+    assert result["ok"] is True
+    assert result["maintenance"] == {"ok": True}
+    assert calls == ["maintenance"]
+    assert seen == {"market_maintenance": False, "valuation_maintenance": False}

@@ -138,7 +138,12 @@ def _wait_task(db: Session, task_id: int, poll_sec: float = 5.0) -> MarketTask:
 
 
 def run_auto_sync(db: Session) -> dict[str, object]:
-    """串行补 A 股。已有下载任务则跳过。"""
+    """串行补 A 股。已有下载任务则跳过。
+
+    补数链收尾显式做维护（缓存淘汰 + Parquet 重导 + 主库滚动备份）：
+    不依赖下载任务 on_success 回调——回调只在任务成功终态后触发，链里任一
+    非致命异常或残留 running 都会让维护整天空转。
+    """
     if _task_running(db):
         return {"ok": False, "skipped": "running"}
 
@@ -157,7 +162,10 @@ def run_auto_sync(db: Session) -> dict[str, object]:
         logger.warning("自动同步指数成分股失败，保留既有快照: %s", exc)
 
     try:
-        bars = start_market_download(db, workers=6, mode="update", market="A")
+        # 维护统一在整条链末尾做一次（maintenance=False 关闭单任务回调，避免重复重导）
+        bars = start_market_download(
+            db, workers=6, mode="update", market="A", maintenance=False
+        )
         waited = _wait_task(db, bars.id)
         steps.append("bars")
         if waited.status == "failed":
@@ -174,17 +182,51 @@ def run_auto_sync(db: Session) -> dict[str, object]:
     except RuntimeError as exc:
         logger.info("自动同步跳过龙虎榜: %s", exc)
 
+    failure: dict[str, object] | None = None
     try:
-        val = start_valuation_download(db, workers=6)
+        val = start_valuation_download(db, workers=6, maintenance=False)
         waited = _wait_task(db, val.id)
         steps.append("valuation")
         if waited.status == "failed":
-            return {"ok": False, "step": "valuation", "message": waited.message, "steps": steps}
+            failure = {"ok": False, "step": "valuation", "message": waited.message, "steps": steps}
     except RuntimeError as exc:
         logger.info("自动同步跳过估值: %s", exc)
         steps.append("valuation_skip")
 
-    return {"ok": True, "steps": steps}
+    result: dict[str, object] = failure or {"ok": True, "steps": steps}
+    if auto_maintenance_enabled():
+        result["maintenance"] = _post_sync_maintenance()
+    return result
+
+
+def auto_maintenance_enabled() -> bool:
+    from mqt.config import auto_maintenance_enabled as _enabled
+
+    return _enabled()
+
+
+def _post_sync_maintenance() -> dict[str, object]:
+    """补数链收尾维护：缓存淘汰 + Parquet 重导 + 滚动备份（失败不影响补数结果）。"""
+    from mqt.config import DATA_START
+    from mqt.data.maintenance import post_download_maintenance
+    from mqt.db.session import _DATABASE_URL
+
+    db_path = _DATABASE_URL.removeprefix("sqlite:///")
+    try:
+        out = post_download_maintenance(db_path, current_start=DATA_START)
+        parquet = out.get("parquet", {})
+        cache = out.get("cache", {})
+        return {
+            "ok": "error" not in parquet,
+            "cache_removed": out.get("cache_prune", {}).get("removed_rows"),
+            "cache": cache,
+            "parquet_rows": [t.get("rows") for t in parquet.get("tables", [])],
+            "parquet_error": parquet.get("error"),
+            "backup": out.get("backup"),
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("补数后维护失败（不影响补数结果）: %s", exc)
+        return {"ok": False, "error": str(exc)[:200]}
 
 
 def _tick() -> None:

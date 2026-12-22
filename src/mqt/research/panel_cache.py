@@ -34,7 +34,8 @@ from mqt.research.panel_builder import (
 #     120 根的票不入池（此前新股上市首日就进截面，吃满连板收益）。
 # v9：截面行携带执行日（下一交易日开盘）可成交标志 exec_buy_ok/exec_sell_ok，
 #     供组合调仓模拟涨停买不进/跌停卖不出。
-_PANEL_VERSION = "v9"
+# v10：执行日可成交标志真正落缓存（v9 只计算未持久化，缓存命中后组合链拿不到）。
+_PANEL_VERSION = "v10"
 
 
 def _params_fp(horizon: int, specs: list[str], extra: str = "") -> str:
@@ -62,6 +63,12 @@ def estimate_cache_mb(start: str, freq: str, n_factors: int, n_symbols: int) -> 
     return sections * (n_factors + 1) * 8.0 * n_symbols / 1e6
 
 
+def _slice_values(values: list | np.ndarray, keep: list[int]):
+    if isinstance(values, np.ndarray):
+        return values[np.asarray(keep, dtype=np.intp)]
+    return [values[i] for i in keep]
+
+
 def _slice_row(row: PanelRow, start: str) -> PanelRow:
     """按请求 start 截断（缓存存全量，读取时切片）。start 为空则原样返回。"""
     if not start:
@@ -73,9 +80,15 @@ def _slice_row(row: PanelRow, start: str) -> PanelRow:
     return PanelRow(
         symbol=row.symbol,
         dates=[row.dates[i] for i in keep],
-        factor_values={k: [v[i] for i in keep] for k, v in row.factor_values.items()},
-        forward_returns=[row.forward_returns[i] for i in keep],
+        factor_values={k: _slice_values(v, keep) for k, v in row.factor_values.items()},
+        forward_returns=_slice_values(row.forward_returns, keep),
         label_ends=[row.label_ends[i] for i in keep] if row.label_ends is not None else None,
+        exec_buy_ok=(
+            [row.exec_buy_ok[i] for i in keep] if row.exec_buy_ok is not None else None
+        ),
+        exec_sell_ok=(
+            [row.exec_sell_ok[i] for i in keep] if row.exec_sell_ok is not None else None
+        ),
     )
 
 
@@ -122,15 +135,39 @@ def _panel_row_pack(
 
     m = len(row.dates)
     k = len(factor_keys)
-    vals = np.full((m, k), np.nan, dtype=np.float64)
-    for j, key in enumerate(factor_keys):
-        col = row.factor_values.get(key)
-        if col:
-            arr = np.asarray(col, dtype=np.float64)
-            vals[:, j] = arr[:m]
-    fwd = np.asarray(row.forward_returns, dtype=np.float64)
+    if k:
+        cols: list[np.ndarray] = []
+        for key in factor_keys:
+            col = row.factor_values.get(key)
+            if col is None:
+                cols.append(np.full(m, np.nan))
+                continue
+            arr = col if isinstance(col, np.ndarray) else np.asarray(col, dtype=np.float64)
+            arr = arr.astype(np.float64, copy=False)
+            if len(arr) < m:
+                padded = np.full(m, np.nan)
+                padded[: len(arr)] = arr
+                arr = padded
+            cols.append(arr[:m])
+        vals = np.column_stack(cols)
+    else:
+        vals = np.empty((m, 0), dtype=np.float64)
+    fwd = (
+        row.forward_returns.astype(np.float64, copy=False)
+        if isinstance(row.forward_returns, np.ndarray)
+        else np.asarray(row.forward_returns, dtype=np.float64)
+    )
+    meta: dict[str, object] = {
+        "dates": row.dates,
+        "label_ends": row.label_ends,
+        "dtype": "float64",
+    }
+    if row.exec_buy_ok is not None:
+        meta["exec_buy_ok"] = list(row.exec_buy_ok)
+    if row.exec_sell_ok is not None:
+        meta["exec_sell_ok"] = list(row.exec_sell_ok)
     return (
-        json.dumps({"dates": row.dates, "label_ends": row.label_ends, "dtype": "float64"}, separators=(",", ":")),
+        json.dumps(meta, separators=(",", ":")),
         vals.tobytes(),
         fwd.tobytes(),
     )
@@ -161,17 +198,75 @@ def _panel_row_unpack(
         col = vals[:, j]
         factor_values[key] = [None if np.isnan(v) else float(v) for v in col]
     forward: list[float | None] = [None if np.isnan(v) else float(v) for v in fwd]
+    exec_buy_ok = payload.get("exec_buy_ok") if isinstance(payload, dict) else None
+    exec_sell_ok = payload.get("exec_sell_ok") if isinstance(payload, dict) else None
     return PanelRow(
         symbol=symbol,
         dates=dates,
         factor_values=factor_values,
         forward_returns=forward,
         label_ends=label_ends,
+        exec_buy_ok=exec_buy_ok,
+        exec_sell_ok=exec_sell_ok,
+    )
+
+
+def _panel_row_unpack_arrays(
+    symbol: str,
+    dates_json: str,
+    values_blob: bytes,
+    forward_blob: bytes,
+    factor_keys: list[str],
+    start: str | None = None,
+) -> PanelRow:
+    """缓存行 → ndarray-backed PanelRow（广表组装快路径，不逐元素转 Python float）。"""
+    import json
+
+    payload = json.loads(dates_json)
+    dates = payload["dates"] if isinstance(payload, dict) else payload
+    label_ends = payload.get("label_ends") if isinstance(payload, dict) else None
+    exec_buy_ok = payload.get("exec_buy_ok") if isinstance(payload, dict) else None
+    exec_sell_ok = payload.get("exec_sell_ok") if isinstance(payload, dict) else None
+    m = len(dates)
+    k = len(factor_keys)
+    dtype = payload.get("dtype", "float32") if isinstance(payload, dict) else "float32"
+    if dtype not in ("float32", "float64"):
+        raise ValueError(f"未知面板缓存数值类型: {dtype}")
+    vals = np.frombuffer(values_blob, dtype=dtype).reshape(m, k)
+    fwd = np.frombuffer(forward_blob, dtype=dtype)
+    if start:
+        iso = f"{start[:4]}-{start[4:6]}-{start[6:8]}"
+        keep = [i for i, d in enumerate(dates) if d >= iso]
+        if len(keep) != m:
+            idx = np.asarray(keep, dtype=np.intp)
+            dates = [dates[i] for i in keep]
+            label_ends = [label_ends[i] for i in keep] if label_ends is not None else None
+            exec_buy_ok = (
+                [exec_buy_ok[i] for i in keep] if exec_buy_ok is not None else None
+            )
+            exec_sell_ok = (
+                [exec_sell_ok[i] for i in keep] if exec_sell_ok is not None else None
+            )
+            vals = vals[idx]
+            fwd = fwd[idx]
+    if vals.dtype != np.float64:
+        vals = vals.astype(np.float64)
+        fwd = fwd.astype(np.float64)
+    factor_values = {key: vals[:, j] for j, key in enumerate(factor_keys)}
+    return PanelRow(
+        symbol=symbol,
+        dates=dates,
+        factor_values=factor_values,
+        forward_returns=fwd,
+        label_ends=label_ends,
+        exec_buy_ok=exec_buy_ok,
+        exec_sell_ok=exec_sell_ok,
     )
 
 
 def _cache_store(
-    session: Session,
+    cache_session: Session,
+    main_session: Session,
     rows: list[PanelRow],
     factor_keys: list[str],
     *,
@@ -179,7 +274,10 @@ def _cache_store(
     horizon: int,
     params_fp: str,
 ) -> None:
-    """写缓存行（含 universe.last_bar_date 快照作为过期基准）。"""
+    """写缓存行到缓存库（含 universe.last_bar_date 快照作为过期基准）。
+
+    max_bar_date 来自主库 universe 表，rows 写缓存会话（独立缓存库）。
+    """
     from sqlalchemy import select
 
     from mqt.db.models import FactorPanelCache, UniverseStock
@@ -187,13 +285,22 @@ def _cache_store(
     symbols = [r.symbol for r in rows]
     uni = {
         u.symbol: u.last_bar_date
-        for u in session.scalars(
+        for u in main_session.scalars(
             select(UniverseStock).where(UniverseStock.symbol.in_(symbols))
+        )
+    }
+    existing = {
+        c.symbol: c
+        for c in cache_session.scalars(
+            select(FactorPanelCache).where(
+                FactorPanelCache.params_fp == params_fp,
+                FactorPanelCache.symbol.in_(symbols),
+            )
         )
     }
     for row in rows:
         dates_json, values_blob, forward_blob = _panel_row_pack(row, factor_keys)
-        entry = session.get(FactorPanelCache, (params_fp, row.symbol))
+        entry = existing.get(row.symbol)
         if entry is None:
             entry = FactorPanelCache(params_fp=params_fp, symbol=row.symbol)
         entry.start = start
@@ -203,8 +310,8 @@ def _cache_store(
         entry.values_blob = values_blob
         entry.forward_blob = forward_blob
         entry.max_bar_date = uni.get(row.symbol)
-        session.add(entry)
-    session.commit()
+        cache_session.add(entry)
+    cache_session.commit()
 
 
 def build_panel_cached(
@@ -231,12 +338,12 @@ def build_panel_cached(
 
     from sqlalchemy import select
 
-    from mqt.db.models import FactorPanelCache, UniverseStock
+    from mqt.db.cache import get_cache_session
+    from mqt.db.models import FactorPanelCache, UniverseStock, WarehouseRevision
     from mqt.db.session import SessionLocal
 
     if len(symbols) > max_stocks:
         symbols = symbols[:max_stocks]
-    from mqt.db.models import WarehouseRevision
 
     with SessionLocal() as revision_session:
         revision = revision_session.get(WarehouseRevision, "bars")
@@ -273,13 +380,15 @@ def build_panel_cached(
             })
         return _rows_to_frame(rows_nc, freq=freq)
 
-    session = SessionLocal()
+    # 主库（universe / 基本面快照）与缓存库（面板行）分开两个会话
+    main_session = SessionLocal()
+    cache_session = get_cache_session()
     cached: dict[str, object] = {}  # 提前绑定：查询抛错时 stats 块不会 NameError
     rows: list[PanelRow] = []
     try:
         cached = {
             c.symbol: c
-            for c in session.scalars(
+            for c in cache_session.scalars(
                 select(FactorPanelCache).where(
                     FactorPanelCache.params_fp == params_fp,
                     FactorPanelCache.symbol.in_(symbols),
@@ -289,11 +398,11 @@ def build_panel_cached(
         if not refresh and cached:
             uni = {
                 u.symbol: u.last_bar_date
-                for u in session.scalars(
+                for u in main_session.scalars(
                     select(UniverseStock).where(UniverseStock.symbol.in_(symbols))
                 )
             }
-            fund_latest = _fundamental_latest(session, symbols, fundamental_cols)
+            fund_latest = _fundamental_latest(main_session, symbols, fundamental_cols)
             stale = [
                 s
                 for s in symbols
@@ -317,21 +426,19 @@ def build_panel_cached(
                 fundamental_cols=fundamental_cols, freq=freq,
             )
             _cache_store(
-                session, rows, factor_keys,
+                cache_session, main_session, rows, factor_keys,
                 start=compute_start, horizon=horizon, params_fp=params_fp,
             )
         else:
             rows = []
         fresh = [
-            _slice_row(
-                _panel_row_unpack(
-                    s,
-                    cached[s].dates_json,
-                    cached[s].values_blob,
-                    cached[s].forward_blob,
-                    factor_keys,
-                ),
-                start,
+            _panel_row_unpack_arrays(
+                s,
+                cached[s].dates_json,
+                cached[s].values_blob,
+                cached[s].forward_blob,
+                factor_keys,
+                start=start,
             )
             for s in symbols
             if s in cached and s not in stale
@@ -339,7 +446,8 @@ def build_panel_cached(
         # 新算的行按请求 start 切片后再返回
         rows = [_slice_row(r, start) for r in rows]
     finally:
-        session.close()
+        cache_session.close()
+        main_session.close()
     if stats is not None:
         stats["hit"] = len(fresh)
         stats["computed"] = len(rows)

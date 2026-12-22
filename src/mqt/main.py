@@ -82,9 +82,11 @@ def _universe_download(workers: int, mode: str) -> None:
 def _prune(before: str, yes: bool) -> None:
     from mqt.config import DATA_START
     from mqt.data.maintenance import cache_stats, prune_before
+    from mqt.db.cache import get_cache_session
 
     init_db()
     db = get_session()
+    cache = get_cache_session()
     try:
         if not yes:
             ans = input(f"将删除 {before} 之前的全部行情/估值/财务数据，确认？[y/N] ")
@@ -95,8 +97,9 @@ def _prune(before: str, yes: bool) -> None:
         for table, n in removed.items():
             print(f"  {table}: 删除 {n:,} 行")
         print(f"完成。建议执行 mqt compact 回收空间。当前默认起点 DATA_START={DATA_START}")
-        print("缓存概况:", cache_stats(db))
+        print("缓存概况:", cache_stats(cache))
     finally:
+        cache.close()
         db.close()
 
 
@@ -108,36 +111,66 @@ def _compact(vacuum: bool, keep_cache: int) -> None:
         freelist_ratio,
         maintain_panel_cache,
     )
+    from mqt.db.cache import get_cache_session
 
     init_db()
     db = get_session()
+    cache = get_cache_session()
     try:
-        before = cache_stats(db)
-        cache = maintain_panel_cache(db, current_start=DATA_START, keep=keep_cache)
-        legacy, evicted = cache["legacy"], cache["evicted"]
+        before = cache_stats(cache)
+        cache_result = maintain_panel_cache(cache, current_start=DATA_START, keep=keep_cache)
+        legacy, evicted = cache_result["legacy"], cache_result["evicted"]
+        if vacuum:
+            # 缓存库淘汰后也有空闲页：一并 VACUUM（独立文件，不影响主库）
+            from sqlalchemy import text
+
+            cache.commit()
+            cache.execute(text("VACUUM"))
+            cache.commit()
         result = compact(db, vacuum=vacuum)
-        after = cache_stats(db)
+        after = cache_stats(cache)
         print(f"研究缓存: {before['fingerprints']} 指纹 / {before['blob_mb']} MB → "
               f"{after['fingerprints']} 指纹 / {after['blob_mb']} MB")
         print(f"死缓存清理(旧方案): 删除 {legacy['removed_rows']:,} 行")
         print(f"LRU 淘汰: 删除 {evicted['removed_fingerprints']} 指纹 / {evicted['removed_rows']:,} 行")
-        print(f"空闲页占比: {freelist_ratio(db)} | 空间回收: {result}")
+        print(f"主库空闲页占比: {freelist_ratio(db)} | 空间回收: {result}")
     finally:
+        cache.close()
         db.close()
+
+
+def _cache_migrate(vacuum: bool) -> int:
+    """把主库旧 factor_panel_cache 表搬到独立缓存库并删表（一次性迁移）。"""
+    from mqt.data.cache_migrate import migrate_legacy_panel_cache
+    from mqt.db.session import _DATABASE_URL
+
+    init_db()
+    db_path = _DATABASE_URL.removeprefix("sqlite:///")
+    result = migrate_legacy_panel_cache(db_path, vacuum=vacuum)
+    if result["status"] == "no_legacy_table":
+        print("主库无旧 factor_panel_cache 表，无需迁移")
+        return 0
+    print(
+        f"已迁移 {result['copied']:,} 行 → {result['cache_file']}"
+        f"（缓存库共 {result['cache_rows']:,} 行）；主库旧表已删除"
+        + ("并 VACUUM" if result.get("vacuumed") else "")
+    )
+    return 0
 
 
 def _cache_report(limit: int, as_json: bool) -> None:
     import json
 
     from mqt.data.maintenance import cache_report, cache_stats
+    from mqt.db.cache import get_cache_session
 
     init_db()
-    db = get_session()
+    cache = get_cache_session()
     try:
-        stats = cache_stats(db)
-        rows = cache_report(db, limit=limit)
+        stats = cache_stats(cache)
+        rows = cache_report(cache, limit=limit)
     finally:
-        db.close()
+        cache.close()
     if as_json:
         print(json.dumps({"stats": stats, "fingerprints": rows}, ensure_ascii=False, indent=2))
         return
@@ -191,12 +224,15 @@ def _doctor(as_json: bool) -> int:
     import json
 
     from mqt.data.doctor import run_checks
+    from mqt.db.cache import get_cache_session
 
     init_db()
     db = get_session()
+    cache = get_cache_session()
     try:
-        result = run_checks(db)
+        result = run_checks(db, cache_db=cache)
     finally:
+        cache.close()
         db.close()
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -219,6 +255,8 @@ def _backup(out: str | None) -> None:
     finally:
         db.close()
     print(f"备份完成：{r['path']}（{r['mb']} MB）")
+    if r.get("removed"):
+        print(f"滚动清理旧备份：{', '.join(r['removed'])}")
 
 
 def _restore(src: str, yes: bool) -> None:
@@ -271,6 +309,18 @@ def _constituents_status() -> None:
         )
 
 
+def _recover_stale_tasks() -> dict[str, str]:
+    """CLI 启动时回收残留 running 任务（能拿到下载锁才回收，绝不误杀活任务）。"""
+    from mqt.db.session import SessionLocal
+    from mqt.tasks import recover_stale_tasks
+
+    try:
+        return recover_stale_tasks(SessionLocal)
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("残留任务回收失败: %s", exc)
+        return {}
+
+
 def _daily_update(as_json: bool = False) -> int:
     """收盘后自动补数：股票池、日线增量、龙虎榜、估值、成分股。"""
     import json
@@ -279,6 +329,7 @@ def _daily_update(as_json: bool = False) -> int:
     from mqt.db.session import SessionLocal
 
     init_db()
+    _recover_stale_tasks()
     with SessionLocal() as db:
         result = run_auto_sync(db)
     if as_json:
@@ -300,6 +351,7 @@ def _research_refresh(force: bool, check: bool, stages: list[str]) -> int:
     from mqt.research.schedule import research_due
 
     init_db()
+    _recover_stale_tasks()
     with SessionLocal() as db:
         from mqt.data.universe import current_task
 
@@ -364,6 +416,13 @@ def main() -> int:
     cache_cmd.add_argument("--limit", type=int, default=20, help="最多显示 N 个指纹")
     cache_cmd.add_argument("--json", action="store_true", help="输出 JSON")
 
+    cache_migrate_cmd = sub.add_parser(
+        "cache-migrate", help="把主库旧 factor_panel_cache 表迁到独立缓存库并删表"
+    )
+    cache_migrate_cmd.add_argument(
+        "--no-vacuum", action="store_true", help="删旧表后不 VACUUM 主库"
+    )
+
     schema_cmd = sub.add_parser("schema", help="数据库 schema 版本与核心表巡检")
     schema_cmd.add_argument("--json", action="store_true", help="输出 JSON")
 
@@ -424,6 +483,8 @@ def main() -> int:
             _compact(not args.no_vacuum, args.keep_cache)
         elif args.cmd == "cache":
             _cache_report(args.limit, args.json)
+        elif args.cmd == "cache-migrate":
+            return _cache_migrate(not args.no_vacuum)
         elif args.cmd == "schema":
             return _schema(args.json)
         elif args.cmd == "doctor":

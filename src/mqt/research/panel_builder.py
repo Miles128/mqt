@@ -68,8 +68,9 @@ class PanelRow:
 
     symbol: str
     dates: list[str]
-    factor_values: dict[str, list[float | None]]
-    forward_returns: list[float | None]
+    # 计算/缓存命中路径用 float64 ndarray（缺失 = NaN）；测试与外部构造仍可传 list。
+    factor_values: dict[str, list[float | None] | np.ndarray]
+    forward_returns: list[float | None] | np.ndarray
     label_ends: list[str | None] | None = None
     exec_buy_ok: list[bool] | None = None
     exec_sell_ok: list[bool] | None = None
@@ -151,7 +152,7 @@ def _compute_panel(
         exec_buy_ok.append(b)
         exec_sell_ok.append(s)
 
-    factor_values: dict[str, list[float | None]] = {}
+    factor_values: dict[str, list[float | None] | np.ndarray] = {}
     from mqt.expressions.evaluator import _base_namespace
 
     ns = _base_namespace(df)  # 共享基础命名空间：251 因子不再重复复制列
@@ -159,11 +160,10 @@ def _compute_panel(
         try:
             series = eval_factor(df, factor, list(factors), ns=ns)
             values = series.loc[section_ts]
-            factor_values[factor.key] = [
-                float(v) if v == v else None for v in values.tolist()
-            ]
+            # 直接保留 float64 数组（缺失 = NaN），避免逐元素转 Python float。
+            factor_values[factor.key] = values.to_numpy(dtype=np.float64, na_value=np.nan)
         except ValueError:
-            factor_values[factor.key] = [None] * len(section_ts)
+            factor_values[factor.key] = np.full(len(section_ts), np.nan)
     return PanelRow(
         symbol=symbol,
         dates=[ts.strftime("%Y-%m-%d") for ts in section_ts],
@@ -386,27 +386,93 @@ def _drop_partial_sections(frame: pd.DataFrame, freq: str) -> pd.DataFrame:
     return frame[frame["date"].isin(set(keep))].copy()
 
 
+def _as_float_array(values: list[float | None] | np.ndarray) -> np.ndarray:
+    if isinstance(values, np.ndarray):
+        return values.astype(np.float64, copy=False)
+    arr = np.empty(len(values), dtype=np.float64)
+    for i, v in enumerate(values):
+        arr[i] = np.nan if v is None else v
+    return arr
+
+
 def _rows_to_frame(rows: list[PanelRow], freq: str = "M") -> pd.DataFrame | None:
-    """PanelRow 列表 → 宽表 (date, symbol, fwd_ret, <每因子一列>)。"""
+    """PanelRow 列表 → 宽表 (date, symbol, fwd_ret, <每因子一列>)。
+
+    按列一次性组装（numpy 数组拼接 + 单个 DataFrame），避免逐股票建表再 concat
+    以及逐元素 Python float 转换。
+    """
     if not rows:
         return None
-    frames: list[pd.DataFrame] = []
+    dates: list[str] = []
+    # 所有行都没有截面日期（空行）时与旧实现一致返回空表。
+    if all(not row.dates for row in rows):
+        return None
+    symbols: list[str] = []
+    fwd_parts: list[np.ndarray] = []
+    factor_parts: dict[str, list[np.ndarray]] = {}
+    has_label = any(row.label_ends is not None for row in rows)
+    label_parts: list[str | None] = []
+    has_exec_buy = any(row.exec_buy_ok is not None for row in rows)
+    has_exec_sell = any(row.exec_sell_ok is not None for row in rows)
+    buy_parts: list[np.ndarray] = []
+    sell_parts: list[np.ndarray] = []
+    all_have_buy = has_exec_buy and all(row.exec_buy_ok is not None for row in rows)
+    all_have_sell = has_exec_sell and all(row.exec_sell_ok is not None for row in rows)
+    seen_keys: list[str] = []
     for row in rows:
-        frame = {
-            "date": row.dates,
-            "symbol": [row.symbol] * len(row.dates),
-            "fwd_ret": row.forward_returns,
-        }
-        if row.label_ends is not None:
-            frame["label_end"] = row.label_ends
-        if row.exec_buy_ok is not None:
-            frame["exec_buy_ok"] = row.exec_buy_ok
-        if row.exec_sell_ok is not None:
-            frame["exec_sell_ok"] = row.exec_sell_ok
-        for key, values in row.factor_values.items():
-            frame[key] = values
-        frames.append(pd.DataFrame(frame))
-    return _drop_partial_sections(pd.concat(frames, ignore_index=True), freq)
+        m = len(row.dates)
+        if m == 0:
+            continue
+        dates.extend(row.dates)
+        symbols.extend([row.symbol] * m)
+        fwd_parts.append(_as_float_array(row.forward_returns))
+        if has_label:
+            if row.label_ends is None:
+                label_parts.extend([None] * m)
+            else:
+                label_parts.extend(row.label_ends)
+        if has_exec_buy:
+            if row.exec_buy_ok is None:
+                buy_parts.append(np.full(m, np.nan))
+            else:
+                buy_parts.append(np.asarray(row.exec_buy_ok, dtype=bool if all_have_buy else float))
+        if has_exec_sell:
+            if row.exec_sell_ok is None:
+                sell_parts.append(np.full(m, np.nan))
+            else:
+                sell_parts.append(np.asarray(row.exec_sell_ok, dtype=bool if all_have_sell else float))
+        for key in row.factor_values:
+            if key not in factor_parts:
+                factor_parts[key] = []
+                seen_keys.append(key)
+    # 第二遍按统一因子键补齐缺失列，保证所有列长度 = 总行数。
+    for row in rows:
+        m = len(row.dates)
+        if m == 0:
+            continue
+        values_by_key = row.factor_values
+        for key in seen_keys:
+            values = values_by_key.get(key)
+            if values is None:
+                factor_parts[key].append(np.full(m, np.nan))
+            else:
+                factor_parts[key].append(_as_float_array(values))
+    frame: dict[str, object] = {
+        "date": dates,
+        "symbol": symbols,
+        "fwd_ret": np.concatenate(fwd_parts),
+    }
+    if has_label:
+        frame["label_end"] = label_parts
+    if has_exec_buy:
+        buy = np.concatenate(buy_parts)
+        frame["exec_buy_ok"] = buy.astype(bool) if all_have_buy else buy
+    if has_exec_sell:
+        sell = np.concatenate(sell_parts)
+        frame["exec_sell_ok"] = sell.astype(bool) if all_have_sell else sell
+    for key in seen_keys:
+        frame[key] = np.concatenate(factor_parts[key])
+    return _drop_partial_sections(pd.DataFrame(frame), freq)
 
 
 def build_panel(

@@ -15,15 +15,20 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from mqt.db.models import Bar, Base, FactorPanelCache, UniverseStock
+from mqt.db.models import Bar, Base, CacheBase, FactorPanelCache, UniverseStock
 
 
 @pytest.fixture
 def tmp_db(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path/'merge.db'}")
     Base.metadata.create_all(engine)
+    CacheBase.metadata.create_all(engine)
     maker = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     monkeypatch.setattr("mqt.db.session.SessionLocal", maker)
+    import mqt.db.cache as db_cache
+
+    monkeypatch.setattr(db_cache, "CacheSessionLocal", maker)
+    monkeypatch.setattr(db_cache, "_schema_ready", True)
     session = maker()
     yield session
     session.close()

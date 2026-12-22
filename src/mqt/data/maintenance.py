@@ -3,6 +3,10 @@
 背景（审计 #4）：SQLite 单文件在 4GB 量级开始出现连接池耗尽/写锁竞争；
 其中约 1.6GB 是 factor_panel_cache（研究缓存，同因子集因 start 不同重复
 存了 5 份）。本模块提供显式维护入口（CLI: mqt prune / mqt compact）。
+
+缓存库拆分后：cache_stats / cache_report / prune_panel_cache /
+prune_legacy_cache / maintain_panel_cache 接收的是「缓存库会话」
+（mqt.db.cache.get_cache_session），主库 compact 只处理行情表。
 """
 
 from __future__ import annotations
@@ -216,31 +220,42 @@ def freelist_ratio(db: Session) -> float:
 
 
 def post_download_maintenance(
-    db_path: str, *, current_start: str, do_vacuum: bool = False
+    db_path: str, *, current_start: str, do_vacuum: bool = False, do_backup: bool = True
 ) -> dict[str, Any]:
-    """下载完成后的自动维护：淘汰旧研究缓存 + 重导 Parquet（可选 VACUUM）。
+    """下载完成后的自动维护：淘汰旧研究缓存 + 重导 Parquet + 滚动备份（可选 VACUUM）。
 
-    - 缓存：删除旧方案死缓存，并按写入时间保留最近 `panel_cache_keep()` 个指纹；
+    - 缓存：在独立缓存库（mqt-cache.db）删旧方案死缓存，并按写入时间保留
+      最近 `panel_cache_keep()` 个指纹；
     - Parquet 重导保证分析层与仓库同步（读取路径据此切 Parquet/SQLite）；
+    - 备份主库（仅行情）并按 `backup_keep()` 滚动保留；
     - VACUUM 默认关闭（需独占锁，运行期可能阻塞 API），仅显式开启时执行，
       且仅在空闲页占比 > 15% 时才做，避免无谓的全库重写。
     """
     from mqt.config import panel_cache_keep
-    from mqt.db.session import SessionLocal
 
     out: dict[str, Any] = {}
-    session = SessionLocal()
+    # 缓存淘汰走独立缓存库会话（缓存表不在主库）
+    from mqt.db.cache import get_cache_session
+
+    cache = get_cache_session()
     try:
         out["cache_prune"] = maintain_panel_cache(
-            session, current_start=current_start, keep=panel_cache_keep()
+            cache, current_start=current_start, keep=panel_cache_keep()
         )
-        out["cache"] = cache_stats(session)
-        out["freelist_ratio"] = freelist_ratio(session)
-        if do_vacuum and out["freelist_ratio"] > 0.15:
-            out["compact"] = compact(session, vacuum=True)
-            out["cache"] = cache_stats(session)
+        out["cache"] = cache_stats(cache)
     finally:
-        session.close()
+        cache.close()
+    if do_vacuum:
+        from mqt.db.session import SessionLocal
+
+        session = SessionLocal()
+        try:
+            ratio = freelist_ratio(session)
+            out["freelist_ratio"] = ratio
+            if ratio > 0.15:
+                out["compact"] = compact(session, vacuum=True)
+        finally:
+            session.close()
     try:
         from mqt.data.parquet_store import export_all
 
@@ -248,4 +263,17 @@ def post_download_maintenance(
     except Exception as exc:  # noqa: BLE001
         logger.warning("Parquet 重导失败（不影响下载结果）: %s", exc)
         out["parquet"] = {"error": str(exc)[:200]}
+    if do_backup:
+        try:
+            from mqt.data.backup import backup
+            from mqt.db.session import SessionLocal
+
+            session = SessionLocal()
+            try:
+                out["backup"] = backup(session, db_path)
+            finally:
+                session.close()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("自动备份失败（不影响下载结果）: %s", exc)
+            out["backup"] = {"error": str(exc)[:200]}
     return out
