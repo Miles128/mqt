@@ -135,6 +135,11 @@
             "title": "Equity",
             "type": "array"
           },
+          "execution_constraints": {
+            "default": true,
+            "title": "Execution Constraints",
+            "type": "boolean"
+          },
           "fee": {
             "title": "Fee",
             "type": "number"

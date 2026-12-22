@@ -8,6 +8,16 @@ interface Props {
   area?: { name: string; data: TimePoint[]; color: string };
 }
 
+function cssVar(name: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+function resolveColor(color: string): string {
+  const match = color.match(/^var\((--[\w-]+)\)$/);
+  return match ? cssVar(match[1], color) : color;
+}
+
 export function LineChart({ title, series, area }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -17,21 +27,21 @@ export function LineChart({ title, series, area }: Props) {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: "#ffffff" },
-        textColor: "#64748b",
-        fontFamily: "SF Mono, Menlo, monospace",
+        background: { type: ColorType.Solid, color: cssVar("--surface-1", "#ffffff") },
+        textColor: cssVar("--muted", "#556070"),
+        fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: "rgba(37, 45, 59, 0.5)" },
-        horzLines: { color: "rgba(37, 45, 59, 0.5)" },
+        vertLines: { color: "rgba(15, 23, 42, 0.06)" },
+        horzLines: { color: "rgba(15, 23, 42, 0.06)" },
       },
-      rightPriceScale: { borderColor: "#e2e8f0" },
-      timeScale: { borderColor: "#e2e8f0" },
+      rightPriceScale: { borderColor: cssVar("--border", "#e5e9f0") },
+      timeScale: { borderColor: cssVar("--border", "#e5e9f0") },
       autoSize: true,
       crosshair: {
-        vertLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
-        horzLine: { color: "#cbd5e1", labelBackgroundColor: "#f1f5f9" },
+        vertLine: { color: cssVar("--border-bright", "#d0d8e2"), labelBackgroundColor: cssVar("--surface-3", "#eef1f5") },
+        horzLine: { color: cssVar("--border-bright", "#d0d8e2"), labelBackgroundColor: cssVar("--surface-3", "#eef1f5") },
       },
     });
     chartRef.current = chart;
@@ -49,9 +59,9 @@ export function LineChart({ title, series, area }: Props) {
     seriesRef.current = [];
     if (area) {
       const s = chart.addAreaSeries({
-        lineColor: area.color,
-        topColor: "rgba(59, 158, 255, 0.12)",
-        bottomColor: "rgba(59, 158, 255, 0.01)",
+        lineColor: resolveColor(area.color),
+        topColor: "rgba(37, 99, 235, 0.12)",
+        bottomColor: "rgba(37, 99, 235, 0.01)",
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -61,7 +71,7 @@ export function LineChart({ title, series, area }: Props) {
     }
     for (const line of series) {
       const s = chart.addLineSeries({
-        color: line.color,
+        color: resolveColor(line.color),
         lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: false,

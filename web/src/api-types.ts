@@ -946,6 +946,11 @@ export interface components {
             end: string | null;
             /** Equity */
             equity: components["schemas"]["TimePoint"][];
+            /**
+             * Execution Constraints
+             * @default true
+             */
+            execution_constraints: boolean;
             /** Fee */
             fee: number;
             /** Init Cash */

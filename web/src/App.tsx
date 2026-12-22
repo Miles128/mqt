@@ -50,6 +50,12 @@ export default function App() {
   const [fee, setFee] = useState("0.0003");
   const [slippage, setSlippage] = useState("0");
   const [useBenchmark, setUseBenchmark] = useState(true);
+  const [backtestStart, setBacktestStart] = useState("");
+  const [backtestEnd, setBacktestEnd] = useState("");
+  const [initCash, setInitCash] = useState("100000");
+  const [executionConstraints, setExecutionConstraints] = useState(true);
+  const [saveRun, setSaveRun] = useState(true);
+  const [historyLimit, setHistoryLimit] = useState(20);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [screenerSymbols, setScreenerSymbols] = useState<string[]>([]);
@@ -62,7 +68,10 @@ export default function App() {
   const strategiesQuery = useQuery({ queryKey: ["strategies"], queryFn: getStrategies });
   const factorsQuery = useQuery({ queryKey: ["factors"], queryFn: getFactors });
   const mlQuery = useQuery({ queryKey: ["ml-models"], queryFn: getMlModels });
-  const historyQuery = useQuery({ queryKey: ["backtest-history"], queryFn: () => getBacktestHistory() });
+  const historyQuery = useQuery({
+    queryKey: ["backtest-history", historyLimit],
+    queryFn: () => getBacktestHistory(historyLimit),
+  });
 
   const symbols = statusQuery.data?.warehouse ?? [];
   const bars = barsQuery.data?.bars ?? [];
@@ -71,6 +80,7 @@ export default function App() {
   const factors = factorsQuery.data?.factors ?? [];
   const mlModels = mlQuery.data?.models ?? [];
   const history = historyQuery.data?.runs ?? [];
+  const historyTotal = historyQuery.data?.total ?? history.length;
 
   const loadError =
     statusQuery.error ?? barsQuery.error ?? strategiesQuery.error ??
@@ -182,6 +192,11 @@ export default function App() {
         fee: Number(fee) || 0,
         slippage: Number(slippage) || 0,
         benchmark: useBenchmark ? "000300" : null,
+        start: backtestStart.trim() || undefined,
+        end: backtestEnd.trim() || undefined,
+        init_cash: Number(initCash) || 100_000,
+        execution_constraints: executionConstraints,
+        save: saveRun,
       });
       setResult(r);
       setParamScan(null);
@@ -318,11 +333,23 @@ export default function App() {
               paramScan={paramScan}
               scanning={scanning}
               history={history}
+              historyTotal={historyTotal}
+              onLoadMoreHistory={() => setHistoryLimit((n) => Math.min(200, n + 20))}
               onSelect={setSelectedKind}
               onParamChange={(key, value) => setParams((p) => ({ ...p, [key]: value }))}
               onFee={setFee}
               onSlippage={setSlippage}
               onBenchmark={setUseBenchmark}
+              backtestStart={backtestStart}
+              backtestEnd={backtestEnd}
+              initCash={initCash}
+              executionConstraints={executionConstraints}
+              saveRun={saveRun}
+              onBacktestStart={setBacktestStart}
+              onBacktestEnd={setBacktestEnd}
+              onInitCash={setInitCash}
+              onExecutionConstraints={setExecutionConstraints}
+              onSaveRun={setSaveRun}
               onRun={executeBacktest}
               onRescan={() => void executeScan()}
             />

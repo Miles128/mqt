@@ -65,6 +65,18 @@ export function BacktestPage({
   paramScan,
   scanning,
   history,
+  historyTotal,
+  onLoadMoreHistory,
+  backtestStart,
+  backtestEnd,
+  initCash,
+  executionConstraints,
+  saveRun,
+  onBacktestStart,
+  onBacktestEnd,
+  onInitCash,
+  onExecutionConstraints,
+  onSaveRun,
   onSelect,
   onParamChange,
   onFee,
@@ -97,6 +109,18 @@ export function BacktestPage({
   paramScan: ParamScanResult | null;
   scanning: boolean;
   history: RunInfo[];
+  historyTotal: number;
+  onLoadMoreHistory: () => void;
+  backtestStart: string;
+  backtestEnd: string;
+  initCash: string;
+  executionConstraints: boolean;
+  saveRun: boolean;
+  onBacktestStart: (value: string) => void;
+  onBacktestEnd: (value: string) => void;
+  onInitCash: (value: string) => void;
+  onExecutionConstraints: (value: boolean) => void;
+  onSaveRun: (value: boolean) => void;
   onSelect: (kind: string) => void;
   onParamChange: (key: string, value: number | boolean | string) => void;
   onFee: (value: string) => void;
@@ -275,11 +299,59 @@ export function BacktestPage({
                   </label>
                 </div>
               </div>
+              <div className="backtest-options form">
+                <div className="form-row">
+                  <label className="field">
+                    <span className="field-label">回测起始日（可选）</span>
+                    <input
+                      type="date"
+                      value={backtestStart}
+                      onChange={(e) => onBacktestStart(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">回测结束日（可选）</span>
+                    <input
+                      type="date"
+                      value={backtestEnd}
+                      onChange={(e) => onBacktestEnd(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">初始资金</span>
+                    <input
+                      type="number"
+                      min={1000}
+                      step={10000}
+                      value={initCash}
+                      onChange={(e) => onInitCash(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="form-row">
+                  <label className="field checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={executionConstraints}
+                      onChange={(e) => onExecutionConstraints(e.target.checked)}
+                    />
+                    <span>启用执行约束（涨跌停 / 停牌 / 整手）</span>
+                  </label>
+                  <label className="field checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={saveRun}
+                      onChange={(e) => onSaveRun(e.target.checked)}
+                    />
+                    <span>保存到运行历史</span>
+                  </label>
+                </div>
+              </div>
             </details>
 
             {history.length > 0 && (
               <details className="advanced-block">
-                <summary>最近回测记录（{history.length} 条）</summary>
+                <summary>最近回测记录（{history.length}/{historyTotal} 条）</summary>
                 <div className="history-compact-list">
                   {history.slice(0, 8).map((item) => (
                     <div key={item.id} className="history-item">
@@ -302,6 +374,11 @@ export function BacktestPage({
                     </div>
                   ))}
                 </div>
+                {history.length < historyTotal && (
+                  <button className="btn btn-ghost" onClick={onLoadMoreHistory}>
+                    加载更多回测记录
+                  </button>
+                )}
               </details>
             )}
           </div>
@@ -322,6 +399,7 @@ export function BacktestPage({
                   <b>{judged.title}</b>
                   <span>
                     {result.strategy_name} · 标的 {result.symbol} · 区间 {result.start} ~ {result.end}
+                    {" · "}执行约束 {result.execution_constraints ? "开启" : "关闭"}
                   </span>
                 </div>
                 <button

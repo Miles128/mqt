@@ -13,6 +13,7 @@ import {
   type ScreenResult,
   type SymbolStatus,
 } from "../api";
+import { LineChart } from "./LineChart";
 
 export type TradeStep = "screen" | "weights" | "paper";
 
@@ -102,8 +103,17 @@ export function TradeWorkspace({
 
   const [busyPaper, setBusyPaper] = useState<"reb" | "settle" | "picks" | null>(null);
   const [conds, setConds] = useState<Cond[]>(PRESETS[0].conds);
-  const [method, setMethod] = useState<"equal" | "inverse_volatility" | "max_sharpe">("inverse_volatility");
+  const [method, setMethod] = useState<"equal" | "inverse_volatility" | "max_sharpe" | "frontier">(
+    "inverse_volatility",
+  );
   const [maxWeight, setMaxWeight] = useState(20);
+  const [maxStocks, setMaxStocks] = useState("600");
+  const [screenHorizon, setScreenHorizon] = useState("20");
+  const [screenStart, setScreenStart] = useState("");
+  const [fundamentalCols, setFundamentalCols] = useState("");
+  const [forceRefresh, setForceRefresh] = useState(false);
+  const [optimizeLimit, setOptimizeLimit] = useState("15");
+  const [asOf, setAsOf] = useState("");
   const [busyScreen, setBusyScreen] = useState(false);
   const [screenResult, setScreenResult] = useState<ScreenResult | null>(null);
   const [portResult, setPortResult] = useState<PortfolioResult | null>(null);
@@ -131,7 +141,7 @@ export function TradeWorkspace({
       for (const p of overviewPicks) nextWeights[p.symbol] = p.weight;
       onWeights(nextWeights);
       onPicks(overviewPicks.map((p) => p.symbol));
-      const updated = await rebalancePaper(nextWeights);
+      const updated = await rebalancePaper(nextWeights, asOf.trim() || undefined);
       queryClient.setQueryData(["paper"], updated);
     } catch (e) {
       onError((e as Error).message);
@@ -147,7 +157,7 @@ export function TradeWorkspace({
     }
     setBusyPaper("reb");
     try {
-      const updated = await rebalancePaper(weights);
+      const updated = await rebalancePaper(weights, asOf.trim() || undefined);
       queryClient.setQueryData(["paper"], updated);
     } catch (e) {
       onError((e as Error).message);
@@ -182,19 +192,34 @@ export function TradeWorkspace({
           value: c.op === "gt" || c.op === "lt" ? Number(c.value) : undefined,
           n: c.op === "top_n" || c.op === "bottom_n" ? Number(c.n) || 20 : undefined,
         }));
-      const r = await runScreener({ conditions, max_stocks: 600 });
+      const r = await runScreener({
+        conditions,
+        max_stocks: Math.min(5000, Math.max(50, Number(maxStocks) || 600)),
+        start: screenStart.trim() || undefined,
+        horizon: Math.min(120, Math.max(5, Number(screenHorizon) || 20)),
+        fundamental_cols: fundamentalCols
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+        refresh: forceRefresh,
+      });
       setScreenResult(r);
       const picked = r.rows.map((row) => row.symbol);
       onPicks(picked);
-      if (picked.length >= 2) {
-        const port = await optimizePortfolio({
-          symbols: picked.slice(0, 15),
-          method,
-          max_weight: maxWeight / 100,
-        });
-        setPortResult(port);
-        onWeights(port.weights);
+      if (picked.length < 2) {
+        setPortResult(null);
+        onWeights({});
+        onError("筛选结果不足 2 只，未生成组合权重");
+        return;
       }
+      const limit = Math.min(80, Math.max(2, Number(optimizeLimit) || 15));
+      const port = await optimizePortfolio({
+        symbols: picked.slice(0, limit),
+        method,
+        max_weight: maxWeight / 100,
+      });
+      setPortResult(port);
+      onWeights(port.weights);
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -203,6 +228,16 @@ export function TradeWorkspace({
   };
 
   const weightEntries = Object.entries(weights).sort((a, b) => b[1] - a[1]);
+  const screenKeys = screenResult
+    ? Object.keys(screenResult.rows[0] ?? {}).filter((k) => k !== "symbol" && k !== "date")
+    : [];
+  const METHOD_LABELS: Record<string, string> = {
+    equal: "等权",
+    inverse_volatility: "波动率倒数加权",
+    risk_parity: "波动率倒数加权",
+    max_sharpe: "最大夏普",
+    frontier: "有效前沿",
+  };
 
   return (
     <div className="trade-workbench">
@@ -214,6 +249,10 @@ export function TradeWorkspace({
             <h2>我的模拟组合账户</h2>
           </div>
           <div className="form-row">
+            <label className="field">
+              <span className="field-label">调仓日期（可选，默认最新交易日）</span>
+              <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+            </label>
             {overviewPicks.length > 0 && (
               <button
                 className="btn btn-solid"
@@ -308,6 +347,45 @@ export function TradeWorkspace({
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {state.equity_curve && state.equity_curve.length > 1 && (
+              <LineChart
+                title="模拟盘资金曲线"
+                series={[{ name: "账户权益", data: state.equity_curve, color: "#2563eb" }]}
+              />
+            )}
+
+            {state.fills && state.fills.length > 0 && (
+              <details className="advanced-block">
+                <summary>成交记录（共 {state.fills.length} 笔）</summary>
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>日期</th>
+                        <th>方向</th>
+                        <th>股票</th>
+                        <th className="num">价格</th>
+                        <th className="num">股数</th>
+                        <th>备注</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {state.fills.map((f, idx) => (
+                        <tr key={`${f.date}-${f.symbol}-${idx}`}>
+                          <td>{f.date}</td>
+                          <td className={f.side === "buy" ? "up" : "down"}>{f.side === "buy" ? "买入" : "卖出"}</td>
+                          <td>{formatSymbol(f.symbol)}</td>
+                          <td className="num">¥{f.price.toFixed(2)}</td>
+                          <td className="num">{f.shares}</td>
+                          <td>{f.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             )}
           </>
         )}
@@ -406,8 +484,76 @@ export function TradeWorkspace({
                     />
                   </label>
                 )}
+                {conds.length > 1 && (
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() => setConds((rows) => rows.filter((_, j) => j !== i))}
+                  >
+                    删除
+                  </button>
+                )}
               </div>
             ))}
+            {conds.length < 3 && (
+              <button
+                className="btn btn-ghost"
+                onClick={() =>
+                  setConds((rows) => [
+                    ...rows,
+                    { key: options[0]?.key ?? "mom20", op: "top_n", n: "20", value: "" },
+                  ])
+                }
+              >
+                + 加条件（最多 3 个）
+              </button>
+            )}
+
+            <div className="form-row">
+              <label className="field">
+                <span className="field-label">股票数上限（50–5000）</span>
+                <input
+                  type="number"
+                  min={50}
+                  max={5000}
+                  value={maxStocks}
+                  onChange={(e) => setMaxStocks(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">预测期（交易日）</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={120}
+                  value={screenHorizon}
+                  onChange={(e) => setScreenHorizon(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">起始日期（YYYYMMDD，可留空）</span>
+                <input
+                  value={screenStart}
+                  onChange={(e) => setScreenStart(e.target.value)}
+                  placeholder="默认 DATA_START"
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">基本面列（逗号分隔，可留空）</span>
+                <input
+                  value={fundamentalCols}
+                  onChange={(e) => setFundamentalCols(e.target.value)}
+                  placeholder="total_mv,pe_ttm"
+                />
+              </label>
+              <label className="field checkbox-field">
+                <input
+                  type="checkbox"
+                  checked={forceRefresh}
+                  onChange={(e) => setForceRefresh(e.target.checked)}
+                />
+                <span>强制重算（忽略面板缓存）</span>
+              </label>
+            </div>
 
             <div className="form-row">
               <label className="field">
@@ -416,9 +562,10 @@ export function TradeWorkspace({
                   value={method}
                   onChange={(e) => setMethod(e.target.value as typeof method)}
                 >
-                  <option value="inverse_volatility">波动率越低买越多（稳健推荐）</option>
+                  <option value="inverse_volatility">波动率倒数加权（风险平价，稳健推荐）</option>
                   <option value="equal">平均等权分配</option>
                   <option value="max_sharpe">历史最大夏普比</option>
+                  <option value="frontier">有效前沿（多组风险收益组合）</option>
                 </select>
               </label>
               <label className="field">
@@ -429,6 +576,16 @@ export function TradeWorkspace({
                   max={100}
                   value={maxWeight}
                   onChange={(e) => setMaxWeight(Number(e.target.value))}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">组合最多使用前 N 只（2–80）</span>
+                <input
+                  type="number"
+                  min={2}
+                  max={80}
+                  value={optimizeLimit}
+                  onChange={(e) => setOptimizeLimit(e.target.value)}
                 />
               </label>
               <button
@@ -449,7 +606,7 @@ export function TradeWorkspace({
                 <h3>
                   已生成候选组合权重（共 {weightEntries.length} 只股票）
                   {screenResult ? ` · 筛选出 ${screenResult.count} 只` : ""}
-                  {portResult ? ` · 配权方式：${portResult.method === "inverse_volatility" ? "低波动加权" : portResult.method === "equal" ? "等权" : "最大夏普"}` : ""}
+                  {portResult ? ` · 配权方式：${METHOD_LABELS[portResult.method] ?? portResult.method}` : ""}
                 </h3>
                 <span className="muted small">确认无误后点击右侧按钮即可按此比例调仓至上方模拟盘</span>
               </div>
@@ -469,6 +626,72 @@ export function TradeWorkspace({
                   <span>{(w * 100).toFixed(1)}%</span>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {screenResult && screenResult.rows.length > 0 && (
+          <div className="chart-card">
+            <div className="chart-card-title">
+              筛选结果（{screenResult.count} 只 · 截至 {screenResult.as_of ?? "—"}）
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>代码</th>
+                    {screenKeys.map((k) => (
+                      <th key={k} className="num">{k}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {screenResult.rows.slice(0, 200).map((row) => (
+                    <tr key={String(row.symbol)}>
+                      <td>{formatSymbol(String(row.symbol))}</td>
+                      {screenKeys.map((k) => {
+                        const v = row[k];
+                        return (
+                          <td key={k} className="num">
+                            {typeof v === "number" ? v.toFixed(4) : String(v ?? "—")}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {screenResult.rows.length > 200 && (
+              <div className="muted small">仅展示前 200 只，共 {screenResult.rows.length} 只。</div>
+            )}
+          </div>
+        )}
+
+        {portResult && portResult.frontier.length > 0 && (
+          <div className="chart-card">
+            <div className="chart-card-title">有效前沿 · 不同风险偏好的组合</div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="num">目标收益</th>
+                    <th className="num">年化</th>
+                    <th className="num">波动</th>
+                    <th className="num">夏普</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {portResult.frontier.map((p) => (
+                    <tr key={p.target}>
+                      <td className="num">{(p.target * 100).toFixed(1)}%</td>
+                      <td className="num">{(p.annual_return * 100).toFixed(1)}%</td>
+                      <td className="num">{(p.volatility * 100).toFixed(1)}%</td>
+                      <td className="num">{p.sharpe.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
