@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from mqt.db.models import SchemaMeta
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 VERSION_KEY = "schema_version"
 CORE_TABLES = frozenset(
     {
@@ -20,7 +20,6 @@ CORE_TABLES = frozenset(
         "universe",
         "market_tasks",
         "mining_tasks",
-        "factor_panel_cache",
         "index_constituents",
         "schema_meta",
         "backtest_runs",

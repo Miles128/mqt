@@ -19,8 +19,34 @@ def _one(db: Session, sql: str, **params: Any) -> Any:
     return db.execute(text(sql), params).scalar()
 
 
-def run_checks(db: Session, *, stale_days: int = 7, stuck_hours: int = 6) -> dict[str, Any]:
-    """返回 {status, checked_at, findings:[{check,level,count,detail}]}。"""
+def _cache_findings(db: Session) -> tuple[str, str, int | None, str]:
+    """研究缓存死指纹检查（传入的是独立缓存库会话）。"""
+    try:
+        dead = _one(
+            db, "SELECT COUNT(*) FROM factor_panel_cache WHERE start <> :s", s=DATA_START
+        ) or 0
+        fps = _one(db, "SELECT COUNT(DISTINCT params_fp) FROM factor_panel_cache") or 0
+    except Exception as exc:  # noqa: BLE001
+        return ("研究缓存死指纹", "warn", None, f"缓存库检查失败: {exc}")
+    return (
+        "研究缓存死指纹",
+        "warn" if dead else "ok",
+        int(dead),
+        f"start != {DATA_START} 的行（当前 {fps} 个指纹）",
+    )
+
+
+def run_checks(
+    db: Session,
+    *,
+    cache_db: Session | None = None,
+    stale_days: int = 7,
+    stuck_hours: int = 6,
+) -> dict[str, Any]:
+    """返回 {status, checked_at, findings:[{check,level,count,detail}]}。
+
+    cache_db：研究缓存库会话（独立缓存库 mqt-cache.db）；缺省时只读巡检。
+    """
     findings: list[dict[str, Any]] = []
 
     def add(check: str, level: str, count: int | None, detail: str = "") -> None:
@@ -102,13 +128,15 @@ def run_checks(db: Session, *, stale_days: int = 7, stuck_hours: int = 6) -> dic
     delisted = _one(db, "SELECT COUNT(*) FROM universe WHERE status='delisted'") or 0
     add("股票池退市标记", "ok", int(delisted), f"已标记退市 {delisted} 只")
 
-    # ── 研究缓存 ──
-    dead = _one(
-        db, "SELECT COUNT(*) FROM factor_panel_cache WHERE start <> :s", s=DATA_START
-    ) or 0
-    fps = _one(db, "SELECT COUNT(DISTINCT params_fp) FROM factor_panel_cache") or 0
-    add("研究缓存死指纹", "warn" if dead else "ok", int(dead),
-        f"start != {DATA_START} 的行（当前 {fps} 个指纹）")
+    # ── 研究缓存（独立缓存库 mqt-cache.db）──
+    if cache_db is None:
+        from mqt.db.cache import get_cache_session
+
+        with get_cache_session() as cache_session:
+            finding = _cache_findings(cache_session)
+    else:
+        finding = _cache_findings(cache_db)
+    add(*finding)
 
     # ── Parquet 同步 ──
     try:

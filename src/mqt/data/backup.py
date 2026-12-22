@@ -23,14 +23,35 @@ def _default_backup_dir(db_path: Path) -> Path:
     return d
 
 
-def backup(db: Session, db_path: str, out: str | None = None) -> dict[str, Any]:
-    """生成一致性备份（VACUUM INTO），返回 {path, mb}。"""
+def rotate_backups(backup_dir: Path, *, keep: int) -> list[str]:
+    """滚动保留最近 keep 份 mqt-<时间戳>.db，返回被删除的文件名。
+
+    只动自动命名的主库备份；pre-restore-*.db 是恢复现场，不参与滚动。
+    缓存库（mqt-cache.db）不备份——它是可重建的派生数据。
+    """
+    files = sorted(backup_dir.glob("mqt-*.db"), key=lambda p: p.name, reverse=True)
+    removed: list[str] = []
+    for old in files[max(keep, 1):]:
+        old.unlink()
+        removed.append(old.name)
+    return removed
+
+
+def backup(
+    db: Session, db_path: str, out: str | None = None, *, keep: int | None = None
+) -> dict[str, Any]:
+    """生成一致性备份（VACUUM INTO），自动命名时按 keep 滚动清理旧备份。
+
+    返回 {path, mb, created_at, removed}。
+    """
     src = Path(db_path)
     if out:
         target = Path(out)
+        auto_named = False
     else:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         target = _default_backup_dir(src) / f"mqt-{stamp}.db"
+        auto_named = True
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         target.unlink()
@@ -42,10 +63,16 @@ def backup(db: Session, db_path: str, out: str | None = None) -> dict[str, Any]:
 
     db.execute(text(f"VACUUM INTO {literal(str(target))}"))
     db.commit()
+    removed: list[str] = []
+    if auto_named:
+        from mqt.config import backup_keep
+
+        removed = rotate_backups(target.parent, keep=keep if keep is not None else backup_keep())
     return {
         "path": str(target),
         "mb": round(target.stat().st_size / 1e6, 1),
         "created_at": datetime.now().isoformat(timespec="seconds"),
+        "removed": removed,
     }
 
 

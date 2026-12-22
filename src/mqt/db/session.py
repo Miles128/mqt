@@ -37,12 +37,14 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 def init_db() -> None:
     """建库/升级到最新 schema，并写入显式 schema 版本。"""
+    from mqt.db.cache import ensure_cache_schema
     from mqt.db.migrate import upgrade_to_head
     from mqt.db.schema import ensure_schema_version
 
     upgrade_to_head()
     with SessionLocal() as session:
         ensure_schema_version(session)
+    ensure_cache_schema()
 
 
 def get_session() -> Session:

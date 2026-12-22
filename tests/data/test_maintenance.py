@@ -8,16 +8,17 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-from mqt.db.models import Bar, Base, FactorPanelCache, ValuationBar
+from mqt.db.models import Bar, Base, CacheBase, FactorPanelCache, ValuationBar
 from mqt.research.panel_builder import PanelRow
 from mqt.research.panel_cache import _slice_row
 
 
 @pytest.fixture
 def tmp_db(tmp_path):
-    """独立 SQLite 临时库（不触碰真实数据）。"""
+    """独立 SQLite 临时库（不触碰真实数据）；缓存表同库隔离。"""
     engine = create_engine(f"sqlite:///{tmp_path/'t.db'}")
     Base.metadata.create_all(engine)
+    CacheBase.metadata.create_all(engine)
     session = sessionmaker(bind=engine)()
     yield session
     session.close()
@@ -125,8 +126,13 @@ def test_post_download_maintenance_smoke(tmp_path, monkeypatch) -> None:
     db_path = tmp_path / "m.db"
     engine = create_engine(f"sqlite:///{db_path}")
     Base.metadata.create_all(engine)
+    CacheBase.metadata.create_all(engine)
     maker = sessionmaker(bind=engine)
     monkeypatch.setattr(session_mod, "SessionLocal", maker)
+    import mqt.db.cache as db_cache
+
+    monkeypatch.setattr(db_cache, "CacheSessionLocal", maker)
+    monkeypatch.setattr(db_cache, "_schema_ready", True)
 
     with maker() as s:
         s.add(Bar(symbol="X", date=date(2015, 1, 5), open=1, high=1, low=1, close=1, volume=1, adjust="qfq"))
@@ -143,4 +149,5 @@ def test_post_download_maintenance_smoke(tmp_path, monkeypatch) -> None:
             text("SELECT count(*) FROM factor_panel_cache")
         ).scalar() == 0
     assert pathlib.Path(out["parquet"]["tables"][0]["path"]).exists()
+    assert pathlib.Path(out["backup"]["path"]).exists()
     engine.dispose()

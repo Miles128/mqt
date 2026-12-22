@@ -61,19 +61,6 @@ def upgrade() -> None:
     sa.Column('source', sa.String(length=32), nullable=False),
     sa.PrimaryKeyConstraint('symbol', 'date')
     )
-    op.create_table('factor_panel_cache',
-    sa.Column('params_fp', sa.String(length=32), nullable=False),
-    sa.Column('symbol', sa.String(length=12), nullable=False),
-    sa.Column('start', sa.String(length=16), nullable=False),
-    sa.Column('horizon', sa.Integer(), nullable=False),
-    sa.Column('factor_keys_json', sa.String(length=8192), nullable=False),
-    sa.Column('dates_json', sa.String(length=8192), nullable=False),
-    sa.Column('values_blob', sa.LargeBinary(), nullable=False),
-    sa.Column('forward_blob', sa.LargeBinary(), nullable=False),
-    sa.Column('max_bar_date', sa.Date(), nullable=True),
-    sa.Column('computed_at', sa.DateTime(), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
-    sa.PrimaryKeyConstraint('params_fp', 'symbol')
-    )
     op.create_table('factors',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('key', sa.String(length=64), nullable=False),
@@ -304,7 +291,6 @@ def downgrade() -> None:
 
     op.drop_table('financials')
     op.drop_table('factors')
-    op.drop_table('factor_panel_cache')
     op.drop_table('board_bars')
     op.drop_table('bars')
     op.drop_table('backtest_runs')

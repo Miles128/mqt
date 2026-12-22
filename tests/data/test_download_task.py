@@ -114,3 +114,27 @@ def test_universe_stock_model_available(tmp_env) -> None:
     session, _maker = tmp_env
     session.add(UniverseStock(symbol="X", name="x", market="A"))
     session.commit()
+
+
+def test_terminate_pool_kills_alive_workers_only() -> None:
+    """看门狗/取消路径：只终止存活 worker 进程（防 shutdown 永久阻塞）。"""
+    from mqt.data.universe import _terminate_pool
+
+    class _Proc:
+        def __init__(self, alive: bool) -> None:
+            self.alive = alive
+            self.terminated = False
+
+        def is_alive(self) -> bool:
+            return self.alive
+
+        def terminate(self) -> None:
+            self.terminated = True
+
+    class _Pool:
+        _processes = {"alive": _Proc(True), "dead": _Proc(False)}
+
+    pool = _Pool()
+    _terminate_pool(pool)
+    assert pool._processes["alive"].terminated is True
+    assert pool._processes["dead"].terminated is False

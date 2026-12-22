@@ -10,6 +10,10 @@ class Base(DeclarativeBase):
     pass
 
 
+class CacheBase(DeclarativeBase):
+    """研究缓存独立库（mqt-cache.db）的声明基类，不进主库迁移。"""
+
+
 class SchemaMeta(Base):
     """显式 schema 版本：替代“只看 create_all 是否成功”的隐式判断。"""
 
@@ -305,12 +309,13 @@ class IndexConstituent(Base):
         }
 
 
-class FactorPanelCache(Base):
+class FactorPanelCache(CacheBase):
     """截面因子面板缓存：每 (参数指纹, symbol) 一行。
 
-    values/forward 存 float32 BLOB（月末 × 因子 矩阵），命中时免重算；
-    过期判定：universe.last_bar_date 晚于缓存时记录的 max_bar_date
-    （数据仓库更新后自动增量重算该 symbol）。
+    存在独立缓存库 mqt-cache.db（见 mqt.db.cache）：可按指纹整体淘汰、
+    可整库删除重建；values/forward 存 float64 BLOB（月末 × 因子 矩阵），
+    命中时免重算；过期判定：universe.last_bar_date 晚于缓存时记录的
+    max_bar_date（数据仓库更新后自动增量重算该 symbol）。
     """
 
     __tablename__ = "factor_panel_cache"

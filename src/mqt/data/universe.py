@@ -263,6 +263,7 @@ def start_market_download(
     mode: str = "missing",
     start: str = _DEFAULT_BARS_START,
     market: str = "A",
+    maintenance: bool = True,
 ) -> MarketTask:
     """后台线程启动全市场日线下载（进程内单任务，进度写 market_tasks）。
 
@@ -288,7 +289,7 @@ def start_market_download(
     )
     return _new_download_task(
         db, kind=f"bars:{market}:{mode}:{start}", targets=targets, body=body,
-        maintenance_label="日线下载",
+        maintenance_label="日线下载" if maintenance else None,
     )
 
 
@@ -382,6 +383,12 @@ def _pooled_body(
                     if progress_every and done % progress_every == 0:
                         report(done)
                         logger.info("%s 进度 %d/%d", label, done, len(targets))
+        except BaseException:
+            # 取消/看门狗超时/异常：卡在网络请求里的 worker 会让 shutdown(wait=True)
+            # 永久阻塞（任务一直停在 running，此后每天的定时任务全部跳过）。
+            # 先终止残留子进程，再走正常收尾。
+            _terminate_pool(pool)
+            raise
         finally:
             # 取消时也要等在跑的单只下载收尾：否则文件锁释放后新任务会与残留
             # worker 并发写同一个库。单只耗时通常几秒，可接受。
@@ -392,6 +399,16 @@ def _pooled_body(
         )
 
     return _body
+
+
+def _terminate_pool(pool) -> None:
+    """终止进程池里仍存活（疑似卡死）的 worker 子进程。"""
+    for proc in list(getattr(pool, "_processes", {}).values()):
+        try:
+            if proc.is_alive():
+                proc.terminate()
+        except Exception:  # noqa: BLE001
+            logger.warning("终止卡死下载 worker 失败 pid=%s", getattr(proc, "pid", "?"))
 
 
 def _pool_workers() -> int:
@@ -454,7 +471,9 @@ def _download_valuation_one(symbol: str) -> tuple[str, int, str | None]:
         session.close()
 
 
-def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
+def start_valuation_download(
+    db: Session, *, workers: int = 8, maintenance: bool = True
+) -> MarketTask:
     """后台线程批量下载全市场估值数据（进程内单任务，进度写 market_tasks）。
 
     目标：无估值，或估值末日落后于该票日线（续尾巴）。港股跳过。
@@ -478,7 +497,8 @@ def start_valuation_download(db: Session, *, workers: int = 8) -> MarketTask:
         label="估值下载", timeout_msg="估值下载 10 分钟无进展（worker 疑似死亡，限流？）",
     )
     return _new_download_task(
-        db, kind="valuation", targets=targets, body=body, maintenance_label="估值下载",
+        db, kind="valuation", targets=targets, body=body,
+        maintenance_label="估值下载" if maintenance else None,
     )
 
 
