@@ -4,6 +4,19 @@
 
 PRD 见 `.prd/PRD.md`。
 
+## 参考与引用的项目
+
+| 类别 | 项目 | 本项目中的用途 / 引用方式 |
+| --- | --- | --- |
+| 同作者项目 | [StockResearch](https://github.com/Miles128/StockResearch) | 前作 AI 投研终端；参考其数据源三级降级思路、`DailyBar` 模型与 Web 三栏壳，现数据源直接走 akshare |
+| 同作者项目 | Metron（格衡） | 本地模型选择工作台；通过子进程 + CSV/YAML/JSON 桥接做模型选择、特征准入与闭环验证（`src/mqt/research/metron_bridge.py`、`metron_closed_loop.py`、`expr_to_metron.py`） |
+| 因子定义 | [Microsoft Qlib](https://github.com/microsoft/qlib) | 移植 Alpha158 因子表达式定义与算子口径，不引入 Qlib 框架（`src/mqt/expressions/alpha158.py`） |
+| 数据 | [akshare](https://github.com/akfamily/akshare) | A 股/港股行情、估值、财务、行业板块、龙虎榜、指数成分股数据源（新浪主、东财备） |
+| 回测与组合 | [vectorbt](https://github.com/polakowo/vectorbt) · [quantstats](https://github.com/ranaroussi/quantstats) · [empyrical-reloaded](https://github.com/stefan-jansen/empyrical-reloaded) · [PyPortfolioOpt](https://github.com/robertmartin8/PyPortfolioOpt) | 向量化回测、绩效指标、最大夏普 / 有效前沿组合优化 |
+| 因子与研究 | [pandas-ta](https://github.com/twopirllc/pandas-ta) · [asteval](https://github.com/newville/asteval) · [scikit-learn](https://github.com/scikit-learn/scikit-learn) · [PyTorch](https://github.com/pytorch/pytorch) · [DuckDB](https://github.com/duckdb/duckdb) | 技术指标、表达式安全求值、截面 ML（HistGB / Lasso / RF）、轻量 MLP/LSTM、SQLite 列式扫描与 Parquet 导出 |
+| 后端 | [FastAPI](https://github.com/fastapi/fastapi) · Uvicorn · [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy) · [Alembic](https://github.com/sqlalchemy/alembic) · Pydantic | API、SSE 任务进度、ORM、数据库迁移与契约模型 |
+| 前端与测试 | [React 18](https://github.com/facebook/react) · [Vite](https://github.com/vitejs/vite) · [TanStack Query](https://github.com/TanStack/query) · [lightweight-charts](https://github.com/tradingview/lightweight-charts) · [Vitest](https://github.com/vitest-dev/vitest) · [Playwright](https://github.com/microsoft/playwright) | Web 界面、K 线/净值图、数据请求与组件 / E2E 测试 |
+
 ## 界面预览
 
 | 今日建议 | 看盘与回测 |
